@@ -86,7 +86,16 @@ func terrain():
 			var tile=MeshInstance3D.new()
 			tile.mesh=patch
 			tile.position=Vector3(i*256+128,0,j*256+128)
-			tile.custom_aabb=AABB(Vector3(-129,-80,-129),Vector3(258,1350,258))
+			# Bound each height-displaced patch with its measured extrema.
+			var bottom=INF
+			var top=-INF
+			for row in 65:
+				var start=((j+12)*64+row)*SIDE+(i+12)*64
+				var strip=data.slice(start,start+65)
+				for h in strip:
+					bottom=minf(bottom,h)
+					top=maxf(top,h)
+			tile.custom_aabb=AABB(Vector3(-129,bottom-2,-129),Vector3(258,top-bottom+4,258))
 			tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(tile)
 	ocean=ShaderMaterial.new()

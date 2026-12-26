@@ -275,6 +275,57 @@ func tracer(a,b,c):
 	n.look_at(b,Vector3.UP if abs((b-a).normalized().y)<.999 else Vector3.RIGHT)
 	create_tween().tween_interval(.052).finished.connect(n.queue_free)
 
+func blast_plume(p):
+	# Fire and dust expand at different speeds. Shards fall back through the plume.
+	for layer in 3:
+		var fx=GPUParticles3D.new()
+		var smoke=layer==1
+		var shards=layer==2
+		fx.amount=[13,19,39][layer]
+		fx.lifetime=[.55,2.56,1.23][layer]
+		fx.position=p+Vector3.UP*.38
+		fx.visibility_aabb=AABB(Vector3(-16,-4,-16),Vector3(32,24,32))
+		fx.one_shot=true
+		fx.explosiveness=.94
+		fx.randomness=.25
+		fx.cast_shadow=0
+		var mat=ParticleProcessMaterial.new()
+		mat.direction=Vector3.UP
+		mat.spread=79.
+		mat.initial_velocity_min=[2.,1.5,7.][layer]
+		mat.initial_velocity_max=[8.,4.,18.][layer]
+		mat.gravity=Vector3(.69,-18. if shards else (-.61 if smoke else 1.5),-.2)
+		mat.damping_min=.41
+		mat.damping_max=1.6
+		mat.scale_min=.39
+		mat.scale_max=1.37
+		var scale_control=CurveTexture.new()
+		scale_control.curve=Curve.new()
+		scale_control.curve.add_point(Vector2(0.,1. if shards else .09))
+		scale_control.curve.add_point(Vector2(.27,.91 if not smoke else .55))
+		scale_control.curve.add_point(Vector2(1.,1. if smoke else .02))
+		mat.scale_curve=scale_control
+		var ramp=GradientTexture1D.new()
+		ramp.gradient=Gradient.new()
+		ramp.gradient.offsets=PackedFloat32Array([0,.18,.48,1])
+		if smoke:ramp.gradient.colors=PackedColorArray([Color("664431c6"),Color("382d24d3"),Color("65574599"),Color("9d8f8600")])
+		else:ramp.gradient.colors=PackedColorArray([Color.WHITE,Color("ffd785"),Color("e75f24c0"),Color("6b341500")])
+		mat.color_ramp=ramp
+		fx.process_material=mat
+		var q=QuadMesh.new()
+		q.size=[Vector2(3.21,4.24),Vector2(6.75,6.75),Vector2(.082,.26)][layer]
+		var m=StandardMaterial3D.new()
+		m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo=true
+		m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_texture=smoke_tex
+		q.material=burn_material() if layer==0 else m
+		fx.draw_pass_1=q
+		add_child(fx)
+		fx.finished.connect(fx.queue_free)
+		fx.restart()
+
 func explode(p,r,power):
 	if camp:power*=1+.12*camp.gear(5)
 	sound("boom",-1,.89,p)
@@ -288,13 +339,7 @@ func explode(p,r,power):
 	tw.tween_property(fx,"light_energy",0,.36)
 	tw.tween_callback(fx.queue_free)
 	sparks(p+Vector3.UP,"ff9c29",20)
-	for a in 9:
-		var fleck=k.part(self,p+Vector3.UP*.45,Vector3.ONE*.27,k.uniform("ff902b89",0,.4,1,true),"ball")
-		var t=create_tween().set_parallel()
-		t.tween_property(fleck,"position",p+Vector3(randf_range(-2,2),randf_range(.6,3.2),randf_range(-2,2)),.24)
-		t.tween_property(fleck,"scale",Vector3.ONE*randf_range(1.2,3),.139)
-		t.chain().tween_property(fleck,"scale",Vector3.ONE*.001,.148)
-		t.chain().tween_callback(fleck.queue_free)
+	blast_plume(p)
 	if frontier.enabled:frontier.splash(p,r,power)
 	for z in swarm.live.duplicate():
 		var d=z.pos.distance_to(p)

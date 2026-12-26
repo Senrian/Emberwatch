@@ -28,6 +28,7 @@ var land
 var trees
 var flight
 var boat
+var fish
 var bastion
 var wildlife
 var places
@@ -48,18 +49,16 @@ var music=[]
 var soundtrack=true
 var radio=""
 var radio_t=0.
-var kit_cd=0.
 var spawn_cd=0.
 var rest_cd=0.
 var tent=null
 var tent_pos=null
-var boarding=false
-var crossing=false
 var melee_cd=0.
 var cold=0.
 var in_water=false
 var atlas=preload("res://assets/north/atlas.png")
 var logtab=false
+var fish_log=false
 
 func _init(game):
 	g=game
@@ -71,7 +70,7 @@ func point(i):
 	var pos=Terrain.SITES[i]
 	return Vector3(pos.x,height(pos.x,pos.y)+.18,pos.y)
 func xy(p):return Vector2(p.x,p.z)
-func riding():return enabled and (flight.active or wildlife.riding or boat.active)
+func riding():return enabled and (flight.active or wildlife.riding or boat.active or fish.active)
 func in_battle():return enabled and (bastion.in_battle() if bastion.has_method("in_battle") else bastion.active)
 
 func build():
@@ -84,6 +83,7 @@ func build():
 	trees=preload("res://scripts/woodland.gd").new(land)
 	flight=preload("res://scripts/flight.gd").new(g,self)
 	boat=preload("res://scripts/sailing.gd").new(g,self)
+	fish=preload("res://scripts/angling.gd").new(self)
 	wildlife=preload("res://scripts/wildlife.gd").new(g,self)
 	bastion=preload("res://scripts/bastion.gd").new(g,self)
 	places=preload("res://scripts/places.gd").new(self)
@@ -108,7 +108,7 @@ func music_step(d):
 
 func state():
 	if enabled:
-		cabinet={"bastion":bastion.save_state(),"air":flight.save_state(),"boat":boat.save_state(),"wild":wildlife.save_state()}
+		cabinet={"bastion":bastion.save_state(),"air":flight.save_state(),"boat":boat.save_state(),"fishing":fish.save_state(),"wild":wildlife.save_state()}
 	return {"enabled":enabled,"linked":linked,"found":found,"fauna":fauna,"hour":hour,"pin":selected,"modules":cabinet,"night":night_count,"tent":tent_pos,"rest":rest_cd,"music":soundtrack,"cold":cold}
 
 func restore(data):
@@ -125,7 +125,7 @@ func restore(data):
 	cold=data.get("cold",0.)
 	if data.get("enabled",false):
 		enter()
-		if not riding() and edge()<84.: 
+		if not riding() and edge()<84.:
 			if edge()>73:gate(g.closest())
 			else:leave()
 		g.notice("继续远行    /    M 查看舆图     F5 返回社区")
@@ -162,6 +162,7 @@ func enter():
 	g.menu("")
 	bastion.load_state(cabinet.get("bastion",{}))
 	wildlife.load_state(cabinet.get("wild",{}))
+	fish.load_state(cabinet.get("fishing",{}))
 	boat.load_state(cabinet.get("boat",{}))
 	flight.load_state(cabinet.get("air",{}))
 	if tent_pos!=null and not is_instance_valid(tent):tent=places.campfire(tent_pos)
@@ -201,6 +202,7 @@ func leave():
 	g.update_cam()
 
 func stop_sailing():
+	fish.stop()
 	if boat.active:
 		var snapshot=boat.save_state()
 		snapshot.active=false
@@ -284,7 +286,7 @@ func interact():
 		binoculars=false
 		return true
 	if near_fire():
-		rest()
+		camp_action()
 		return true
 	if close_beacon():
 		connect_station(nearest)
@@ -309,7 +311,10 @@ func action(s):
 			selected=-1 if selected==viewed else viewed
 			g.menu("")
 			g.notice("已取消航点" if selected==-1 else "目的地    /    "+NAMES[selected])
-		"wild_log":logtab=not logtab
+		"wild_log":
+			logtab=not logtab
+			fish_log=false
+		"wild_fish":fish_log=not fish_log
 		"wild_music":soundtrack=not soundtrack
 		"wild_rest":
 			g.menu("")
@@ -342,6 +347,7 @@ func override_action(s):
 	return false
 
 func motion(rel):
+	if fish.active:return true
 	if boat.active:
 		boat.mouse(rel)
 		return true
@@ -383,6 +389,12 @@ func key(code):
 		if code==KEY_E:boat.interact()
 		else:boat.key(code)
 		return true
+	if fish.active:
+		if code in [KEY_Y,KEY_E]:fish.stop()
+		return true
+	if code==KEY_Y and not wildlife.riding:
+		fish.start_cast()
+		return true
 	if wildlife.key(code):
 		binoculars=false
 		return true
@@ -410,6 +422,7 @@ func key(code):
 func open_map():
 	viewed=selected if selected>=0 else (nearest if enabled else 1)
 	logtab=false
+	fish_log=false
 	g.menu("atlas")
 
 func journal_animal(kind,mutant,hunted):
@@ -450,9 +463,18 @@ func connect_station(i):
 	radio=NAMES[i]+"\n"+LORE[i]
 	radio_t=8.5
 
+func camp_action():
+	if fish.creel<1:
+		rest()
+		return
+	var gain=fish.cook()
+	g.sound("ping")
+	g.notice("烤鱼出炉   /   "+("社区口粮 +%d"%gain if g.camp.enabled else "医疗包 +%d"%int(gain/2)))
+	g.save()
+
 func make_camp():
 	if near_fire():
-		rest()
+		camp_action()
 		return
 	if in_battle() or in_water or not g.player.is_on_floor() or edge()<223.:
 		g.notice("请在远离战场的平地上扎营")
@@ -628,6 +650,10 @@ func walkers(d):
 			g.swarm.live.erase(z)
 			z.node.queue_free()
 			continue
+		if g.cheats[4]:
+			if z.anim:z.anim.speed_scale=0.
+			continue
+		if z.anim and z.anim.speed_scale==0:z.anim.speed_scale=[1.53,2.7,1.58][z.type]
 		z.hit=maxf(0,z.hit-d)
 		z.stun=maxf(0,z.stun-d)
 		z.attack=maxf(0,z.attack-d)
@@ -677,7 +703,8 @@ func step(d):
 	flight.step(d)
 	boat.step(d)
 	if not flight.active and not boat.active:
-		if wildlife.riding:wildlife.ride_step(d)
+		if fish.active:fish.step(d)
+		elif wildlife.riding:wildlife.ride_step(d)
 		else:g.move_player(d)
 	if not riding() and open_gate>=0:
 		if edge()>86 or edge()<73.8 or absf(g.player.position.dot(g.DIR[(open_gate+1)%4]))>6.1:
@@ -724,7 +751,8 @@ func draw(u):
 		u.txt("N   收起望远镜    /    对准动物，保持稳定以记录",800,796,18,u.WHITE,u.cn,1,true)
 		wildlife.draw(u)
 		return
-	if not flight.active and not boat.active:
+	if fish.active:fish.draw(u)
+	elif not flight.active and not boat.active:
 		wildlife.draw(u)
 		bastion.draw(u)
 	var walking=not riding()
@@ -778,8 +806,9 @@ func draw(u):
 		if g.camp.packs.timer>0:
 			u.txt("正在使用物品    %.1f s"%g.camp.packs.timer,800,527,19,u.WHITE,u.cn,1,true)
 	var tip=""
-	if near_fire():tip="E    围炉休息 6 小时"
-	elif boat.nearby():tip="E    驾驶帆船    /    海风 17"
+	if near_fire():tip="E    烹制渔获   × %d"%fish.creel if fish.creel else "E    围炉休息 6 小时"
+	elif boat.nearby():tip="E    驾驶帆船    /    Y    抛竿钓鱼"
+	elif fish.near()!=-1:tip="Y    抛竿钓鱼    /    鱼篓 %d"%fish.creel
 	elif flight.nearby():tip="E    登上侦察机    /    海燕 709"
 	elif close_beacon():tip="E    "+("收听电文并休息" if nearest in linked else "接通中继站    /    领取补给")
 	elif at_gate() and open_gate<0:tip="E    打开外城门"
@@ -839,7 +868,10 @@ func map_panel(u):
 	u.btn("wild_log","返回地点" if logtab else "图鉴  /  旅行手册",896,60,214,42,false,"",18)
 	u.btn("wild_music","配乐  开" if soundtrack else "配乐  关",1122,60,127,42,false,"",17)
 	u.btn("resume","继续游戏",1261,60,195,42,false,"M",18)
-	if logtab:
+	if logtab and enabled:u.btn("wild_fish","动物图鉴" if fish_log else "渔获图鉴",1288,124,167,44,false,"",18)
+	if logtab and enabled and fish_log:
+		fish.journal(u)
+	elif logtab:
 		u.txt("野外手记",896,161,31)
 		for i in 6:
 			var label=ANIMALS[i]
@@ -850,6 +882,7 @@ func map_panel(u):
 			u.txt(label if ok else "未记录",x+16,y+30,18,bright if ok else u.ASH)
 			u.txt("采集 × %d"%fauna[label] if ok else ["山麓","松风机场","森林","北境","雪山","高地"][i],x+255,y+29,16,u.ASH,u.cn,2)
 		var tips=["N    举起望远镜，瞄准动物 0.65 秒收录图鉴。","E    处理猎物。带上口粮，机场东面有野马。","P    呼唤已驯坐骑。骑乘时 Shift 疾驰，空格下马。","B    用 25 零件点燃营火。靠近按 E 温暖身体。","V    近身枪托攻击。冰原上留意体温和饥渴。","W   滑跑起飞。升空后 Q 巡航至所选地点。","按住右键侦察。B 空投医疗箱，G 自动返航。","J    响应长垣烽火，K 点燃壕沟，L 召唤炮击。"]
+		if enabled:tips.append("Y    栈桥钓鱼     /     鱼篓 %d    ·    渔获图鉴 %d / 6"%[fish.creel,fish.records.size()])
 		for i in tips.size():u.txt(tips[i],896,388+i*32,18,u.WHITE)
 	else:
 		var ok=viewed in found

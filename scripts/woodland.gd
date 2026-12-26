@@ -192,12 +192,23 @@ func lawn(tile):
 	if env.height(o.x,o.z)< -10 or o.z< -1230:return
 	rr.seed=posmod(tile.x*71381+tile.y*37479,8932093)
 	var groups=[[],[],[],[],[]]
+	var clearings=[]
+	var sites=env.world.get("places")
+	if sites:
+		for r in sites.no_grass:
+			if r[0].distance_to(Vector2(o.x,o.z))<17.+sqrt(r[1]):clearings.append(r)
 	var patch=env.noise.get_noise_2d(o.z*3.47,o.x*3.47)
 	for i in (284 if env.g.fast else 682):
 		var x=o.x+rr.randf_range(-12,12)
 		var z=o.z+rr.randf_range(-12,12)
 		if absf(x)<220 and absf(z)<220:continue
 		if x>304 and x<356 and absf(z)<219:continue
+		var skip=false
+		for r in clearings:
+			if r[0].distance_squared_to(Vector2(x,z))<r[1]:
+				skip=true
+				break
+		if skip:continue
 		if env.trail(x,z)<4. or (absf(x)<575 and z< -1250):continue
 		var h=env.height(x,z)
 		if h>146 or h< -4.4:continue

@@ -85,6 +85,16 @@ func survey():
 	await g.snapshot("aurora")
 	set_point(4,Vector3(-8,-4.2,63),Vector3(5,-7.,74),15.28,false)
 	await g.snapshot("port")
+	g.player.position=w.boat.BERTHS[4]+Vector3(-5.,1.67,1.)
+	g.hud_hidden=false
+	w.fish.start_cast()
+	for j in 38:w.fish.step(.05)
+	await g.snapshot("angling")
+	w.open_map()
+	g.action("wild_log")
+	g.action("wild_fish")
+	await g.snapshot("fishbook")
+	g.menu("")
 	w.travel(12)
 	g.hud_hidden=false
 	g.arms.visible=true
@@ -237,6 +247,29 @@ func tests():
 			ok(w.boat.pos.distance_to(w.boat.BERTHS[17])<6.,"jetty arrival "+str(w.boat.pos))
 		key(KEY_E)
 		ok(not w.boat.active,"disembark "+str(i))
+	w.travel(4)
+	g.player.position=w.boat.BERTHS[4]+Vector3(-5.,1.85,1.7)
+	await frames(19)
+	key(KEY_Y)
+	ok(w.fish.stage==1 and not g.arms.visible,"cast from dock")
+	for n in 225:
+		w.fish.step(.04)
+		if w.fish.stage==3:break
+	ok(w.fish.stage==3,"bite window")
+	g.simulate_buttons=[KEY_SPACE]
+	w.fish.step(.02)
+	ok(w.fish.stage==4,"hook fish")
+	for n in 350:
+		if w.fish.line_tension>.71:g.simulate_buttons=[]
+		if w.fish.line_tension<.33:g.simulate_buttons=[KEY_SPACE]
+		w.fish.step(.05)
+		if w.fish.stage!=4:break
+	g.simulate_buttons=[]
+	ok(w.fish.stage==5 and w.fish.creel==1 and w.fish.records.size()==1,"land fish")
+	w.fish.stop()
+	g.save()
+	g.reset_game("range_load")
+	ok(w.fish.creel==1 and w.fish.landed==1,"keep catch through reload")
 	w.travel(2)
 	g.player.position=w.places.beacons[2]+Vector3(0,.1,2.)
 	await frames(4)
@@ -252,6 +285,9 @@ func tests():
 	key(KEY_B)
 	ok(w.tent_pos!=null and g.scrap==old_scrap+35,"field camp")
 	await frames(5)
+	var stock=g.camp.d.food
+	key(KEY_E)
+	ok(g.camp.d.food==stock+2 and w.fish.creel==0,"cook landed fish")
 	w.rest_cd=0
 	var old_time=w.hour
 	key(KEY_E)
@@ -271,6 +307,25 @@ func tests():
 	ok(g.swarm.live.size()>1,"field horde")
 	g.action("clear")
 	ok(g.swarm.live.is_empty(),"horde purge")
+	w.travel(1)
+	g.player.position=Vector3(349,.05,-42)
+	g.yaw=0.
+	g.pitch=0.
+	await frames(6)
+	var prey=w.wildlife._new(3,Vector3(349,0,-54),0.,99)
+	g.cam.look_at(prey.body_pos)
+	g.shot_time=0
+	g.arms.change=0
+	g.shoot()
+	ok(prey.dead or prey.hp<=0,"live line-of-sight rifle hit on predator")
+	var pack=w.wildlife._new(4,Vector3(352,0,-51),0.,100)
+	g.explode(pack.pos,6.,333.)
+	ok(pack.hp<=0,"field explosion damages wildlife")
+	w.open_map()
+	g.action("wild_log")
+	g.action("wild_fish")
+	ok(w.fish_log and w.logtab and w.fish.records.size()==1,"open fishing records")
+	g.menu("")
 	key(KEY_F10)
 	await frames(5)
 	ok(w.bastion.distance<20,"arrive on wall")

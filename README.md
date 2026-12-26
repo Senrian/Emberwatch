@@ -4,13 +4,29 @@
 
 这是用 **Godot 4.8** 制作的单人离线 3D 生存与守城游戏。当前版本面向 Windows x86_64，使用 Forward+ 渲染。人物、动物和武器使用带贴图的模型，地形、聚落、森林、天空和动态交互在运行时构建。
 
+![北境长垣夜空](docs/aurora.png)
+
+## 游戏实机
+
+| 驾驶海燕 709 飞越雪线 | 扬帆前往湖心岛 |
+| --- | --- |
+| ![侦察飞行](docs/airborne.png) | ![航行](docs/voyage.png) |
+| **观察野生动物** | **在栈桥垂钓** |
+| ![林地马鹿](docs/stag.png) | ![垂钓](docs/fishing.png) |
+| **金穗风车原** | **烬岭长垣** |
+| ![风车原](docs/mill.png) | ![长垣](docs/longwall.png) |
+
+实机画面取自验证场景和脚本控制的游玩过程，部分画面隐藏了界面。
+
 ## 第一次玩
 
 - **Enter** 开始北岸纪事。先读电台消息，再按 F5 回到社区。T 打开指挥台，I 查看背包。
 - **F9** 从标题进入独立远行档。E 登上侦察机，按住 W 直到升空。M 标记静水湖港，Q 巡航，B 空投，G 自动返航。
 - **F10** 在游戏内前往烬岭长垣。J 点燃烽火，K 点燃壕沟，L 呼叫炮火，E 操作绞盘。夜里向北看，有机会看到极光。
 - **F8** 在标题开启爽局，局内可独立切换无敌、无限弹药、免费建造、一击必杀等规则。Q 快速布防，G 开始迎战。
-- 城外用 N 观察野生动物，在机场东侧用 E 喂马，P 召回。到栈桥按 E 驾帆船，F 寻找漂流箱。详见[中文玩法说明](玩法说明.txt)。
+- 城外用 N 观察野生动物，在机场东侧用 E 喂马，P 召回。到栈桥按 E 驾帆船，F 寻找漂流箱。也可以留在码头，Y 抛竿钓鱼，按住空格收线。详见[中文玩法说明](玩法说明.txt)。
+
+![北岸全境地图](docs/worldmap.png)
 
 ## 从源码运行
 
@@ -64,7 +80,7 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 | `city.gd`、`sanctuary.gd`、`fort.gd`、`swarm.gd` | 城区、居民区、建造与尸潮 |
 | `campaign.gd`、`story.gd`、`pack.gd`、`sortie.gd` | 剧情、社区经营、物品和外勤 |
 | `frontier.gd`、`landscape.gd`、`places.gd`、`woodland.gd` | 大地图、地貌、聚落和植被 |
-| `flight.gd`、`sailing.gd`、`wildlife.gd`、`rider.gd`、`ecology.gd` | 空中巡航、航海、坐骑和生态 |
+| `flight.gd`、`sailing.gd`、`angling.gd`、`wildlife.gd`、`rider.gd`、`ecology.gd` | 空中巡航、航海、垂钓、坐骑和生态 |
 | `bastion.gd`、`relics.gd` | 长垣守夜、裂谷与墓地 |
 | `assets/` | 网格、动画、纹理、声效、配乐和地形数据 |
 

@@ -1459,7 +1459,7 @@ func draw(ui):
 	if hint!="" and not g.ads:
 		var title="E     "+hint
 		var width=ui.cn.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+36
-		var h_y=592 if g.reload_time>0 else 537
+		var h_y=603 if g.reload_time>0 or (_wild() and world.wildlife.warning_time>0) else 522
 		ui.box(800-width*.5,h_y,width,36,ui.BG)
 		ui.txt(title,800,h_y+24,17,ui.GREEN,ui.cn,1)
 
