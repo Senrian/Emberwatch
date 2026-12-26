@@ -14,6 +14,7 @@ var watershed:PackedFloat32Array
 var sector=Rect2()
 var cells=Vector2i.ZERO
 var basin_tex:ImageTexture
+var hollow_surface:PackedFloat32Array
 var detail:PackedFloat32Array
 var roads:PackedByteArray
 var ht_tex:ImageTexture
@@ -68,8 +69,21 @@ func open_watershed():
 	sector=Rect2(Vector2(h[0],h[1]),Vector2(cells-Vector2i.ONE))
 	var floats=raw.slice(16)
 	watershed=floats.to_float32_array()
-	var map=Image.create_from_data(cells.x,cells.y,false,Image.FORMAT_RGBAF,floats)
+	# Keep the uncut survey for the forest, fauna and flight paths. Only the
+	# rendered ground and height-map body dip underneath the solid cave.
+	var info=FileAccess.open("res://assets/canyon/hollow.land",FileAccess.READ)
+	var header=info.get_buffer(24).to_int32_array()
+	var lowered=info.get_buffer(header[2]*header[3]*4).to_float32_array()
+	info.close()
+	var cut=watershed.duplicate()
+	for row in header[3]:
+		var j=header[0]-h[0]+(row+header[1]-h[1])*cells.x
+		for col in header[2]:cut[(j+col)*4]=lowered[row*header[2]+col]
+	var map=Image.create_from_data(cells.x,cells.y,false,Image.FORMAT_RGBAF,cut.to_byte_array())
 	basin_tex=ImageTexture.create_from_image(map)
+	map.convert(Image.FORMAT_RF)
+	hollow_surface=map.get_data().to_float32_array()
+	map=Image.create_from_data(cells.x,cells.y,false,Image.FORMAT_RGBAF,floats)
 	map.convert(Image.FORMAT_RF)
 	detail=map.get_data().to_float32_array()
 	var begin=768+int(h[0]*.25)+(768+int(h[1]*.25))*SIDE
@@ -153,7 +167,8 @@ func terrain():
 	for bounds in [Rect2i(0,0,SIDE,start.y+1),Rect2i(0,end.y,SIDE,SIDE-end.y),Rect2i(0,start.y,start.x+1,end.y-start.y+1),Rect2i(end.x,start.y,SIDE-end.x,end.y-start.y+1)]:
 		var slab=coarse.get_region(bounds)
 		collision(slab.get_data().to_float32_array(),bounds.size,Vector2(bounds.position)*4.-Vector2(3072.,3072.),4.)
-	collision(detail,cells,sector.position,1.)
+	collision(hollow_surface,cells,sector.position,1.)
+	hollow_surface.clear()
 	ground=ShaderMaterial.new()
 	ground.shader=load("res://scripts/ground.gdshader")
 	ground.set_shader_parameter("elevation",ht_tex)

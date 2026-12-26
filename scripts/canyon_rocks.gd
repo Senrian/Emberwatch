@@ -79,6 +79,10 @@ func part(id,p,rot,stretch,solid=false):
 		var offset=Vector3(0,-.058*size.y,-.091*size.z)
 		core(p+r*offset,rot,size*Vector3(1.01,1.02,1.08),solid)
 		solid=false
+	# Skip the uncut survey over the tunnel and the ferry landings only
+	# after drawing every placement. This preserves the rest of the valley.
+	if absf(p.x+1084.5)<15.4 and p.z>=318. and p.z<=365.3:return
+	if absf(p.x+1084.2)<3.61 and p.z>=363. and p.z<400.65:return
 	var tr=Transform3D(r.scaled_local(stretch),p)*source.align
 	var block=109. if id<4 or id>=ASSETS.size() else 42.
 	var cell=Vector3i(floori(p.x/block),floori(p.z/block),id)

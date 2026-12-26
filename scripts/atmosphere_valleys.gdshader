@@ -13,6 +13,7 @@ uniform vec2 drift=vec2(.0);
 uniform float airborne=.0;
 uniform int segments=8;
 uniform vec4 alpine=vec4(.0);
+#include "res://scripts/atmosphere_droplets.gdshaderinc"
 
 void vertex(){
 	POSITION=vec4(VERTEX.xy,1.,1.);
@@ -92,6 +93,16 @@ void fragment(){
 	float alpha=a+(1.-a)*b;
 	vec3 color=(damp_air.xyz+sun_color*glint)*a;
 	color+=(alpine.xyz+sun_color*glint*.423)*b*(1.-a);
+	if(precipitation.w>.001 && dir.y<.719 && extent>176.){
+		float shaft=rainshaft(dir,from,extent)*precipitation.w;
+		color+=precipitation.xyz*(1.-alpha)*shaft;
+		alpha+=(1.-alpha)*shaft;
+	}
+	if(antisolar.w>.0){
+		vec4 arc=diffraction(dir,from,extent);
+		color=color*(1.-arc.a)+arc.rgb;
+		alpha+=(1.-alpha)*arc.a;
+	}
 	ALBEDO=color/max(alpha,.00001);
 	ALPHA=alpha;
 }

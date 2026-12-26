@@ -32,8 +32,12 @@ var g
 var root
 var land
 var rivers
+var riparian
+var ferry
 var avians
 var mail
+var hollow
+var watchwall
 var atmosphere
 var photo
 var wayhouse
@@ -115,10 +119,14 @@ func build():
 	shoreline=preload("res://scripts/shoreline.gd").new(self)
 	atmosphere=preload("res://scripts/atmosphere.gd").new(self)
 	rivers=preload("res://scripts/whitehart.gd").new(self)
+	riparian=preload("res://scripts/riparian.gd").new(self)
 	avians=preload("res://scripts/avian.gd").new(self)
 	lookout=preload("res://scripts/lookout.gd").new(self)
 	wayhouse=preload("res://scripts/wayhouse.gd").new(self)
+	watchwall=preload("res://scripts/watchwall.gd").new(self)
 	mail=preload("res://scripts/river_mail.gd").new(self)
+	hollow=preload("res://scripts/hollow.gd").new(self)
+	ferry=preload("res://scripts/river_ferry.gd").new(self)
 	photo=preload("res://scripts/field_camera.gd").new(self)
 	skyray=preload("res://scripts/skyray.gd").new(self)
 	for id in ["valley","storm"]:
@@ -147,6 +155,9 @@ func state():
 		cabinet["trades"]=hearth.trades.state()
 		cabinet["film"]=photo.state()
 		cabinet["mail"]=mail.state()
+		cabinet["hollow"]=hollow.state()
+		cabinet["ferry"]=ferry.state()
+		cabinet["firelight"]={"wick":hearth.tea.wick}
 		cabinet["wayhouse"]=wayhouse.state()
 		cabinet["lookout"]=lookout.state()
 		cabinet["ray"]={"seen":skyray.seen,"day":skyray.seen_today}
@@ -172,7 +183,9 @@ func restore(data):
 		if not riding() and land.sector.has_point(xy(g.player.position)):
 			var p=g.player.position
 			var ground=height(p.x,p.z)
-			if p.y<ground-.16:
+			if hollow.zone(p) and not cabinet.has("hollow") and p.y<ground+6.:
+				hollow.rescue=2
+			if p.y<ground-.16 and not hollow.inside(p):
 				g.player.position.y=ground+.31
 				g.player.velocity=Vector3.ZERO
 		if not riding() and edge()<84.:
@@ -216,9 +229,12 @@ func enter():
 	bastion.load_state(cabinet.get("bastion",{}))
 	pilgrimage.load_state(cabinet.get("pilgrimage",{}))
 	hearth.refresh()
+	hearth.tea.restore(cabinet.get("firelight",{}))
 	hearth.trades.restore(cabinet.get("trades",{}))
 	photo.restore(cabinet.get("film",{}))
 	mail.restore(cabinet.get("mail",{}))
+	hollow.restore(cabinet.get("hollow",{}))
+	ferry.restore(cabinet.get("ferry",{}))
 	wayhouse.restore(cabinet.get("wayhouse",{}))
 	lookout.restore(cabinet.get("lookout",{}))
 	skyray.seen=cabinet.get("ray",{}).get("seen",false)
@@ -243,6 +259,8 @@ func leave():
 	if not enabled:return
 	photo.stop()
 	mail.cancel()
+	hollow.stop()
+	watchwall.stop()
 	lookout.stop()
 	wayhouse.stop()
 	gate(-1)
@@ -262,6 +280,7 @@ func leave():
 	g.get_viewport().use_occlusion_culling=false
 	weather.stop()
 	hearth.stop()
+	riparian.stop()
 	rivers.stop()
 	pilgrimage.load_state(cabinet.get("pilgrimage",{}))
 	outpost.hide_field()
@@ -306,10 +325,13 @@ func travel(i):
 	enter()
 	photo.stop()
 	mail.cancel()
+	hollow.stop()
+	watchwall.stop()
 	lookout.stop()
 	wayhouse.cancel()
 	rivers.depth=0.
 	in_water=false
+	hearth.tea.stop()
 	hearth.trades.stop()
 	g.menu("")
 	if wildlife.riding:wildlife.dismount()
@@ -403,7 +425,7 @@ func interact():
 		g.notice(g.N[i]+"已开启    越过防线后门将自动落锁")
 		return true
 	if not enabled:return false
-	if not riding() and (wayhouse.interact() or lookout.interact() or mail.interact() or hearth.interact() or pilgrimage.interact()):
+	if not riding() and (wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
 		binoculars=false
 		return true
 	if flight.interact() or boat.interact() or wildlife.interact() or bastion.interact():
@@ -496,6 +518,8 @@ func motion(rel):
 	return false
 
 func key(code):
+	if enabled and hollow.key(code):return true
+	if enabled and hearth.tea.seated and g.page=="" and code in [KEY_M,KEY_F9,KEY_F10,KEY_F1,KEY_F2,KEY_F3,KEY_F4,KEY_F5,KEY_F6]:hearth.tea.stop()
 	if code in [KEY_F9,KEY_F10] and g.page in ["","war","map","atlas","pause"]:
 		if g.fighting or g.camp.field.active:
 			g.notice("请先完成防守或撤回外勤")
@@ -529,6 +553,7 @@ func key(code):
 		return true
 	if code in [KEY_F8,KEY_TAB]:return false
 	if g.page!="":return false
+	if hearth.tea.key(code):return true
 	if flight.active:
 		if code==KEY_E:flight.interact()
 		else:flight.key(code)
@@ -543,6 +568,9 @@ func key(code):
 	if lookout.scanning and code not in [KEY_N,KEY_E]:
 		lookout.stop()
 		return true
+	if ferry.timber(g.player.position) and code in [KEY_B,KEY_X,KEY_Y,KEY_G,KEY_Z]:
+		g.notice("渡口需留出通道，请先走到岸上")
+		return true
 	if not wildlife.riding and wayhouse.key(code):return true
 	if code==KEY_Y and not wildlife.riding:
 		fish.start_cast()
@@ -553,6 +581,9 @@ func key(code):
 	if wildlife.riding:return true
 	if wayhouse.on_deck(g.player.position) and code in [KEY_B,KEY_X,KEY_Z]:
 		g.notice("请先走下木坡，再操作营火、哨戒炮或手雷")
+		return true
+	if hollow.inside_now and code in [KEY_B,KEY_X,KEY_Z]:
+		g.notice("这里是地下水文站，先到洞外空旷处")
 		return true
 	if code==KEY_X:
 		outpost.deploy()
@@ -655,7 +686,7 @@ func make_camp():
 		return
 	var p=g.player.position+Vector3.FORWARD.rotated(Vector3.UP,g.yaw)*2.65
 	p.y=height(p.x,p.z)
-	if p.y< -7. or rivers.wet_level(p)>p.y-.09 or wayhouse.on_deck(p) or abs(p.y-g.player.position.y)>.46 or land.slope(p.x,p.z).y<.945 or g.ray(g.player.position+Vector3.UP,(p-g.player.position).normalized(),3.9):
+	if hollow.zone(p) or p.y< -7. or rivers.wet_level(p)>p.y-.09 or wayhouse.on_deck(p) or abs(p.y-g.player.position.y)>.46 or land.slope(p.x,p.z).y<.945 or g.ray(g.player.position+Vector3.UP,(p-g.player.position).normalized(),3.9):
 		g.notice("前方坡度太陡或有遮挡")
 		return
 	if not g.spend(25):return
@@ -806,7 +837,7 @@ func spawn_pack(n,forced=false):
 	for i in mini(n,35-g.swarm.live.size()):
 		var q=p+Vector3(dir.x,0,dir.z).normalized().rotated(Vector3.UP,randf_range(-.92,.92) if forced else randf()*TAU)*randf_range(21.,38.)
 		q.y=height(q.x,q.z)
-		if q.y< -6.5 or land.slope(q.x,q.z).y<.84 or maxf(abs(q.x),abs(q.z))<94. or hearth.protected(q,1.2) or wayhouse.inside(q):continue
+		if q.y< -6.5 or land.slope(q.x,q.z).y<.84 or maxf(abs(q.x),abs(q.z))<94. or hearth.protected(q,1.2) or wayhouse.inside(q) or hollow.zone(q):continue
 		if g.ray(q+Vector3.UP*5.,Vector3.DOWN,4.5):continue
 		g.swarm.spawn(0,2 if i%11==9 else (1 if i%5==3 else 0),10.,0.)
 		var z=g.swarm.live.back()
@@ -858,7 +889,7 @@ func walkers(d):
 			z.anim.play("Zombie Attack" if strike else "Zombie Shamble",.18)
 		if strike and z.attack<=0:
 			z.attack=.95
-			if not flight.active and not wayhouse.safe(p) and not g.ray(z.pos+Vector3.UP,delta.normalized(),maxf(.1,dist-.27)):g.wound([12,8,31][z.type])
+			if not flight.active and not hollow.inside_now and not wayhouse.safe(p) and not g.ray(z.pos+Vector3.UP,delta.normalized(),maxf(.1,dist-.27)):g.wound([12,8,31][z.type])
 		if z.stun>0 or strike:continue
 		z.check-=d
 		if z.check<=0:
@@ -868,7 +899,7 @@ func walkers(d):
 				var next=aim.rotated(Vector3.UP,a)
 				var pt=z.pos+next*1.45
 				var y=height(pt.x,pt.z)
-				if y< -8. or absf(y-z.pos.y)>1.36 or maxf(absf(pt.x),absf(pt.z))<83. or hearth.protected(pt,.55) or wayhouse.safe(pt):continue
+				if y< -8. or absf(y-z.pos.y)>1.36 or maxf(absf(pt.x),absf(pt.z))<83. or hearth.protected(pt,.55) or wayhouse.safe(pt) or hollow.zone(pt):continue
 				if g.ray(z.pos+Vector3.UP*.83,next,1.72):continue
 				z.route=next
 				break
@@ -886,10 +917,11 @@ func step(d):
 	melee_cd-=d
 	flight.step(d)
 	boat.step(d)
+	ferry.step(d)
 	if not flight.active and not boat.active:
 		if fish.active:fish.step(d)
 		elif wildlife.riding:wildlife.ride_step(d)
-		else:g.move_player(d)
+		elif not hearth.tea.seated:g.move_player(d)
 	if not riding() and open_gate>=0:
 		if edge()>86 or edge()<73.8 or absf(g.player.position.dot(g.DIR[(open_gate+1)%4]))>6.1:
 			gate(-1)
@@ -911,6 +943,7 @@ func step(d):
 	lookout.step(d)
 	walkers(d)
 	hearth.step(d)
+	watchwall.step(d)
 	skyray.tick(d)
 	pilgrimage.step(d)
 	outpost.step(d)
@@ -923,8 +956,10 @@ func step(d):
 	shoreline.step(d)
 	atmosphere.step(d)
 	rivers.step(d)
+	riparian.step(d)
 	avians.step(d)
 	mail.step(d)
+	hollow.step(d)
 	photo.step(d)
 	if g.health<=0:
 		g.health=g.maxhp()
@@ -1020,6 +1055,8 @@ func draw(u):
 			u.txt("正在使用物品    %.1f s"%g.camp.packs.timer,800,527,19,u.WHITE,u.cn,1,true)
 	var tip=wayhouse.prompt()
 	if tip.is_empty():tip=mail.prompt()
+	if tip.is_empty():tip=ferry.prompt()
+	if tip.is_empty():tip=hollow.prompt()
 	if tip.is_empty():
 		var station=lookout.prompt()
 		if not station.is_empty():tip="E    "+station

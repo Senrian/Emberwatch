@@ -18,7 +18,6 @@ var sentry_owned=false
 var sentry_kills=0
 var fieldgun
 var sentries=[]
-var gate_posts=[]
 var drone
 var arms=[]
 var blades=[]
@@ -43,11 +42,8 @@ func _init(world):
 		sentries.append(battery(g,g.sanctuary.CENTER+Vector3(8.68*side,7.1,-36.34),Vector3.FORWARD,4))
 
 func build():
-	for i in 4:
-		var dir=g.DIR[i]
-		for s in [-1,1]:
-			var p=w.hearth.center+dir*34.61+g.DIR[(i+1)%4]*10.3*s
-			gate_posts.append(battery(w.root,p+Vector3.UP*4.13,dir,5))
+	# The six optical wall stations own the Cedar perimeter. A second set of
+	# guns here would bypass their aim time and friendly-fire checks.
 	drone=Node3D.new()
 	w.root.add_child(drone)
 	drone.visible=false
@@ -166,7 +162,7 @@ func restore(data):
 	quiet=0.
 	last_order=""
 	if drone:hide_field()
-	for a in sentries+gate_posts+arms:
+	for a in sentries+arms:
 		a.delay=0.
 		a.cool=0.
 		a.load=0
@@ -226,7 +222,7 @@ func toggle_escort():
 
 func hide_field():
 	if drone:drone.visible=false
-	for a in gate_posts+arms:a.flash.visible=false
+	for a in arms:a.flash.visible=false
 
 func fire(a,mode):
 	var source=a.gun.global_position
@@ -270,7 +266,7 @@ func fire(a,mode):
 	a.load+=1
 	a.cool=.09
 	a.delay=.18 if mode<2 else .17
-	var dmg=(31. if mode==0 else (56. if mode==1 else 36.))+tier*5.
+	var dmg=(31. if mode==0 else 36.)+tier*5.
 	target.hit(best,dmg,false,true)
 	if best.hp<=0:
 		if mode==3:sentry_kills+=1
@@ -301,14 +297,11 @@ func city_step(d):
 func step(d):
 	time+=d
 	quiet=maxf(0.,quiet-d)
-	if quiet<=0.:charge=minf(1.,charge+d*(.356 if built[1] else .246))
+	if quiet<=0.:charge=minf(1.,charge+d*(.356 if built[1] else .246)*(1.35 if w.hollow.reported else 1.))
 	var p=g.player.position
-	var near=p.distance_squared_to(w.hearth.center)<135.*135.
 	if sentry_at!=null and p.distance_squared_to(sentry_at)<174.*174.:
 		scan(fieldgun,d,3,true)
-	if near:
-		for a in gate_posts:scan(a,d,1,true)
-	var active=escort>0 and not w.wayhouse.inside(p) and not w.flight.active and not w.boat.active and not w.hearth.protected(p) and not w.in_battle() and not w.in_water
+	var active=escort>0 and not w.hollow.inside(p) and not w.wayhouse.inside(p) and not w.flight.active and not w.boat.active and not w.hearth.protected(p) and not w.in_battle() and not w.in_water
 	if not active:
 		drone.visible=false
 		return

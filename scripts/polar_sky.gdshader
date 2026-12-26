@@ -19,6 +19,7 @@ uniform vec3 air_color=vec3(.19,.266,.374);
 uniform vec2 wind_phase=vec2(.0);
 uniform float sidereal=.0;
 uniform float whiteout=.0;
+uniform vec4 storm_light=vec4(.0);
 
 float hash(float x){return fract(sin(x*783.22+46.71)*8574.139);}
 float wave(float a){
@@ -45,26 +46,7 @@ vec3 northern_lights(vec3 ray){
 	return fade*(curtains+vec3(.056,.341,.398)*(streamer*fringe));
 }
 
-float stellar_noise(vec3 p) {
-	p=fract(p*vec3(.1031,.11369,.13787));
-	p+=dot(p,p.yxz+19.19);
-	return fract((p.x+p.y)*p.z);
-}
-
-vec3 starlight(vec3 ray) {
-	// A stable distribution on the celestial sphere, independent of camera roll.
-	vec3 pole=vec3(.0,.729,-.684);
-	float sn=sin(sidereal);
-	float cs=cos(sidereal);
-	vec3 q=ray*cs+cross(pole,ray)*sn+pole*dot(pole,ray)*(1.-cs);
-	q*=177.;
-	vec3 cell=floor(q);
-	float h=stellar_noise(cell);
-	vec3 r=fract(q)-.5;
-	float intensity=smoothstep(.945,1.,h)*exp(-dot(r,r)*31.);
-	vec3 temperature=mix(vec3(.71,.805,1.15),vec3(1.23,1.,.784),fract(h*487.77));
-	return intensity*temperature*smoothstep(.01,.46,ray.y);
-}
+#include "res://scripts/atmosphere_celestial.gdshaderinc"
 
 // Project the hemisphere onto a spheroid. This matches the photographed sun to
 // its actual elevation without creating discontinuities across the meridian.
@@ -111,9 +93,29 @@ vec3 dynamic_sky(vec3 ray){
 	}
 	if(dark>.0002){
 		vec2 uv=angle_uv(ray,moon_ray,vec2(.601318,1.06002));
+		vec2 core=uv-vec2(.601318,.162581);
+		float ring=length(core*vec2(3.074,3.142));
 		vec3 lunar=range_limit(textureLod(stars,uv,.0).rgb,2.38);
-		c+=dark*lunar*vec3(.629,.847,1.207);
-		if(ray.y>0. && !AT_CUBEMAP_PASS)c+=dark*starlight(ray)*1.787;
+		if(ring<.069){
+			// The source is a compressed HDR panorama. Replace its small baked
+			// disc by the adjacent haze before projecting the dynamic surface.
+			vec2 center=vec2(.601318,.162581);
+			vec2 radius=vec2(.013,.0);
+			vec3 neighbors=textureLod(stars,center+radius,.0).rgb;
+			neighbors+=textureLod(stars,center-radius,.0).rgb;
+			neighbors+=textureLod(stars,center+radius.yx,.0).rgb;
+			neighbors+=textureLod(stars,center-radius.yx,.0).rgb;
+			vec3 halo=range_limit(neighbors*.25,2.38);
+			halo*=1.+.207*(1.-smoothstep(.0,.061,ring));
+			lunar=mix(halo,lunar,smoothstep(.028,.069,ring));
+		}
+		// The photographed sky has a broad lunar halo. Reduce only its core
+		// under a crescent so that low-light cloud texture survives the cycle.
+		float fraction=lunar_cycle.z*smoothstep(-.032,.132,moon_ray.y);
+		float boost=mix(.53,.784,fraction);
+		lunar*=1.-pow(lunar_angle,69.)*(.828-.33*fraction);
+		lunar*=mix(1.-.86*(1.-smoothstep(.021,.474,ring)),1.,fraction);
+		c+=dark*lunar*vec3(.579,.842,1.214)*boost;
 	}
 	// The projected heights are fixed in metres. Flight changes the parallax
 	// while a low sun lights thin cloud edges as the wind moves them overhead.
@@ -134,10 +136,14 @@ vec3 dynamic_sky(vec3 ray){
 	float solar_scatter=pow(solar_angle,19.)*.186+pow(solar_angle,185.)*.334+pow(solar_angle,2500.)*1.17;
 	float solar_disc=smoothstep(.999951,.999987,solar_angle)*12.16;
 	c+=warmth*air_mass*attenuation*(solar_disc+solar_scatter*(1.+low*1.37));
-	if(dark>.01){
-		float moon=smoothstep(.999969,.999988,lunar_angle);
-		float glow=pow(lunar_angle,192.)*.401+pow(lunar_angle,2217.)*.713;
-		c+=dark*vec3(.799,.876,1.)*(moon*5.67+glow)*smoothstep(-.01,.08,moon_ray.y);
+	if(dark>.004){
+		float transmission=smoothstep(-.01,.08,moon_ray.y)*(1.-.496*opacity*clouds);
+		if(transmission>0.)c+=dark*lunar_face(ray,lunar_angle,transmission);
+		if(ray.y>0. && !AT_CUBEMAP_PASS && overcast<.966){
+			vec3 stellar=starlight(ray,lunar_angle,opacity*clouds);
+			stellar+=meteor_trail(ray)*attenuation;
+			c+=dark*stellar*(1.-smoothstep(.36,.966,overcast));
+		}
 	}
 	if(boreal>.01 && ray.y>0.)c+=northern_lights(ray);
 	float rain_level=max(overcast,whiteout);
@@ -162,7 +168,15 @@ vec3 dynamic_sky(vec3 ray){
 	vec3 rim=air_color*(1.051+dust+shore*(.226+.081*low+.077*facing*air_mass));
 	rim=mix(rim,air_color,weather*.842);
 	float corona=smoothstep(.898,.99999,solar_angle)*air_mass*(1.-weather*.982);
-	return mix(c,rim,horizon*(.952-.391*blue)*(1.-corona));
+	c=mix(c,rim,horizon*(.952-.391*blue)*(1.-corona));
+	if(storm_light.w>.0007 && rain_level>.25){
+		float facing_cloud=max(.0,dot(ray,storm_light.xyz));
+		float channel=pow(facing_cloud,32.)*.64+pow(facing_cloud,8.)*.168;
+		float diffuse_glow=channel*(.57+.34*whorl+.27*cover.g);
+		diffuse_glow*=storm_light.w*smoothstep(-.057,.147,y)*rain_level;
+		c+=vec3(.596,.747,1.)*diffuse_glow*(.866+.376*dark);
+	}
+	return c;
 }
 
 void sky(){

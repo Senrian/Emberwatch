@@ -209,6 +209,7 @@ func _survey()->String:
 	var p=candidate
 	if maxf(absf(p.x),absf(p.z))>2025.:return "靠近边界，向内移几步"
 	if maxf(absf(p.x),absf(p.z))<228. or w.hearth.protected(p,9.):return "这里已有城镇防线"
+	if w.hollow.zone(p,6.):return "地下有水文站，换到山体外选址"
 	if p.x>267. and p.x<428. and p.z> -508. and p.z<269.:return "保持机场跑道畅通"
 	if absf(p.x)<578. and p.z> -1584. and p.z< -1252.:return "长垣驻军区，请另选地点"
 	var xy=Vector2(p.x,p.z)
@@ -487,7 +488,7 @@ func step(dt):
 	var rain=w.weather.front(origin,w.weather.now())*(1.-w.weather.snow(origin))
 	water=minf(2.,water+dt*rain*.032)
 	var improved=w.outpost.built[1]
-	charge=minf(1.,charge+dt*(.062 if improved else .036))
+	charge=minf(1.,charge+dt*(.062 if improved else .036)*(1.35 if w.hollow.reported else 1.))
 	cabin.step(dt,self,distance)
 
 func draw(u):

@@ -18,6 +18,9 @@ uniform vec3 solar=vec3(.8,.6,0.);
 uniform vec3 phases=vec3(1.,0.,0.);
 uniform vec3 sky_tint=vec3(1.);
 uniform vec3 mist=vec3(.31,.43,.58);
+// Linear horizon radiance at ~3.6 degrees, already adjusted by the sky.
+// A negative value keeps the old sky usable until atmosphere has updated.
+uniform vec3 horizon=vec3(-1.);
 uniform float mist_density=.00044;
 uniform float cloud=0.;
 uniform float sky_power=.54;
@@ -79,10 +82,13 @@ vec3 atmosphere(vec3 v,float roughness) {
 
 // Walk the projected reflected ray. Reverse Z is linear in screen coordinates
 // along this segment. Reject foreground geometry in front of the water point.
-vec3 reflection(vec3 horizon,vec3 ray,mat4 projection,mat4 view,vec2 uv,float depth) {
+vec3 reflection(vec3 fallback,vec3 ray,mat4 projection,mat4 view,vec2 uv,float depth) {
 	vec4 endp=projection*vec4(mat3(view)*ray,0.);
-	if(endp.w<=.01)return horizon;
+	if(endp.w<=.01)return fallback;
 	vec2 delta=endp.xy*(.5/endp.w)+.5-uv;
+	// Flatten only the lateral component that would leave the frame.
+	// This keeps the reflected mountain at both borders of a wide view.
+	if(horizon.x>=0.)delta.x=clamp(delta.x,.00043-uv.x,.99957-uv.x);
 	float zd=endp.z/endp.w-depth;
 	float prev=0.;
 	float hit=-1.;
@@ -102,7 +108,16 @@ vec3 reflection(vec3 horizon,vec3 ray,mat4 projection,mat4 view,vec2 uv,float de
 		}
 		prev=u;
 	}
-	if(hit<0.)return horizon;
+	if(hit<0.) {
+		// Water rays that leave the viewport can still see clear sky.
+		// Extend only unobstructed sky samples, never the foreground coast.
+		vec2 edge=clamp(uv+delta,vec2(.001),vec2(.999));
+		if (horizon.x>=0. && textureLod(zbuf,edge,0.).r<1e-9) {
+			float trust=1.-smoothstep(.007,.137,length(uv+delta-edge));
+			return mix(fallback,textureLod(scene,edge,0.).rgb,trust);
+		}
+		return fallback;
+	}
 	for(int j=0;j<3;j++) {
 		float u=(prev+hit)*.5;
 		float b=textureLod(zbuf,uv+delta*u,0.).r;
@@ -114,8 +129,9 @@ vec3 reflection(vec3 horizon,vec3 ray,mat4 projection,mat4 view,vec2 uv,float de
 	vec2 q=uv+delta*hit;
 	vec2 margin=.5-abs(q-.5);
 	gap=abs(zscene-(depth+zd*hit))/max(depth,.000001);
-	float fade=smoothstep(0.,.032,min(margin.x,margin.y))*(1.-smoothstep(.09,.34,gap));
-	return mix(horizon,textureLod(scene,q,0.).rgb,fade);
+	float fade=smoothstep(0.,.032,horizon.x>=0.?margin.y:min(margin.x,margin.y))*(1.-smoothstep(.09,.34,gap));
+	if(horizon.x>=0. && zscene<1e-9)fade=1.;
+	return mix(fallback,textureLod(scene,q,0.).rgb,fade);
 }
 
 void fragment() {
@@ -193,12 +209,19 @@ void fragment() {
 		direct*=1.-transmission;
 	}
 	vec3 sky=atmosphere(dir,2.43+2.87*smoothstep(200.,1350.,d));
-	if(d<484. && eye.y<.79 && eye.y>0.) {
+	if(horizon.x>=0.) {
+		// The legacy sunset panorama has a different horizon brightness
+		// and sun azimuth. Match the actual scatter before leaving SSR.
+		vec3 clear=mix(mist,horizon,smoothstep(-.007,.064,dir.y));
+		sky=mix(clear,sky,smoothstep(.126,.733,dir.y));
+	}
+	float trace_limit=horizon.x>=0. && !economy?862.:484.;
+	if(d<trace_limit && eye.y<.79 && eye.y>0.) {
 		vec3 ideal=vec3(-eye.x,eye.y,-eye.z);
 		vec3 reflected=normalize(mix(ideal,dir,.31+.13*sea));
 		reflected.y=max(.008,reflected.y);
 		vec3 traced=reflection(sky,reflected,PROJECTION_MATRIX,VIEW_MATRIX,SCREEN_UV,FRAGCOORD.z);
-		float weight=(1.-smoothstep(.55,.79,eye.y))*(1.-smoothstep(277.,484.,d));
+		float weight=(1.-smoothstep(.55,.79,eye.y))*(1.-smoothstep(.471*trace_limit,trace_limit,d));
 		sky=mix(sky,traced,weight);
 	}
 	// Small sun glints travel with the slope field. Diffuse clouds suppress both lobes.

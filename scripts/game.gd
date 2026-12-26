@@ -956,6 +956,9 @@ func preparing():
 
 func action(s):
 	if loading:return
+	if s.begins_with("well_"):
+		if frontier.enabled:frontier.hollow.action(s)
+		return
 	if s.begins_with("film_"):
 		if frontier.enabled:frontier.photo.action(s)
 		return
@@ -1078,6 +1081,9 @@ func _input(e):
 		update_cam()
 	if e is InputEventMouseButton and e.pressed:
 		if page!="":
+			if page=="dial" and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				frontier.hollow.tune(1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+				return
 			if e.button_index==MOUSE_BUTTON_LEFT:
 				var act=hud.button_at(e.position)
 				if act!="":action(act)
@@ -1095,6 +1101,9 @@ func _input(e):
 		return
 	if key==KEY_F11:
 		fullscreen()
+		return
+	if page=="dial" and frontier.enabled:
+		frontier.hollow.key(key)
 		return
 	if key==KEY_ESCAPE:
 		if frontier.enabled and frontier.wayhouse.previewing:
@@ -1179,6 +1188,9 @@ func down(key):
 	return key in simulate_buttons if testing else Input.is_physical_key_pressed(key)
 
 func update_cam():
+	if frontier and frontier.enabled and frontier.hearth and frontier.hearth.tea and frontier.hearth.tea.seated:
+		frontier.hearth.tea.pose()
+		return
 	cam.position=Vector3(0,1.65+cos(stride*2)*.029*run,0)
 	cam.rotation=Vector3(clampf(pitch+rise,-1.5,1.5),yaw,.003*sin(stride)*run)
 	if shake>0:cam.rotation+=Vector3(randf_range(-shake,shake),randf_range(-shake,shake),0)

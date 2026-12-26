@@ -89,6 +89,8 @@ func run(game):
 	key(KEY_U)
 	ok(g.camp.d.pack[2]==count+1,"no water collection on road")
 	await mail_route()
+	await crossing()
+	await waterworks()
 	w.travel(23)
 	await frames(14)
 	g.set_physics_process(false)
@@ -142,6 +144,121 @@ func mail_route():
 	g.reset_game("range_load")
 	await frames(24)
 	ok(post.nearest==2 and post.seen()==7 and not post.houses[4].mail.visible and not post.chart_open,"route persists")
+
+func follow(route):
+	var start=g.player.position
+	for target in route:
+		var time=0
+		var before=g.player.position
+		while time<196 and w.xy(g.player.position).distance_to(target)>.225:
+			var direction=target-w.xy(g.player.position)
+			g.yaw=atan2(-direction.x,-direction.y)
+			g.simulate_buttons=[KEY_W]
+			await g.get_tree().physics_frame
+			time+=1
+			if time%42==0:
+				if before.distance_to(g.player.position)<.16:break
+				before=g.player.position
+		g.simulate_buttons=[]
+		if w.xy(g.player.position).distance_to(target)>.33:
+			print("BLOCK ",start," at ",g.player.position," for ",target)
+			return false
+	await frames(13)
+	return g.player.is_on_floor()
+
+func crossing():
+	var ferry=w.ferry
+	var bank=Vector3(ferry.X,w.height(ferry.X,401.36)+.2,401.36)
+	w.travel(23)
+	g.cheats[0]=true
+	place(bank)
+	await frames(21)
+	var first=await follow([Vector2(ferry.X,397.5),Vector2(ferry.X,393.),w.xy(ferry.SOUTH)])
+	ok(first and ferry.aboard(g.player.position),"walk from the postbox onto the service punt")
+	if not first:return
+	g.simulate_buttons=[]
+	key(KEY_G)
+	ok(not w.wayhouse.previewing,"no building on the punt")
+	key(KEY_E)
+	await frames(171)
+	var delta=g.player.position-ferry.deck.position
+	ok(ferry.phase>.24 and ferry.phase<.48 and ferry.aboard(g.player.position) and g.player.is_on_floor(),"upstream cable carries the standing player")
+	g.save()
+	g.reset_game("range_load")
+	await frames(24)
+	ok(ferry.target==1 and ferry.phase>.26 and ferry.phase<.51 and (g.player.position-ferry.deck.position).distance_to(delta)<.1,"resume a crossing without losing footing")
+	await frames(367)
+	ok(ferry.phase==1. and ferry.aboard(g.player.position) and not w.in_water,"north bank arrival")
+	ok(await follow([Vector2(ferry.X,367.),Vector2(ferry.X,364.31),Vector2(-1087.15,362.66)]),"disembark at the cave")
+	place(Vector3(ferry.X,37.51,393.1))
+	await frames(21)
+	key(KEY_E)
+	await frames(43)
+	ok(ferry.target==0 and ferry.phase<1. and not ferry.aboard(g.player.position),"call the boat from the far bank")
+	await frames(504)
+	place(ferry.SOUTH+Vector3(-2.06,-1.48,.0))
+	await frames(12)
+	ok(w.in_water and ferry.focus()=="board","can reach ladder from deep water")
+	key(KEY_E)
+	await frames(14)
+	ok(ferry.aboard(g.player.position) and g.player.is_on_floor() and not w.in_water,"climb onto the deck")
+
+func waterworks():
+	var cave=w.hollow
+	var entrance=Vector3(-1087.67,0.,365.18)
+	entrance.y=w.height(entrance.x,entrance.z)+.26
+	w.travel(23)
+	g.cheats[0]=true
+	place(entrance)
+	await frames(26)
+	var first=cave.LINE.slice(0,6)
+	var last=cave.LINE.slice(6,11)
+	var success=await follow(first)
+	ok(success and cave.inside_now and cave.known and cave.close_to=="valve","walk from pool to turbine")
+	if not success:return
+	g.yaw=1.57
+	key(KEY_E)
+	await frames(55,[KEY_E])
+	ok(cave.pressure>.27 and cave.pressure<.5 and not cave.powered,"partially open valve")
+	await frames(57)
+	ok(not cave.pressed and cave.pressure==0.,"released valve backs off")
+	key(KEY_E)
+	await frames(162,[KEY_E])
+	ok(cave.powered and cave.running>0.,"generator starts")
+	await frames(58)
+	var count=0
+	for bulb in cave.bulbs:
+		if bulb.visible:count+=1
+	ok(count==cave.bulbs.size() and count>4,"all gallery lamps on")
+	success=await follow(last)
+	ok(success and cave.inside_now and cave.close_to=="desk","through the limestone bend to the radio")
+	if not success:return
+	g.yaw=.0
+	g.pitch=-.19
+	key(KEY_E)
+	ok(g.page=="dial","radio controls")
+	key(KEY_E)
+	ok(not cave.reported and g.page=="dial","static away from carrier")
+	var scrap=g.scrap
+	for i in 3:key(KEY_UP)
+	for i in 2:key(KEY_RIGHT)
+	key(KEY_E)
+	ok(cave.reported and cave.dial==936 and g.scrap==scrap+42,"tune to 93.6 and acknowledge")
+	key(KEY_E)
+	key(KEY_E)
+	key(KEY_E)
+	ok(g.page=="" and g.scrap==scrap+42,"no duplicate bonus")
+	var saved=g.player.position
+	g.save()
+	g.reset_game("range_load")
+	await frames(26)
+	ok(cave.powered and cave.reported and cave.inside_now and g.player.position.distance_to(saved)<.2 and g.player.is_on_floor(),"load below ground with power")
+	var hit=g.ray(g.cam.global_position,Vector3.UP,14.)
+	ok(hit and hit.collider==cave.body and hit.position.y>saved.y+2.,"solid roof over sleeping receiver")
+	last.reverse()
+	first.reverse()
+	ok(await follow(last+first) and not cave.inside_now,"walk back to daylight")
+	ok(not cave.inside(Vector3(-1087.,w.height(-1087.,333.)+2.,333.)),"above tunnel is outdoors")
 
 func hike(path,reverse):
 	var stops=PackedVector2Array()

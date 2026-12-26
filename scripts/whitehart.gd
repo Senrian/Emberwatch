@@ -126,7 +126,7 @@ func footstep():
 		wake(p)
 		g.sound("creek"+str(foot),-8,rng.randf_range(.78,.98))
 		return true
-	if standing_on_bridge(p):
+	if standing_on_bridge(p) or w.ferry.timber(p):
 		g.sound("oak"+str(foot),-11,rng.randf_range(.88,.99))
 		return true
 	if w.hearth.protected(p) or p.y>=144. or p.z<=-1070. or absf(land.height(p.x,p.z)-p.y)>.29:return false
@@ -311,7 +311,7 @@ func mix_ambience(dt,cam):
 	levels.append(.285*mild*air*smoothstep(-6.,5.,cam.y)*(1.-smoothstep(750.,920.,-cam.z)))
 	for i in voices.size():
 		var s=voices[i]
-		var amount=levels[i]*(1.-w.hearth.inside_mix*.91)*(.22 if w.flight.active else 1.)
+		var amount=levels[i]*(1.-w.hollow.blend*.958)*(1.-w.hearth.inside_mix*.91)*(.22 if w.flight.active else 1.)
 		if amount>.016 and not s.playing:s.play(rng.randf()*s.stream.get_length())
 		s.volume_db=move_toward(s.volume_db,linear_to_db(maxf(.001,amount)),dt*28.)
 		if amount<=.016 and s.playing and s.volume_db< -48.:s.stop()

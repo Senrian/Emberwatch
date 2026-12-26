@@ -109,6 +109,39 @@ func gallery():
 		await picture("stag_"+str(i),a+(Vector3(-3.1,1.36,4.7) if i==21 else Vector3(3.2,1.4,5.6)),a+Vector3(0,1.31,0),19.25,49.)
 	print("CEDAR GALLERY READY")
 
+func ramparts(c):
+	var patrol=w.watchwall
+	for side in [-1.,1.]:
+		place(c+Vector3(20.214*side,.179,23.525))
+		g.yaw=-side*PI*.5
+		await frames(12)
+		for i in 165:
+			if (g.player.position.x-c.x)*side>=30.49:break
+			await frames(1,[KEY_W])
+		await frames(14)
+		var q=g.player.position-c
+		ok(patrol.on_walk(g.player.position) and g.player.is_on_floor() and absf(q.y-3.544)<.12 and q.x*side>29.51,"climb town wall "+str(side))
+	var prior_kills=o.kills[1]
+	var shots=patrol.shots
+	var choice=o.escort
+	o.escort=0
+	g.swarm.spawn(0,0,18.,0.)
+	var foe=g.swarm.live.back()
+	foe.pos=c+Vector3(55,0,7.026)
+	foe.pos.y=w.height(foe.pos.x,foe.pos.z)
+	foe.node.position=foe.pos
+	foe.alert=true
+	foe.speed=.0
+	foe.route=Vector3.ZERO
+	foe.check=.0
+	for i in 40:
+		await frames(6)
+		if foe.hp<=0:break
+	ok(o.kills[1]==prior_kills+1,"single perimeter kill credited")
+	ok(patrol.shots>shots and foe.hp<=0,"wall battery stops infected without the drone")
+	g.swarm.reset()
+	o.escort=choice
+
 func check():
 	ok(h.protected(g.player.position),"safe arrival")
 
@@ -127,6 +160,7 @@ func check():
 		if h.protected(z.pos):clean=false
 	ok(clean,"no forced infected inside")
 	g.swarm.reset()
+	await ramparts(c)
 	place(c+Vector3(0,.12,32.1))
 	await frames(65)
 	ok(h.gate.position.y-c.y>3.,"gate raises for resident")
@@ -144,6 +178,26 @@ func check():
 	await frames(35,[KEY_W])
 	ok(h.inside(g.player.position),"walk from porch through door")
 	ok(not g.arms.visible,"weapons lowered indoors")
+	place(r+Vector3(1.57,.23,2.1))
+	await frames(19)
+	var footing=g.player.position
+	key(KEY_P)
+	await frames(49)
+	ok(h.tea.seated and g.cam.global_position.distance_to(h.tea.seat_eye)<.02 and not g.arms.visible,"sit and settle by the tea table")
+	var prior_hour=w.hour
+	await frames(60,[KEY_R])
+	ok(fposmod(w.hour-prior_hour,24.)>.247 and g.player.position.distance_to(footing)<.08,"watch the light change from the bench")
+	var wick=h.tea.wick
+	key(KEY_E)
+	await frames(27)
+	ok(h.tea.wick==(wick+1)%3 and absf(h.tea.glow-h.tea.LEVELS[h.tea.wick])<.06,"adjust oil lamp")
+	key(KEY_T)
+	await frames(8)
+	ok(w.photo.active and h.tea.seated and g.cam.global_position.distance_to(h.tea.seat_eye)<.03,"camera at seated eye height")
+	key(KEY_T)
+	key(KEY_SPACE)
+	await frames(4)
+	ok(not h.tea.seated and not w.photo.active and g.player.position.distance_to(footing)<.08 and absf(g.cam.position.y-1.65)<.02,"stand clear of the bench")
 	place(r+Vector3(2.93,.21,1.75))
 	await frames(5)
 	key(KEY_E)

@@ -224,6 +224,7 @@ func add(id,pos,s):
 	var b=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled_local(stretch)
 	# The survey can reserve new water without re-rolling unrelated groves.
 	if river and env.stream_at(pos.x,pos.z):return
+	if pos.x>=-1100. and pos.x<=-1068. and pos.z>=320. and pos.z<=365.:return
 	for j in range(23,env.SITES.size()):
 		if Vector2(pos.x,pos.z).distance_to(env.SITES[j])<env.RADII[j]:return
 	pos.y=env.height(pos.x,pos.z)

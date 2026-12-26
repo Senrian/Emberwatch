@@ -124,7 +124,7 @@ func tick(d):
 	roof_timer-=d
 	if roof_timer<0.:
 		roof_timer=.22
-		covered=not g.ray(p,Vector3.UP,13.).is_empty()
+		covered=w.hollow.inside_now or not g.ray(p,Vector3.UP,13.).is_empty()
 		if w.tent_pos!=null:
 			var off=p-w.tent_pos
 			if absf(off.x+2.)<1.08 and absf(off.z+.46)<1.6 and off.y<2.:covered=true

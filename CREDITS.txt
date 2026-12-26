@@ -327,3 +327,23 @@ water and weather shaders, procedural lookout sounds and in-game photographs.
 The forest, creek and falls loops, footsteps, wing and bird-call effects in
 assets/canyon were made with OpenAI Sound and edited for interactive playback.
 Animal calls are synthesized sound design for the game.
+
+Emberwatch 2.5 · Across the Water
+---------------------------------
+
+Portable Searchlight. Poly Haven contributors. CC0 1.0.
+https://polyhaven.com/a/portable_searchlight
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+The searchlight housing and PBR maps were optimized for the town walls.
+
+The cable ferry, observation galleries, limestone station, changing sky,
+moon, star fields, bank plants, willow trees, wet gravel and leaf drifts
+are original assets and procedural art created for this game. They reuse
+the credited surface scans and props listed above. The terrain survey
+also supplies the chart on the wall of the flood station.
+The cistern ambience in assets/canyon/cistern.ogg was generated with
+OpenAI Sound and edited for continuous playback. Dynamo, receiver and
+thunder effects were synthesized for the game. The moon and Milky Way
+are artistic representations. The included game stills were rendered
+in Godot, including independent test scenes for some locations.

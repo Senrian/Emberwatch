@@ -32,6 +32,7 @@ var sun:DirectionalLight3D
 var root:Node3D
 var hills:ShaderMaterial
 var seam:ShaderMaterial
+var tide:ShaderMaterial
 var mist:ShaderMaterial
 var sky:ShaderMaterial
 var blanket:MeshInstance3D
@@ -53,6 +54,8 @@ var _quality=-1
 var _previous={}
 var _previous_beam=1.
 var _previous_far=3540.
+var weather_fx
+var _last_pitch=-1.
 
 func _init(world):
 	w=world
@@ -70,10 +73,14 @@ func _init(world):
 	var motion=ImageTexture.create_from_image(jet)
 	var hollows=ImageTexture.create_from_image(basins)
 	sky.set_shader_parameter("jetstream",motion)
+	sky.set_shader_parameter("milky_way",ImageTexture.create_from_image(_field("milky_way",2048,512,Image.FORMAT_RG8,true)))
+	sky.set_shader_parameter("lunar_ground",ImageTexture.create_from_image(_field("basalt",256,256,Image.FORMAT_R8,true)))
 	_extend_ridges(relief)
 	_extend_water()
 	_make_mist(motion,hollows)
 	_make_motes()
+	weather_fx=preload("res://scripts/atmosphere_weather.gd").new(world,root,sky,mist)
+	weather_fx.storm.ground_sample=_distant_elevation
 	for m in [w.land.ground,hills,seam]:
 		m.set_shader_parameter("atmosphere_clouds",motion)
 
@@ -120,12 +127,61 @@ func _extend_ridges(survey):
 		edge.custom_aabb=AABB(Vector3(-LIMIT,-97,-.5),Vector3(LIMIT*2.,940.,1.))
 
 func _extend_water():
-	# The real wave mesh is kept intact. The same surface below its outer rim
-	# continues to the horizon, including in a high westbound or seaward turn.
-	var ocean=PlaneMesh.new()
-	ocean.size=Vector2.ONE*65536.
-	ocean.material=w.land.ocean
-	_mesh(ocean,Vector3(0,-8.265,0))
+	# The wave mesh tracks the camera. Its cubic projection reaches 3900 m
+	# at the edge. Continue only that outer rim to avoid drawing the full
+	# transparent sea twice, including when banking over the archipelago.
+	var material=w.land.ocean
+	if material.get_shader_parameter("trail")==null:
+		var ocean=PlaneMesh.new()
+		ocean.size=Vector2.ONE*65536.
+		ocean.material=material
+		_mesh(ocean,Vector3(0,-8.265,0))
+		return
+	tide=material
+	var cap=ArrayMesh.new()
+	var vertices=PackedVector3Array()
+	var corners=[Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1),Vector3(-1,0,-1)]
+	for i in 4:
+		var p=corners[i]
+		var q=corners[(i+1)&3]
+		var inner=3873.
+		var outer=6411.
+		for v in [p*inner,q*inner,p*outer,p*outer,q*inner,q*outer]:
+			vertices.append(v)
+	var arrays=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	cap.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	cap.surface_set_material(0,material)
+	var mesh=_mesh(cap,Vector3(0,-8.025,0))
+	mesh.custom_aabb=AABB(Vector3(-16800.,-1.,-16800.),Vector3(33600.,2.,33600.))
+
+func _sea_light(ray,phase):
+	if tide==null:return
+	# Keep the sun glints in the actual solar azimuth. At the horizon the
+	# ocean fades into the same in-scattered light as the mountains.
+	var haze=env.fog_light_color.srgb_to_linear()*env.fog_light_energy
+	var day=smoothstep(.024,.373,phase)
+	var dark=1.-smoothstep(-.247,-.044,phase)
+	tide.set_shader_parameter("solar",ray)
+	tide.set_shader_parameter("phases",Vector3(day,1.-day-dark,dark))
+	tide.set_shader_parameter("sky_power",env.background_energy_multiplier)
+	tide.set_shader_parameter("mist_density",env.fog_density)
+	# Evaluate the sky shader's horizon term at the crest and again a few
+	# degrees above it. Use the hemispheric mean sunward contribution rather
+	# than the view direction, so turning the camera never shifts the water.
+	var low=1.-smoothstep(.008,.491,ray.y)
+	var air_mass=smoothstep(-.068,.061,ray.y)
+	var facing=(1.-ray.y*ray.y)*.199
+	var dust=air_mass*(.064+.21*low+.29*facing)
+	var base=1.051+dust
+	var extra=.226+.081*low+.077*facing*air_mass
+	var veil=(1. if w.bastion.active else w.weather.level)*.842
+	var scattered=Vector3(haze.r,haze.g,haze.b)
+	var rim=scattered*lerpf(base+extra*.086,1.,veil)
+	var horizon=scattered*lerpf(base+extra*.713,1.,veil)
+	tide.set_shader_parameter("mist",rim)
+	tide.set_shader_parameter("horizon",horizon)
 
 func _make_mist(motion,hollows):
 	mist=ShaderMaterial.new()
@@ -214,6 +270,7 @@ func _begin():
 
 func _settings():
 	_quality=int(g.fast)
+	sky.set_shader_parameter("simple_stars",g.fast)
 	var count=16 if g.fast else 32
 	ridge.subdivide_width=count-1
 	ridge.subdivide_depth=count-1
@@ -227,6 +284,8 @@ func _settings():
 func stop():
 	if not _started:return
 	root.visible=false
+	weather_fx.stop()
+	if tide!=null:tide.set_shader_parameter("horizon",Vector3.ONE*-1.)
 	for key in RESTORE:env.set(key,_previous[key])
 	sun.light_volumetric_fog_energy=_previous_beam
 	if is_equal_approx(g.cam.far,FAR):g.cam.far=_previous_far
@@ -254,9 +313,31 @@ func _daylight(phase,angle):
 	var s=Vector3(sin(angle),phase*.781+.029,phase*.65+.048)
 	return s.normalized()
 
-func _lunar(phase,angle):
+func _lunation():
+	# Anchor the first evening near full moon and keep the bright limb and
+	# the transit time in the same 29.53-day cycle across saves and rests.
+	return fposmod((float(w.night_count)-1.+w.hour/24.-.86)*TAU/29.53059,TAU)
+
+func _lunar(_phase,angle):
+	return _moon_direction(angle-_lunation())
+
+func _moon_direction(angle):
+	var phase=-cos(angle)
 	var moon=Vector3(-sin(angle),-phase*.862+.039,phase*.52-.145)
 	return moon.normalized()
+
+func _distant_elevation(q):
+	# Lightning can reach the next ridge beyond the traversable range. Use
+	# the same outer survey and blending interval as the rendered skyline.
+	var edge=maxf(absf(q.x),absf(q.y))
+	if edge<LIMIT:return w.height(q.x,q.y)
+	if q.y>=LIMIT or edge>7167.:return -8.
+	var f=(q+Vector2.ONE*7168.)/16.
+	var x=int(f.x)
+	var z=int(f.y)
+	var a=lerpf(relief.get_pixel(x,z).r,relief.get_pixel(x+1,z).r,f.x-x)
+	var b=lerpf(relief.get_pixel(x,z+1).r,relief.get_pixel(x+1,z+1).r,f.x-x)
+	return lerpf(w.height(q.x,q.y),lerpf(a,b,f.y-z),smoothstep(.0,430.,edge-LIMIT))
 
 func _sun_clearance(at,direction):
 	# An observer below a ridge loses direct sun before the sky turns dark.
@@ -274,16 +355,7 @@ func _sun_clearance(at,direction):
 		var q=xz+tangent*dist
 		var edge=maxf(absf(q.x),absf(q.y))
 		if edge>7110. or q.y>=3072.:break
-		var h
-		if edge<LIMIT:
-			h=w.height(q.x,q.y)
-		else:
-			var f=(q+Vector2.ONE*7168.)/16.
-			var x=int(f.x)
-			var z=int(f.y)
-			var a=lerpf(relief.get_pixel(x,z).r,relief.get_pixel(x+1,z).r,f.x-x)
-			var b=lerpf(relief.get_pixel(x,z+1).r,relief.get_pixel(x+1,z+1).r,f.x-x)
-			h=lerpf(w.height(q.x,q.y),lerpf(a,b,f.y-z),smoothstep(.0,430.,edge-LIMIT))
+		var h=_distant_elevation(q)
 		angle=maxf(angle,(h-at.y-3.)/dist)
 		if angle>rise+.094:return .0
 		dist+=minf(172.,17.+.112*dist)
@@ -317,7 +389,7 @@ func _cloud_shadow(position,light,rain,day,flight,storm):
 
 func _sky(at,sun_ray,moon,clouds,phase):
 	var stamp=int(g.clock_s*8.)
-	if stamp==_sky_stamp and absf(_sky_hour-w.hour)<.033 and _sky_at.distance_squared_to(at)<144.:return
+	if stamp==_sky_stamp and absf(_sky_hour-w.hour)<.033 and _sky_at.distance_squared_to(at)<144. and g.cam.fov>33.:return
 	_sky_hour=w.hour
 	_sky_at=at
 	_sky_stamp=stamp
@@ -326,12 +398,15 @@ func _sky(at,sun_ray,moon,clouds,phase):
 	sky.set_shader_parameter("light_period",Vector4(day,1.-day-dark,dark,1.))
 	sky.set_shader_parameter("daylight_ray",sun_ray)
 	sky.set_shader_parameter("moon_ray",moon)
+	var turn=_lunation()
+	sky.set_shader_parameter("lunar_cycle",Vector3(cos(turn),sin(turn),.5+.5*cos(turn)))
 	var jet_height=1720.
 	var drift=Vector2(clouds.x,clouds.y)-Vector2(clouds.z,clouds.w)*jet_height
 	drift+=Vector2(at.x,at.z)/WIND_PERIOD
 	sky.set_shader_parameter("cloud_view",Vector4(drift.x,drift.y,(jet_height-at.y)/WIND_PERIOD,at.y))
 	sky.set_shader_parameter("wind_phase",Vector2(.00024,.00041)*g.clock_s)
-	sky.set_shader_parameter("sidereal",w.hour*TAU/24.)
+	var season=(float(w.night_count)-1.+w.hour/24.-1.)/365.242
+	sky.set_shader_parameter("sidereal",fposmod(w.hour/24.+season,1.)*TAU)
 	sky.set_shader_parameter("whiteout",1. if w.bastion.active else .0)
 	var fog=env.fog_light_color.srgb_to_linear()
 	var strength=env.fog_light_energy/maxf(.04,env.background_energy_multiplier)
@@ -357,7 +432,7 @@ func _valleys(phase,light,heading,wind,flight,rain,snow,storm):
 	var dew=clampf(.056+.82*intensity+rain*.363+w.weather.wet*.207+.098*w.land.night,.0,1.)
 	var low_fog=dew>(.285 if g.fast else (.23 if flight>.81 else .11))
 	var high_fog=not g.fast and (dew>.239 or rain>.23)
-	var active=not storm and (low_fog or high_fog)
+	var active=not storm and (low_fog or high_fog or weather_fx.bow>.0 or weather_fx.veils>.0)
 	blanket.visible=active
 	if not active:return
 	var tint=env.fog_light_color.lerp(Color("dce8e8"),.236+.129*snow).srgb_to_linear()
@@ -393,7 +468,11 @@ func step(dt):
 	var storm=w.bastion.active
 	var ray=_daylight(phase,angle)
 	var moon=_lunar(phase,angle)
-	var direct=ray if phase>-.047 else moon
+	# When the moon has set keep a cool, faint skylight for navigation.
+	var night_ray=moon
+	if phase<=-.047 and moon.y<.234:
+		night_ray=_moon_direction(angle).slerp(moon,smoothstep(.012,.234,moon.y)).normalized()
+	var direct=ray if phase>-.047 else night_ray
 	_visibility=_sun_clearance(at,ray)
 	var shafts=_canopy(dt,at,agl,phase,rain,storm)
 	sun.global_basis=Basis.looking_at(-direct,Vector3.UP)
@@ -401,9 +480,15 @@ func step(dt):
 	var warmth=Color("ffa35b").lerp(Color("fff1cf"),noon)
 	sun.light_color=Color("b1d1ff").lerp(warmth,light).lerp(Color("daebfb"),rain*.43*light)
 	sun.light_energy*=(.996+.24*golden)*smoothstep(.0,.086,absf(phase+.047))
+	if phase<=-.047:
+		var strength=(.5+.5*cos(_lunation()))*smoothstep(.017,.186,moon.y)
+		sun.light_energy*=.687+.313*strength
 	env.ambient_light_color=env.ambient_light_color.lerp(Color("9baed6"),.48*golden)
 	env.ambient_light_energy*=.946+.017*rain+.264*shafts
 	var wind=_cloud_shadow(at,ray,rain,light,airborne,storm)
+	var alpenglow=smoothstep(-.029,.063,ray.y)*(1.-smoothstep(.126,.357,ray.y))
+	alpenglow*=.0 if storm else (1.-smoothstep(.116,.857,rain))
+	hills.set_shader_parameter("mountain_sun",Vector4(ray.x,ray.y,ray.z,alpenglow))
 	if not storm:
 		var mist_color=Color("324f70").lerp(Color("849ebc").lerp(Color("ce9778"),golden*.862),light)
 		env.fog_light_color=mist_color.lerp(Color("92a4b5"),rain*.639*light)
@@ -418,6 +503,12 @@ func step(dt):
 	else:
 		env.fog_aerial_perspective=.265
 	g.cam.far=FAR
+	var pixel_pitch=2.*tan(deg_to_rad(g.cam.fov)*.5)/maxf(420.,g.cam.get_viewport().get_visible_rect().size.y)
+	if absf(_last_pitch-pixel_pitch)>.000064:
+		_last_pitch=pixel_pitch
+		sky.set_shader_parameter("angular_pitch",pixel_pitch)
 	_sky(at,ray,moon,wind,phase)
+	weather_fx.step(dt,at,phase,ray,_visibility,airborne)
+	_sea_light(ray,phase)
 	_near_air(not storm,golden,airborne,rain,light,shafts)
 	_valleys(phase,light,ray,wind,airborne,rain,snow,storm)

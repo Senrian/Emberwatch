@@ -1,8 +1,36 @@
 # 余烬防线 · Emberwatch
 
-北岸的城墙内有一个社区。你可以给温室分配人手，去墙头搭防线，或在机场登上侦察机，沿着山脊向北飞，看看长垣的烽火有没有点亮。
+**你走得再远，雪松镇都有人给你留灯。**
+
+[![余烬防线 · 极光下的雪松镇。点击观看游戏预告](docs/town_gate.png)](https://github.com/Senrian/Emberwatch/releases/tag/v2.5)
+
+[**下载 Windows 版**](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Windows-x64.zip)　 · 　[**看实机预告**](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Trailer.mp4)　 · 　[中文手册](玩法说明.txt)　 · 　[版本说明和校验值](https://github.com/Senrian/Emberwatch/releases/tag/v2.5)
+
+出城时，把墙头交给哨兵。顺着白鹿河往下游走，听水声找瀑布，摇醒河对岸停摆的水轮机。也可以在林子里架起自己的前哨，让无人机盯着身后，腾出双手钓鱼、拍照。入夜后回家，把路上的一张相片挂在床头。
+
+解压 Windows 压缩包，双击 **余烬防线.exe**。按 **O** 回家，**R** 去河谷，**F9** 从上次停留处继续。想直接试火力，按 **F8** 开爽局。存档保存在本机。
 
 这是用 **Godot 4.8** 制作的单人离线 3D 生存与守城游戏。当前版本面向 Windows x86_64，使用 Forward+ 渲染。人物、动物和武器使用带贴图的模型，地形、聚落、森林、天空和动态交互在运行时构建。
+
+## 2.5 河对岸那盏灯
+
+想先回家，标题按 **O**。松火小屋在雪松镇中央，沿路灯走，推开门就能看见炉火。到茶桌旁按 **P** 坐下，按 **E** 调小油灯，按住 **R** 看窗外的光线慢慢变暗。松开就恢复正常时间。坐着也能用 **T** 拍照。退出取景后按空格起身。
+
+![垂柳下游过的苍鹭](docs/willow.png)
+
+想去河谷，标题按 **R**。在野外按 **M** 再按 **R**，选 **06 双瀑潭** 和「沿步道引路」。沿着金色路标走到红信箱，面向水面找木栈桥。
+
+1. 走上甲板按 **E** 放开绞盘。船停在对岸时，站在码头上按 **E** 把它召回来。途中能转身看瀑布、拍照和存档。落水时游回船边，按 **E** 爬梯。
+2. 北岸左边有盏提灯。进洞按 **F** 开手电，沿电缆走到天井。对着红色手轮按住 **E**，等指针升起，廊灯亮起后往里走。
+3. 在值班桌前按 **E**。左右箭头微调，上下箭头粗调，或直接点刻度。把频率调到墙上的数字，再按 **E** 收听。首次接通可得 42 零件、140 经验，护卫无人机与林间前哨的回充速度提高 35%。
+
+| 双瀑水文站 | 雪松镇南门 |
+| --- | --- |
+| ![北岸电台](docs/receiver.png) | ![雪夜归家](docs/town_gate.png) |
+
+南门内侧有两座木梯，沿巡廊可以走到四角哨塔。六处墙哨会在夜里扫灯，拦截追来的感染者和变异兽，射界受阻时停火。门灯琥珀色表示落锁，暖白表示升降中，青绿色表示能通过。镇外探索时，**Q** 切换无人机护卫，**X** 布设或回收便携哨戒炮，**G** 规划林间前哨。
+
+想找个安静的地方看天气，可以在暖雨过后背向低斜的太阳，远处有时会出现两圈彩虹。晴夜朝南看银河，朝北找极光。雷暴里先见电光，隔几秒才听见雷声。
 
 ## 2.4 来自上游的信
 
@@ -65,7 +93,7 @@
 - **追踪与安抚**　步行按 N 观察蹄印或爪印。骑马停稳后按 H 轻拍马颈，恢复坐骑体力。
 - **风雨和营火**　M 查看目的地天气。剧情或远行模式下按 B 扎营，雨水会积存在营地。按 U 装取生水，按 I 用滤芯过滤。
 
-2.4 沿用前几个版本的本地存档。建议升级前手动保存进度，升级后避免用旧版覆盖同一档位。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
+2.5 沿用前几个版本的本地存档。建议升级前手动保存进度，升级后避免用旧版覆盖同一档位。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
 
 ## 游戏实机
 
@@ -154,11 +182,13 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 | `hearth.gd`、`outpost.gd`、`wallbattery.gd` | 雪松镇、家园建设、护卫与自动防守 |
 | `pilgrimage.gd`、`aurora_stag.gd`、`skyray.gd` | 北境探索、灵鹿和星潮鳐 |
 | `whitehart.gd`、`river_mail.gd`、`avian.gd`、`fish_art.gd` | 白鹿河、河邮、飞鸟和渔获 |
+| `river_ferry.gd`、`hollow.gd`、`riparian.gd` | 缆渡、水文站和河岸生态 |
+| `fireside.gd`、`watchwall.gd` | 炉边休息、巡廊和自动哨位 |
 | `wayhouse.gd`、`lookout.gd`、`field_camera.gd` | 前哨、瞭望站和摄影 |
 | `atmosphere.gd`、`shoreline.gd`、`understory.gd` | 天空、波浪、潮间带与林下植被 |
 | `assets/` | 网格、动画、纹理、声效、配乐和地形数据 |
 
-表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。如需重建河谷，依次运行 `tools/watershed.py`、`tools/footchart.py` 和 `tools/crags.py`。这些命令会覆盖派生资源，普通构建可以直接使用已提交的文件。
+表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。如需重建河谷，依次运行 `tools/watershed.py`、`tools/footchart.py` 、`tools/crags.py` 和 `tools/hollow.py`。这些命令会覆盖派生资源，普通构建可以直接使用已提交的文件。
 
 ## 素材和许可
 

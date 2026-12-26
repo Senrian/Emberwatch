@@ -11,7 +11,7 @@ const CLUES=[
 	"沿着雾落潭西侧的小路走，抬头能看到瀑布。\n邮亭的屋檐很低，正好够两人躲雨。",
 	"从白鹿桥南岸逆流，爬过一段急坡。\n鹿鸣滩的水面很宽，有时能看见一对野鸭。",
 	"走过白鹿桥，到了南岸沿右手边找一找。\n木檐下挂着一盏灯，下面是旧日的邮路。",
-	"白鹿桥南岸往东，沿黄线走下缓坡。\n在潭边朝西北望，水从两道石壁间倾泻下来。",
+	"白鹿桥南岸往东，沿黄线走下缓坡。\n双瀑潭边有座缆渡，对岸的灯通往水文站。",
 	"站在双瀑潭边，向下游走到咸风吹来的地方。\n河道在最后一个弯里，贴着山脚流向海湾。"]
 const LETTERS=[
 	"阿禾，小满要去下游换盐，你跟着她走。\n\n伞骨我接好了，开的时候别使蛮劲。去年你\n在伞里画的那条鱼，我没有擦掉。\n\n这回我送到杉泉，再往下就是你领路了。",
@@ -240,10 +240,14 @@ func collect(id):
 	g.sound("rank" if seen()==7 else "ping",-9,1.1)
 	open_chart(id)
 
-func open_chart(id=-1):
+func map_texture():
 	if not layer:
 		var pixels=FileAccess.get_file_as_bytes("res://assets/canyon/whitehart_map.land")
 		layer=ImageTexture.create_from_image(Image.create_from_data(906,906,false,Image.FORMAT_RGB8,pixels))
+	return layer
+
+func open_chart(id=-1):
+	map_texture()
 	chart_open=true
 	w.logtab=false
 	if id<0:
@@ -346,13 +350,21 @@ func draw(u):
 	u.draw_circle(station,6,ink)
 	u.draw_circle(station,3.,u.WHITE)
 	u.txt("林火瞭望站",station.x+14,station.y+5,16,u.WHITE,u.cn,0,true)
+	var quay=paper(w.xy(w.ferry.SOUTH))
+	var mouth=paper(w.xy(w.hollow.ENTRANCE))
+	var pen=tint if w.hollow.reported else Color("f1ce89")
+	u.draw_dashed_line(quay,mouth,pen,2.,4.,true,true)
+	u.draw_circle(mouth,5.7,ink)
+	u.draw_circle(mouth,3.7,pen)
+	u.draw_line(mouth,mouth+Vector2(19.,-25.),ink,3.,true)
+	u.txt("双瀑水文站" if w.hollow.known else "缆渡",mouth.x+21.,mouth.y-20.,15,pen,u.cn,0,true)
 	for j in 2:
 		var pt=paper(w.xy(w.rivers.PLUNGE[j]))
 		u.draw_arc(pt,8,0,TAU,28,Color("bcecf0"),2.,true)
 		u.txt("瀑",pt.x+13,pt.y+5,14,Color("eafffc"),u.cn,0,true)
 	for i in CHAIN.size():
 		var pt=paper(path[CHAIN[i]])
-		var off=[Vector2(34.,-43.),Vector2(-54.,36.),Vector2(-71.,2.),Vector2(-72.,15.),Vector2(-24.,47.),Vector2(6.,-66.),Vector2(12.,48.)][i]
+		var off=[Vector2(34.,-43.),Vector2(-54.,36.),Vector2(-71.,2.),Vector2(-72.,15.),Vector2(-24.,47.),Vector2(0.,49.),Vector2(37.,-45.)][i]
 		var color=u.AMBER if i==current else (tint if visited(i) else line)
 		var r=Rect2(pt+off-Vector2(47,15),Vector2(94,30))
 		u.active["wild_chart_pt_"+str(i)]=r.merge(Rect2(pt-Vector2(11,11),Vector2(22,22)))
@@ -424,7 +436,12 @@ func draw(u):
 		u.txt("到过的邮亭可以随时返回。",897,500,18,u.ASH)
 	u.box(896,604,559,75,Color("183034"))
 	u.txt(("家书集齐    ·    获得 75 零件、2 技能点" if seen()==7 else ("已收下这封信    ·    +45 XP" if fresh else "集齐七封信，获得 75 零件、2 技能点。")),912,635,17,u.GREEN)
-	u.txt("选好邮亭后跟着罗盘上的金色圆点沿步道走。",912,663,17,u.ASH)
+	var note="选好邮亭后跟着罗盘上的金色圆点沿步道走。"
+	if current==5:
+		note="从 06 号邮亭走向木码头，上船按 E 去北岸。"
+		if w.hollow.powered:note="水轮机已启动。沿着灯光去值班室收听河务广播。"
+		if w.hollow.reported:note="水文站已联通    ·    护卫机和前哨回充速度提高 35%"
+	u.txt(note,912,663,17,u.ASH)
 	u.btn("wild_chart_set","取消引路" if guide==current else "沿步道引路",896,704,267,61,guide!=current,"",20)
 	if ok:u.btn("wild_chart_back","返回这座邮亭",1179,704,277,61,false,"",20)
 	else:
