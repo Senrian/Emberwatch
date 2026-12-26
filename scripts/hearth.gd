@@ -28,6 +28,9 @@ var ambient=[]
 var locked=false
 var inside_mix=0.
 var foot=0
+var picture
+var caption
+const FRAME=Vector3(5.043,2.084,-2.41)
 
 func _init(world):
 	w=world
@@ -330,7 +333,53 @@ func furniture():
 		k.b(p+Vector3(.076,.012,0),Vector3(.047,.066,.041),"c4bead","base","round")
 	prop("@wooden_lantern_01",table+Vector3(.07,.715,-.09),0.,.66)
 	light(table+Vector3(.07,.997,-.09),.83,2.66)
+	_mount_print()
 	garland(Vector3(-4.44,3.63,-3.88),Vector3(4.43,3.63,-3.88),.51,22)
+
+# East wall over the bed, still reachable from the open side.
+func _mount_print():
+	k.at(center+HOUSE+FRAME,-PI*.5)
+	k.b(Vector3(0.,0.,-.028),Vector3(2.172,1.385,.058),"513928","trim")
+	k.b(Vector3(0.,0.,.004),Vector3(2.061,1.251,.012),"eee5d0","base")
+	for s in [-1.,1.]:
+		k.b(Vector3(1.053*s,0.,.036),Vector3(.088,1.415,.102),"754329","trim")
+		k.b(Vector3(0.,.664*s,.036),Vector3(2.025,.088,.102),"644325","trim")
+		k.b(Vector3(1.007*s,0.,.03),Vector3(.013,1.25,.059),"d3a352","steel")
+		k.b(Vector3(0.,.617*s,.03),Vector3(2.025,.013,.059),"d3a352","steel")
+		for t in [-1.,1.]:
+			k.b(Vector3(1.052*s,.655*t,.089),Vector3(.017,.012,.017),"b5995d","steel","round",Vector3(PI*.5,0.,0.))
+		k.b(Vector3(s*.261,.815,.115),Vector3(.021,.284,.021),"be8a49","steel","round",Vector3(PI*.5,0.,0.))
+		k.b(Vector3(s*.261,.817,.009),Vector3(.066,.061,.066),"956137","steel","round",Vector3(PI*.5,0.,0.))
+	k.b(Vector3(0.,.811,.249),Vector3(.078,.965,.078),"956137","steel","round",Vector3(0.,0.,PI*.5))
+	k.b(Vector3(0.,.662,.087),Vector3(.85,.078,.018),"966527","steel")
+	caption=k.label3("白鹿河谷     ·     秋分",Vector3(0.,.663,.099),.041,"ffe5b6")
+	caption.visibility_range_end=11.
+	k.part(w.root,k.frame*Vector3(0.,.778,.242),Vector3(.846,.015,.04),bulb).cast_shadow=0
+	light(Vector3(0.,.588,.365),.61,1.54,"ffe3ae")
+	picture=MeshInstance3D.new()
+	picture.name="FieldPrint"
+	picture.mesh=QuadMesh.new()
+	picture.transform=k.frame*Transform3D(Basis.IDENTITY,Vector3(0.,0.,.018))
+	picture.cast_shadow=0
+	picture.visibility_range_end=31.
+	picture.material_override=StandardMaterial3D.new()
+	picture.material_override.roughness=.91
+	picture.material_override.emission_enabled=true
+	picture.material_override.emission=Color.WHITE
+	picture.material_override.emission_energy_multiplier=.31
+	w.root.add_child(picture)
+	display_photo()
+	k.at(center+HOUSE)
+
+func display_photo(tex=null,title=""):
+	if not tex:
+		tex=preload("res://assets/canyon/autumn.png")
+		title="白鹿河谷     ·     秋分"
+	var size=tex.get_size()
+	picture.mesh.size=size*minf(1.845/size.x,1.054/size.y)
+	picture.material_override.albedo_texture=tex
+	picture.material_override.emission_texture=tex
+	caption.text=title.strip_edges().left(19).replace("\n"," ")
 
 func yard():
 	k.at(center)
@@ -417,7 +466,8 @@ func soundscape():
 
 func footstep():
 	if not g.player.is_on_floor():return true
-	var plank=inside(g.player.position) or trades.room>=0 or trades.built[3] and g.player.position.z<center.z-25. and g.player.position.y>center.y+.32 and protected(g.player.position)
+	var station_step=w.nearest==24 and w.distance<24. and g.player.position.y-w.land.height(g.player.position.x,g.player.position.z)>.27
+	var plank=station_step or w.wayhouse.on_deck(g.player.position) or inside(g.player.position) or trades.room>=0 or trades.built[3] and g.player.position.z<center.z-25. and g.player.position.y>center.y+.32 and protected(g.player.position)
 	if not plank and g.player.position.z> -1070. and g.player.position.y<144.:return false
 	foot=(foot+randi_range(1,3))%4
 	g.sound(("oak" if plank else "snow")+str(foot),-11 if plank else -10,randf_range(.923,1.06))
@@ -454,6 +504,10 @@ func focus():
 		hot="door"
 		description="关上木门" if open else "打开木门"
 	elif inside(g.player.position):
+		if h.distance_to(FRAME-Vector3.UP*1.65)<3.62 and (FRAME-h-Vector3.UP*1.65).normalized().dot(-g.cam.global_basis.z)>.935:
+			hot="frame"
+			description="更换床头相片    ·    从本地影集挑选"
+			return
 		var best=2.47
 		for row in [["bed",Vector3(3.54,.12,-2.58),"躺下休息    ·    选择醒来时间"],["chest",Vector3(4.14,.15,1.68),"打开储物箱"],["fire",Vector3(-3.49,0,-.63),"烹制渔获" if w.fish.creel>0 else "取暖，喝一碗热汤"],["radio",Vector3(-1.61,.1,-3.28),"查看电台与家园建设"]]:
 			var dist=h.distance_to(row[1])
@@ -485,6 +539,7 @@ func interact():
 			w.radio="南门值守    /    黎川\n西面的山脊有座星台。沿雪线找一找，\n看到发光的鹿角，就把枪收起来。"
 			w.radio_t=7.
 			g.notice("黎川    /    出门带一点口粮。鹿是认得人的。",5.)
+		"frame":w.photo.from_home()
 		"bed":g.menu("sleep")
 		"chest":
 			if c.enabled:c.packs.open("store","松火小屋    /    社区仓库")

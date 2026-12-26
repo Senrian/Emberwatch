@@ -1,49 +1,157 @@
 extends RefCounted
 const DIR="res://assets/north/"
+const BARK="res://assets/models/tree_small_02_tree_small_02_branch_"
+const TREE_GRID=64
+const FAR_GRID=296
 var env
 var root
 var rng=RandomNumberGenerator.new()
 var batches={}
 var near={}
-var patches={}
-var distant=[]
 var meshes=[]
-var details=[]
 var center=Vector2i(999,999)
 var body_bin={}
 var grass_bin={}
 var shape_tree=CylinderShape3D.new()
 var shape_stone=SphereShape3D.new()
-var blade
-var grass_nodes=[]
 var visited=0
-var rr=RandomNumberGenerator.new()
+var crowns=[]
+var canopy=QuadMesh.new()
+var shade=PlaneMesh.new()
+var shade_root=Node3D.new()
+var last_sun=Vector4.ZERO
+var stands={}
+var skyline={}
+var crown_bin={}
+var grove_center=Vector2i(999,999)
+var climates=[]
+var last_climate=Vector3(-1,-1,-1)
+var quality=false
+var river=false
+var detail
+var pending=[]
+var partial={}
+var band=0
+var warming=false
 
 func _init(land):
 	env=land
 	root=env.root
-	rng.seed=8471
+	quality=env.g.fast
+	river=env.has_method("stream_at")
 	shape_tree.radius=.248
 	shape_tree.height=6.
 	shape_stone.radius=.55
-	for i in 4:
-		meshes.append(load(DIR+"grove_"+str(i)+".res"))
-		var flat=QuadMesh.new()
-		flat.size=Vector2.ONE*[19.,17.,17.,16.][i]
-		flat.center_offset.y=flat.size.y*.47
-		var mat=ShaderMaterial.new()
-		mat.shader=load("res://scripts/distant.gdshader")
-		mat.set_shader_parameter("canopy",load(DIR+"stand_"+str(i)+".png"))
-		flat.material=mat
-		distant.append(flat)
-	for name in ["boulder_01","rock_moss_set_01","coast_rocks_02","flower_gazania","flower_heliophila","fern_02","sedge"]:
+	_make_species()
+	for name in ["boulder_01","rock_moss_set_01","coast_rocks_02","flower_gazania","flower_heliophila","fern_02","sedge","dead_tree_trunk"]:
 		var obj=load(DIR+name+".glb").instantiate()
 		var leaf=obj.find_children("*","MeshInstance3D",true,false)[0]
 		meshes.append(leaf.mesh)
 		obj.free()
-	blade=blade_mesh()
+	# Keep the same world sequence as the previous 22 stems × 7 samples.
+	# Ground cover uses an independent seed, even when new species are added.
+	rng.seed=8471
+	for i in 154:rng.randf()
 	make_groves()
-	
+	_make_cover()
+
+func _make_cover():
+	detail=preload("res://scripts/understory.gd").new(env,meshes)
+	climates.append_array(detail.kit.wind)
+
+func _image(tex:Texture2D)->Image:
+	var pixels=tex.get_image()
+	if pixels.is_compressed():pixels.decompress()
+	if pixels.get_format()!=Image.FORMAT_RGBA8:pixels.convert(Image.FORMAT_RGBA8)
+	if not pixels.has_mipmaps():pixels.generate_mipmaps()
+	return pixels
+
+func _wind(shader:Shader)->ShaderMaterial:
+	var mat=ShaderMaterial.new()
+	mat.shader=shader
+	mat.set_shader_parameter("tree_range",63. if quality else 93.)
+	climates.append(mat)
+	return mat
+
+func _branch_lods(source:ArrayMesh)->ArrayMesh:
+	# Each strip in the authored grove meshes is a pair of triangles.
+	# Preserve exact trunks, dropping the sub-pixel branchlets first.
+	var result=ArrayMesh.new()
+	for surface in 2:
+		var arrays=source.surface_get_arrays(surface)
+		var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		if indices.size()%6!=0:return source.duplicate()
+		var middle=PackedInt32Array()
+		var far=PackedInt32Array()
+		for i in range(0,indices.size(),6):
+			var width=vertices[indices[i]].distance_to(vertices[indices[i+2]])
+			var keep_mid=width>.038 if surface==0 else i%30!=0
+			var keep_far=width>.081 if surface==0 else i%12!=0
+			if keep_mid or keep_far:
+				for j in range(i,i+6):
+					if keep_mid:middle.append(indices[j])
+					if keep_far:far.append(indices[j])
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{.031:middle,.067:far})
+		result.surface_set_material(surface,source.surface_get_material(surface))
+	return result
+
+func _make_species():
+	var impostors:Array[Image]=[]
+	var leaves={}
+	var summer=["75948d","a4b274","dac177","91a5b4"]
+	var autumn=["597c84","bdac6a","ed8054","a7c0b8"]
+	for i in 4:
+		# Local copies leave the sentries' and cabin pines independent.
+		var tree=_branch_lods(load(DIR+"grove_"+str(i)+".res"))
+		var bark=_wind(preload("res://scripts/understory_bark.gdshader"))
+		bark.set_shader_parameter("bark",load(BARK+"diff.jpg"))
+		bark.set_shader_parameter("fissures",load(BARK+"nor_gl.jpg"))
+		bark.set_shader_parameter("aspen",i==2)
+		var leaf=_wind(preload("res://scripts/understory_canopy.gdshader"))
+		var slot=0 if i==3 else i
+		if not leaves.has(slot):
+			var source=tree.surface_get_material(1).albedo_texture
+			leaves[slot]=ImageTexture.create_from_image(_image(source))
+		leaf.set_shader_parameter("foliage",leaves[slot])
+		leaf.set_shader_parameter("base_tint",Color(summer[i]))
+		leaf.set_shader_parameter("burnished",Color(autumn[i]))
+		leaf.set_shader_parameter("needle",1. if slot==0 else 0.)
+		tree.surface_set_material(0,bark)
+		tree.surface_set_material(1,leaf)
+		crowns.append(tree)
+		if i==3:
+			tree=tree.duplicate()
+			for j in 2:
+				var fixed=tree.surface_get_material(j).duplicate()
+				fixed.set_shader_parameter("fixed_tree",true)
+				climates.append(fixed)
+				tree.surface_set_material(j,fixed)
+		meshes.append(tree)
+		impostors.append(_image(load(DIR+"stand_"+str(i)+".png")))
+	var layers=Texture2DArray.new()
+	layers.create_from_images(impostors)
+	var distant=_wind(preload("res://scripts/distant.gdshader"))
+	distant.set_shader_parameter("canopy",layers)
+	# MultiMesh culling must also contain the camera-facing crown.
+	canopy.size=Vector2(20.,20.)
+	canopy.center_offset.y=9.
+	canopy.material=distant
+	# A shallow, terrain-sampled shadow keeps distant crowns connected to
+	# the ground in the aerial view, without another shadow-map cascade.
+	shade.size=Vector2(20.,30.)
+	shade.subdivide_width=2
+	shade.subdivide_depth=4
+	var m=ShaderMaterial.new()
+	m.shader=preload("res://scripts/understory_shade.gdshader")
+	m.set_shader_parameter("elevation",env.ht_tex)
+	if env.has_method("stream_sample"):
+		m.set_shader_parameter("basin",env.basin_tex)
+		m.set_shader_parameter("grid",Vector4(env.sector.position.x,env.sector.position.y,env.cells.x,env.cells.y))
+	shade.material=m
+	shade_root.visible=not quality
+	root.add_child(shade_root)
+
 func forbidden(x,z):
 	if absf(x)<232 and absf(z)<232:return true
 	if x>274 and x<421 and z> -490 and z<252:return true
@@ -51,15 +159,16 @@ func forbidden(x,z):
 	return false
 	
 func make_groves():
+	var survey=Callable(env,"survey_height" if env.has_method("survey_height") else "height")
 	for index in 119000:
 		var x=rng.randf_range(-2250,2250)
 		var z=rng.randf_range(-2230,2140)
 		if forbidden(x,z) or env.trail(x,z)<8.3:continue
-		var h=env.height(x,z)
+		var h=survey.call(x,z)
 		if h< -7.75 or h>382:continue
 		var forest=env.noise.get_noise_2d(x,z)
 		var size=env.noise.get_noise_2d(z*2.31,x*2.31)
-		var slope=absf(env.height(x+2.,z)-h)+absf(env.height(x,z+2.)-h)
+		var slope=absf(survey.call(x+2.,z)-h)+absf(survey.call(x,z+2.)-h)
 		var id=0
 		var scale=rng.randf_range(.55,1.19)
 		if slope>1.49 or h>233 or h< -3.5 or rng.randf()<.095:
@@ -76,92 +185,197 @@ func make_groves():
 			scale*=1.+size*.36
 		var p=Vector2(x,z)
 		var skip=false
-		for j in range(1,env.SITES.size()):
+		for j in range(1,mini(23,env.SITES.size())):
 			if p.distance_squared_to(env.SITES[j])<pow(env.RADII[j]*.83,2):
 				skip=true
 				break
 		if skip:continue
 		add(id,Vector3(x,h,z),scale)
 	# Hand-placed breaks in the canopy protect the starting sight lines.
-	for j in range(1,env.SITES.size()):
+	for j in range(1,mini(23,env.SITES.size())):
 		if j in [1,12,14,15]:continue
 		var o=env.SITES[j]
 		for i in range(31):
 			var q=o+Vector2.RIGHT.rotated(i*.47)*rng.randf_range(.75,1.44)*env.RADII[j]
 			if env.trail(q.x,q.y)<7:continue
-			var h=env.height(q.x,q.y)
+			var h=survey.call(q.x,q.y)
 			if h< -1:continue
 			var id=0 if q.y< -645 else (2 if q.x< -470 else 1)
 			add(4 if i%5==0 else id,Vector3(q.x,h,q.y),rng.randf_range(.54,1.03))
+
+	# Tall and low tree representations are binned separately. Only the
+	# handful of 64 m patches around the player need actual branches.
 	for key in batches:
-		var group=batches[key]
 		var origin=Vector3(key.x*160+80,0,key.y*160+80)
-		var id=key.z
-		var distance=174 if not env.g.fast else 125
-		if id<4:
-			draw_field(meshes[id],group,origin,0,distance)
-			draw_field(distant[id],group,origin,distance,1510,false)
-		else:draw_field(meshes[id],group,origin,0,553)
+		draw_field(meshes[key.z],batches[key],origin,0,553)
+	for key in skyline:
+		var group=skyline[key]
+		draw_field(canopy,group[0],_origin(key,FAR_GRID),0,1990,false,null,group[1])
+		draw_field(shade,group[0],_origin(key,FAR_GRID),0,879,false,shade_root,group[1])
+	skyline.clear()
 	batches.clear()
 
+func _origin(key,span)->Vector3:
+	return Vector3((key.x+.5)*span,0.,(key.y+.5)*span)
+
 func add(id,pos,s):
-	var key=Vector3i(floori(pos.x/160.),floori(pos.z/160.),id)
-	if not batches.has(key):batches[key]=[]
-	var p=pos-Vector3(key.x*160+80,0,key.y*160+80)
-	p.y-=s*(.17 if id<4 else .16)
 	var stretch=Vector3.ONE*s
 	if id<4:stretch.y*=rng.randf_range(.87,1.2)
 	var b=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled_local(stretch)
-	batches[key].append(Transform3D(b,p))
+	# The survey can reserve new water without re-rolling unrelated groves.
+	if river and env.stream_at(pos.x,pos.z):return
+	for j in range(23,env.SITES.size()):
+		if Vector2(pos.x,pos.z).distance_to(env.SITES[j])<env.RADII[j]:return
+	pos.y=env.height(pos.x,pos.z)
+	if pos.y< -7.75:return
+	# Keep the lighthouse cliff strata clear of the two floating moss clusters.
+	if id==5 and pos.x>1510. and pos.x<1640. and pos.z>958. and pos.z<1004.:
+		if pos.y>0. and pos.y<41. and env.slope(pos.x,pos.z).y<.56:return
+	var p=pos-Vector3.UP*s*(.17 if id<4 else .16)
+	if id<4:
+		var close=Vector2i(floori(pos.x/TREE_GRID),floori(pos.z/TREE_GRID))
+		if not stands.has(close):stands[close]=[[],[],[],[]]
+		stands[close][id].append(Transform3D(b,p-_origin(close,TREE_GRID)))
+		var far=Vector2i(floori(pos.x/FAR_GRID),floori(pos.z/FAR_GRID))
+		if not skyline.has(far):skyline[far]=[[],[]]
+		skyline[far][0].append(Transform3D(b,p-_origin(far,FAR_GRID)))
+		skyline[far][1].append(Color(id,0,0,1))
+	else:
+		var key=Vector3i(floori(pos.x/160.),floori(pos.z/160.),id)
+		if not batches.has(key):batches[key]=[]
+		batches[key].append(Transform3D(b,p-_origin(key,160)))
 	if id<5:
 		var tile=Vector2i(floori(pos.x/24.),floori(pos.z/24.))
 		if not near.has(tile):near[tile]=[]
 		near[tile].append([pos,s,id==4])
 	visited+=1
-	
-func draw_field(mesh,items,origin,start,stop,shadow=true,parent=null):
+
+func _trees(pos:Vector3):
+	var cell=Vector2i(floori(pos.x/TREE_GRID),floori(pos.z/TREE_GRID))
+	if cell==grove_center:return
+	grove_center=cell
+	for key in crown_bin.keys():
+		if absi(key.x-cell.x)>2 or absi(key.y-cell.y)>2:
+			crown_bin[key].queue_free()
+			crown_bin.erase(key)
+	for i in range(-2,3):
+		for j in range(-2,3):
+			var q=cell+Vector2i(i,j)
+			if not stands.has(q) or crown_bin.has(q):continue
+			var layer=Node3D.new()
+			crown_bin[q]=layer
+			root.add_child(layer)
+			for id in 4:
+				draw_field(crowns[id],stands[q][id],_origin(q,TREE_GRID),0,161,true,layer)
+			var at=_origin(q,TREE_GRID)
+			var scrub=detail.fringe(q,at,stands[q])
+			for id in scrub:
+				draw_field(detail.kit.meshes[id],scrub[id][0],at,0,155,true,layer,scrub[id][1])
+
+func _weather():
+	if not quality:
+		var sun=env.g.city.sun
+		var axis=-sun.basis.z
+		var dir=Vector2(axis.x,axis.z).normalized()
+		var beam=Vector4(dir.x,dir.y,clampf(.66/maxf(.18,-axis.y),.74,1.92),clampf(sun.light_energy*.72,.08,1.))
+		if last_sun.distance_squared_to(beam)>.0002:
+			last_sun=beam
+			shade.material.set_shader_parameter("sunlight",beam)
+	var sky=env.world.get("weather")
+	if not sky:return
+	var wet=sky.get("wet")
+	var c=Vector3(sky.level,wet if wet!=null else 0.,sky.frost*sky.level)
+	if c.distance_squared_to(last_climate)<.0004 and (c==last_climate or not c.is_zero_approx()):return
+	last_climate=c
+	for m in climates:m.set_shader_parameter("climate",c)
+
+func draw_field(mesh,items,origin,start,stop,shadow=true,parent=null,tints=null):
 	if items.size()==0:return
 	var mm=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.mesh=mesh
+	mm.use_custom_data=tints!=null
 	mm.instance_count=items.size()
 	for j in items.size():mm.set_instance_transform(j,items[j])
+	if tints!=null:
+		for j in tints.size():mm.set_instance_custom_data(j,tints[j])
 	var node=MultiMeshInstance3D.new()
 	node.position=origin
 	node.multimesh=mm
 	node.visibility_range_begin=start
 	node.visibility_range_end=stop
 	node.visibility_range_end_margin=2.
+	node.lod_bias=.61 if quality else .88
 	if not shadow:node.cast_shadow=0
 	(parent if parent else root).add_child(node)
 	return node
 
-func blade_mesh():
-	var st=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in 22:
-		var a=Vector3(rng.randf_range(-.38,.38),-.08,rng.randf_range(-.38,.38))
-		var b=Vector3.FORWARD.rotated(Vector3.UP,rng.randf_range(0,TAU))
-		var top=a+Vector3.UP*rng.randf_range(.155,.386)+b*rng.randf_range(.02,.24)
-		var side=b.cross(Vector3.UP)*rng.randf_range(.006,.019)
-		var color=Color("435421").lerp(Color("899943"),rng.randf_range(.03,.94)).srgb_to_linear()
-		for i in 3:
-			st.set_color(color)
-			st.set_normal(Vector3.UP)
-			st.set_uv([Vector2(0,1),Vector2(1,1),Vector2(.5,0)][i])
-			st.add_vertex([a-side,a+side,top][i])
-	var m=ShaderMaterial.new()
-	m.shader=load("res://scripts/meadow.gdshader")
-	st.set_material(m)
-	return st.commit()
+
+func _set_quality():
+	quality=env.g.fast
+	detail.fast=quality
+	shade_root.visible=not quality
+	detail.kit.set_quality(quality)
+	for mat in climates:mat.set_shader_parameter("tree_range",63. if quality else 93.)
+	for batch in [grass_bin,crown_bin]:
+		for layer in batch.values():layer.queue_free()
+		batch.clear()
+	grove_center=Vector2i(999,999)
+	center=Vector2i(999,999)
+	pending.clear()
+	partial={}
+	band=0
+
+func refresh_lodge(p:Vector3):
+	var old=detail.lodge
+	var cabin=env.world.get("wayhouse")
+	var target=cabin.origin if cabin and cabin.built else Vector3.INF
+	var yaw=cabin.heading if cabin and cabin.built else 0.
+	if target==old and yaw==detail.lodge_heading:return
+	detail.lodge=target
+	detail.lodge_heading=yaw
+	# Adjacent cells can own a branch extending into the cabin. Refresh
+	# both the old and new footprint, leaving all collision bodies intact.
+	for grid in [24,TREE_GRID]:
+		var cache=grass_bin if grid==24 else crown_bin
+		for key in cache.keys():
+			var o=_origin(key,grid)
+			for center_point in [old,target,p]:
+				var extent=grid*.5+(17. if grid==24 else 22.)
+				if absf(o.x-center_point.x)<=extent and absf(o.z-center_point.z)<=extent:
+					cache[key].visible=false
+					cache[key].queue_free()
+					cache.erase(key)
+					break
+	grove_center=Vector2i(999,999)
+	center=Vector2i(999,999)
+	pending.clear()
+	partial={}
+	band=0
 
 func step(pos,high):
+	var cabin=env.world.get("wayhouse")
+	if cabin and cabin.built:
+		if cabin.origin!=detail.lodge or cabin.heading!=detail.lodge_heading:refresh_lodge(cabin.origin)
+	elif detail.lodge.is_finite():refresh_lodge(detail.lodge)
+	if env.g.fast!=quality:_set_quality()
+	_weather()
+	_trees(pos)
 	if high:
+		if center.x==999:return
+		pending.clear()
 		center=Vector2i(999,999)
 		for p in grass_bin.values():p.visible=false
 		return
 	var cell=Vector2i(floori(pos.x/24.),floori(pos.z/24.))
-	if cell==center:return
+	detail.walk(pos)
+	if cell==center:
+		if not pending.is_empty():_fill(3 if warming else 1)
+		return
+	warming=absi(cell.x-center.x)>1 or absi(cell.y-center.y)>1
+	band=0
+	partial={}
+	pending.clear()
 	center=cell
 	for dict in [body_bin,grass_bin]:
 		for key in dict.keys():
@@ -182,45 +396,30 @@ func step(pos,high):
 					cs.position=item[0]+Vector3.UP*item[1]*(.21 if item[2] else 2.89)
 					cs.scale=Vector3.ONE*item[1]
 					body.add_child(cs)
-			if not grass_bin.has(q):lawn(q)
+			if not grass_bin.has(q):pending.append(q)
+	var player=Vector2(pos.x,pos.z)
+	pending.sort_custom(func(a,b):
+		return (Vector2(a)*24.+Vector2(12.,12.)).distance_squared_to(player)<(Vector2(b)*24.+Vector2(12.,12.)).distance_squared_to(player))
+	_fill(12 if warming else 1)
 
-func lawn(tile):
-	var layer=Node3D.new()
-	grass_bin[tile]=layer
-	root.add_child(layer)
-	var o=Vector3(tile.x*24+12,0,tile.y*24+12)
-	if env.height(o.x,o.z)< -10 or o.z< -1230:return
-	rr.seed=posmod(tile.x*71381+tile.y*37479,8932093)
-	var groups=[[],[],[],[],[]]
-	var clearings=[]
-	var sites=env.world.get("places")
-	if sites:
-		for r in sites.no_grass:
-			if r[0].distance_to(Vector2(o.x,o.z))<17.+sqrt(r[1]):clearings.append(r)
-	var patch=env.noise.get_noise_2d(o.z*3.47,o.x*3.47)
-	for i in (284 if env.g.fast else 682):
-		var x=o.x+rr.randf_range(-12,12)
-		var z=o.z+rr.randf_range(-12,12)
-		if absf(x)<220 and absf(z)<220:continue
-		if x>304 and x<356 and absf(z)<219:continue
-		var skip=false
-		for r in clearings:
-			if r[0].distance_squared_to(Vector2(x,z))<r[1]:
-				skip=true
-				break
-		if skip:continue
-		if env.trail(x,z)<4. or (absf(x)<575 and z< -1250):continue
-		var h=env.height(x,z)
-		if h>146 or h< -4.4:continue
-		var density=env.noise.get_noise_2d(x*19,z*19)
-		if density< -.36:continue
-		var item=0
-		var chance=rr.randf()
-		if chance<.026 and density>.01:item=1 if patch>.02 else 2
-		elif chance<.048 and patch>0. and density>.2:item=3
-		elif chance<.094:item=4
-		var scale=rr.randf_range(.55,1.52)*clampf(1.03+density,.27,1.75)
-		var m=Basis(Vector3.UP,rr.randf_range(-PI,PI)).scaled_local(Vector3.ONE*scale)
-		groups[item].append(Transform3D(m,Vector3(x,h-.02,z)-o))
-	for idx in 5:
-		draw_field(blade if idx==0 else meshes[6+idx],groups[idx],o,0,62,false,layer)
+func _fill(count:int):
+	# Only commit a finished layer. On foot, spread one tile across three
+	# frames. Fast travel builds the four closest tiles before the first draw.
+	for i in count:
+		if pending.is_empty():return
+		var tile=pending.front()
+		var groups=detail.cover(tile,near.get(tile,[]),band,partial)
+		band+=1
+		if band<3:continue
+		band=0
+		partial={}
+		pending.pop_front()
+		var origin=_origin(tile,24)
+		var layer=Node3D.new()
+		grass_bin[tile]=layer
+		root.add_child(layer)
+		for id in groups:
+			var data=groups[id]
+			var cast=id==detail.kit.LOG
+			var stop=64. if id==detail.kit.GRASS else (58. if id<=detail.kit.SEDGE else 49.)
+			draw_field(detail.kit.meshes[id],data[0],origin,0,stop,cast,layer,data[1])

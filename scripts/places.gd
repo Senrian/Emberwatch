@@ -654,7 +654,7 @@ func dock(p,extent):
 			if i%4==2:
 				k.model("@wooden_lantern_01",pos+Vector3.UP*.75,.1,Vector3.ONE*1.2,151.)
 				lamps.append(k.lamp(pos+Vector3.UP,"ffb95b",1.6,6.3))
-	k.model("@wooden_barrels_01",Vector3(origin.x-.75,deck+.067,origin.z+3.85),.6,Vector3.ONE*.88,139)
+	k.model("@wooden_barrels_01",Vector3(origin.x-.24,deck+.076,origin.z+2.71),.6,Vector3.ONE*.88,139)
 	k.model("@wooden_military_crate",b+Vector3(-.8,.1,4.21),-.097,Vector3.ONE,111)
 	k.at(ground_point(p+Vector3(-2.14,0,15.)))
 	k.b(Vector3.UP*.99,Vector3(.18,2.17,.18),"966e50","boards")

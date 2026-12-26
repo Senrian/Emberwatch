@@ -407,6 +407,8 @@ func _pose(z,dt):
 		if z.kind==WOLF or z.kind==BOAR:z.tail_pos-=f*.12
 
 func _protected(p,margin=0.):
+	var shelter=world.get("wayhouse")
+	if shelter and shelter.inside(p):return true
 	# The courtyard must remain safe before the settlement has finished loading too.
 	var dx=absf(p.x-648.)
 	var dz=absf(p.z+1560.)

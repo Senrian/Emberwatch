@@ -299,3 +299,31 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+Emberwatch 2.4 · White Hart Valley
+----------------------------------
+
+Poly Haven · CC0 1.0
+https://polyhaven.com/license
+The following models and their included texture sets were compressed and
+instanced along the river. Custom closed rock forms support the open cliff
+scans and provide the solid geometry used in this game.
+https://polyhaven.com/a/dead_tree_trunk_02
+https://polyhaven.com/a/dry_branches_medium_01
+https://polyhaven.com/a/namaqualand_cliff_01
+https://polyhaven.com/a/rock_07
+https://polyhaven.com/a/rock_09
+https://polyhaven.com/a/rock_face_01
+https://polyhaven.com/a/rock_face_02
+https://polyhaven.com/a/rock_moss_set_02
+https://polyhaven.com/a/tree_stump_02
+Low Tide Rocks by Dimitrios Savva, used for shoreline material layers.
+https://polyhaven.com/a/low_tide_rocks
+
+Original game materials include the terrain, river and topographic data,
+building designs, foliage, bird and fish meshes, feather painting, animation,
+water and weather shaders, procedural lookout sounds and in-game photographs.
+The forest, creek and falls loops, footsteps, wing and bird-call effects in
+assets/canyon were made with OpenAI Sound and edited for interactive playback.
+Animal calls are synthesized sound design for the game.

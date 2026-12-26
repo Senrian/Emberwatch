@@ -4,7 +4,23 @@
 
 这是用 **Godot 4.8** 制作的单人离线 3D 生存与守城游戏。当前版本面向 Windows x86_64，使用 Forward+ 渲染。人物、动物和武器使用带贴图的模型，地形、聚落、森林、天空和动态交互在运行时构建。
 
-![北境长垣夜空](docs/aurora.png)
+## 2.4 来自上游的信
+
+标题按 **R**，会从白鹿桥北岸出发。走过桥，在右手边的红信箱取出第一封家书。沿河向西，经过鹿鸣滩，上坡去看雾落潭。向东顺流而下，能听到双瀑潭的水声。天黑前挑一处干地，搭一间带哨机的小木屋。
+
+![白鹿河谷傍晚的山坡](docs/autumn.png)
+
+| 林间前哨 | 拉开观景窗 |
+| --- | --- |
+| ![前哨炉火与卧榻](docs/wayhouse.png) | ![前哨室外雪景](docs/window.png) |
+| **山腰的巡林站** | **西窗测向镜** |
+| ![林火瞭望站](docs/lookout.png) | ![测向镜和电台](docs/west.png) |
+
+- **M 再按 R** 展开步道图。沿着罗盘上的金色圆点找七座邮亭，靠近按 **E** 取信。到过的邮亭可直接返回。七封信集齐后能拿到搭一座前哨的零件和两点技能。
+- **G** 在野外选址，**Q** 旋转，**E** 确认。第一座前哨用 75 零件，搬迁用 12 零件，门廊工作台用 35 零件再加一台哨机。前哨建好后可从大地图回到屋内，在茶炉前烧水，打开窗看天色。
+- **Y** 在浅水边抛竿。鱼漂下沉后按左键或空格提竿，张力过高就放线。**U** 装取溪水，过滤或煮沸后饮用。
+- **T** 举起相机。左键拍照，右键锁焦，滚轮变焦。**Tab** 进影集，打开一张照片按 **V** 挂到雪松镇松火小屋的床头。河道上有苍鹭、绿头鸭和翠鸟，山脊上会有金雕盘旋。八处景观和四种飞鸟各有图鉴奖励。
+- **M** 点选林火瞭望站。沿着木梯上楼，在绿门前按 **E**。修理电台、开窗、转动测向镜，找到山间烟柱并报告火情。每日完成巡查可领 22 零件。
 
 ## 2.3 冬日来客
 
@@ -35,7 +51,7 @@
 
 - **O** 管理守军、回家、建设温室和灯道。长垣自动防守时可移交战斗，自由探索。北岸四门也有自动哨塔。
 - **Q** 在野外步行时切换无人机护卫模式。**X** 在缓坡或平台架设可随时转移的哨戒炮。
-- **M** 查看 23 个地点。在辉晶石门、雾泉谷、群星台分别按 E 互动可以升级守备。三处景点东南方向都有一只可以结缘的极光灵鹿。
+- **M** 查看 25 个地点。在辉晶石门、雾泉谷、群星台分别按 E 互动可以升级守备。三处景点东南方向都有一只可以结缘的极光灵鹿。
 - **F12** 手动存档。标题的 **F9** 从上次远行位置继续，**O** 回到同一远行档的雪松镇。剧情、生存、爽局也可以通过局内的 O 面板回家。
 
 ## 2.1 新玩法
@@ -49,7 +65,7 @@
 - **追踪与安抚**　步行按 N 观察蹄印或爪印。骑马停稳后按 H 轻拍马颈，恢复坐骑体力。
 - **风雨和营火**　M 查看目的地天气。剧情或远行模式下按 B 扎营，雨水会积存在营地。按 U 装取生水，按 I 用滤芯过滤。
 
-2.3 可读取 2.0 至 2.2 的本地存档。建议升级前手动保存进度，升级后避免用旧版覆盖同一档位。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
+2.4 沿用前几个版本的本地存档。建议升级前手动保存进度，升级后避免用旧版覆盖同一档位。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
 
 ## 游戏实机
 
@@ -95,7 +111,7 @@ $godot = 'C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
 .\build.ps1 -Godot $godot
 ```
 
-脚本依次导入资源、执行城防、远野与雪松镇三套回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
+脚本依次导入资源、执行城防、远野、雪松镇、商铺、河谷、摄影与屋舍七组回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
 
 ```powershell
 New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
@@ -106,18 +122,23 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 
 ## 运行测试
 
-完成首次导入后，在项目根目录运行。四组测试只使用专门的验证存档。完成标记中的 `failures 0` 表示全部通过。
+完成首次导入后，在项目根目录运行。七组测试只使用专门的验证存档与相册。完成标记中的 `failures 0` 表示全部通过。
 
 ```powershell
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=tests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=wtests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ctests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ttests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=rtests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ftests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=htests
 ```
 
 ## 存档
 
 默认目录为 `%APPDATA%\Godot\app_userdata\余烬防线\`。剧情、生存、爽局和开放世界远行使用四个独立档位。F12 手动存档，Esc 菜单读取手动或自动记录。手动记录不会被自动存档覆盖。主记录损坏时会尝试上一份备份。守城、剧情外勤和遗迹战斗期间保留最近的安全进度。
+
+标题 **R** 与 **O** 都沿用远行档，分别从白鹿河谷和雪松镇继续游玩。要保留之前的落脚点，可在局内先用 F12 保存。野外相册在存档目录下的 `field_album`。原图、缩略图和拍摄记录由不同进度共用，墙上挂的照片和收集进度随档保存。备份或迁移时请连同相册一起复制。
 
 ## 项目结构
 
@@ -132,9 +153,12 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 | `trades.gd`、`shop_art.gd`、`belvedere.gd`、`snowprints.gd`、`logfire.gd` | 商铺、工艺、扩建、雪印和炉火 |
 | `hearth.gd`、`outpost.gd`、`wallbattery.gd` | 雪松镇、家园建设、护卫与自动防守 |
 | `pilgrimage.gd`、`aurora_stag.gd`、`skyray.gd` | 北境探索、灵鹿和星潮鳐 |
+| `whitehart.gd`、`river_mail.gd`、`avian.gd`、`fish_art.gd` | 白鹿河、河邮、飞鸟和渔获 |
+| `wayhouse.gd`、`lookout.gd`、`field_camera.gd` | 前哨、瞭望站和摄影 |
+| `atmosphere.gd`、`shoreline.gd`、`understory.gd` | 天空、波浪、潮间带与林下植被 |
 | `assets/` | 网格、动画、纹理、声效、配乐和地形数据 |
 
-表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。这两项会覆盖派生资源，普通构建可以直接使用已提交的文件。
+表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。如需重建河谷，依次运行 `tools/watershed.py`、`tools/footchart.py` 和 `tools/crags.py`。这些命令会覆盖派生资源，普通构建可以直接使用已提交的文件。
 
 ## 素材和许可
 

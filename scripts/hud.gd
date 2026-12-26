@@ -82,6 +82,13 @@ func _draw():
 	mouse=get_local_mouse_position()-origin
 	draw_set_transform(origin)
 	if g.page=="" and g.hud_hidden:return
+	if g.frontier and g.frontier.enabled and g.frontier.photo and g.frontier.photo.active:
+		if g.page=="album":
+			g.frontier.photo.draw_album(self)
+			return
+		if g.page=="":
+			g.frontier.photo.draw(self)
+			return
 	if g.page=="home":home()
 	elif g.page=="journey":
 		box(-origin.x,-origin.y,size.x,size.y,Color("0a191f"))
@@ -151,12 +158,13 @@ func home():
 		btn("new" if i==0 else "fun","标准生存" if i==0 else "爽局模式",103,y,241 if g.have_save(i) else 397,55,false,"NEW" if i==0 else "F8",21)
 		if g.have_save(i):btn("resume_new" if i==0 else "resume_fun","继续",355,y,145,55,false,">",20)
 	btn("wild_start","继续远行  ·  北岸全境" if g.slot_exists(g.frontier.slot()) else "开放世界  ·  飞行与远行",103,661,397,55,false,"F9",21)
-	btn("wild_cabin","北境新家  ·  雪松镇",103,726,397,53,false,"O",21)
+	btn("wild_cabin","雪松镇新家",103,726,191,53,false,"O",19)
+	btn("wild_river","白鹿河谷",306,726,194,53,false,"R",19)
 	btn("help","操作指南",103,790,191,44,false,"?",18)
 	btn("exit","退出游戏",306,790,194,44,false,"×",18)
 	txt("SECTOR   01    /    BEI'AN       +       36° 04' N     120° 19' E",103,853,16,ASH,nums)
 	txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
-	txt("GODOT   4.8     ·     V2.3",1492,842,16,WHITE,nums,2,true)
+	txt("GODOT   4.8     ·     V2.4",1492,842,16,WHITE,nums,2,true)
 
 func settlement():
 	box(36,38,332,76,BG)

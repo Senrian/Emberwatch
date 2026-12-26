@@ -1,0 +1,9 @@
+Shoreline materials • DeadGrid 2.4
+Low Tide Rocks by Dimitrios Savva, Poly Haven. Licensed CC0 1.0.
+Source https://polyhaven.com/a/low_tide_rocks
+License https://polyhaven.com/license
+The 1k diffuse, OpenGL normal and roughness textures were downloaded as supplied.
+Their local filenames are low_tide_rocks_Diffuse.jpg, low_tide_rocks_nor_gl.jpg and low_tide_rocks_Rough.jpg.
+
+eddies.res was generated for this game using periodic wave spectra, cellular noise and refracted light paths.
+The coastline survey, timber, boulders and rock textures are shared with the Northern Range environment.

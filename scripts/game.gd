@@ -327,6 +327,7 @@ func blast_plume(p):
 		fx.restart()
 
 func explode(p,r,power):
+	if frontier and frontier.enabled:frontier.avians.startle(p)
 	if camp:power*=1+.12*camp.gear(5)
 	sound("boom",-1,.89,p)
 	var fx=OmniLight3D.new()
@@ -542,7 +543,7 @@ func victory():
 	if wave==7:menu("won")
 
 func wound(n):
-	if frontier.enabled and frontier.hearth.protected(player.position):return
+	if frontier.enabled and (frontier.hearth.protected(player.position) or frontier.wayhouse.previewing):return
 	if cheats[0] or hurt>.19:return
 	if camp.enabled:
 		n*=1-.06*camp.gear(2)
@@ -597,7 +598,7 @@ func throw_grenade():
 	sound("click",-4,.8)
 
 func shoot():
-	if frontier.enabled and frontier.hearth.protected(player.position):return
+	if frontier.enabled and (frontier.hearth.protected(player.position) or frontier.wayhouse.previewing):return
 	if camp.packs.timer>0:return
 	if reload_shell and weapon==1 and mag[1]>0:reload_time=0
 	if shot_time>0 or reload_time>0 or arms.change>.19:return
@@ -608,7 +609,9 @@ func shoot():
 	if not cheats[1]:
 		mag[weapon]-=1
 		if camp.enabled:camp.d.wear[weapon]=maxf(0,camp.wear()-[.14,.37,.26,.11,.14,.19,.21][weapon])
-	if frontier.enabled and weapon!=6:frontier.wildlife.noise(player.position)
+	if frontier.enabled and weapon!=6:
+		frontier.wildlife.noise(player.position)
+		frontier.avians.startle(player.position)
 	if camp.field.active and weapon!=6:camp.field.alarm=2.2
 	if weapon==4:
 		if burst<=0:burst=3
@@ -898,6 +901,10 @@ func warp(i):
 	update_cam()
 
 func menu(name):
+	if name!="" and frontier and frontier.enabled and frontier.wayhouse:
+		frontier.wayhouse.cancel()
+	if frontier and frontier.enabled and frontier.photo and frontier.photo.active and name not in ["","album"]:
+		frontier.photo.stop()
 	page=name
 	if frontier and frontier.enabled and frontier.flight and frontier.boat:
 		frontier.flight.set_paused(name!="")
@@ -949,6 +956,9 @@ func preparing():
 
 func action(s):
 	if loading:return
+	if s.begins_with("film_"):
+		if frontier.enabled:frontier.photo.action(s)
+		return
 	if s.begins_with("expand_"):
 		if frontier.enabled and frontier.hearth.protected(player.position):
 			if s=="expand_plans":frontier.hearth.trades.plans()
@@ -957,7 +967,7 @@ func action(s):
 	if s.begins_with("post_"):
 		frontier.outpost.action(s)
 		return
-	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin"]:
+	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river"]:
 		await preparing()
 		if s=="wild_gate":
 			menu("")
@@ -1050,6 +1060,13 @@ func fullscreen():
 
 func _input(e):
 	if not hud or loading:return
+	if frontier and frontier.enabled and frontier.photo and frontier.photo.active:
+		var camera=frontier.photo
+		if page=="" and e is InputEventMouseMotion:
+			if not testing and not camera.composing:camera.pan(e.relative)
+			return
+		if e is InputEventMouseButton and e.pressed and camera.button(e.button_index):return
+		if e is InputEventKey and e.pressed and not e.echo and camera.key(e.keycode):return
 	if e is InputEventMouseMotion and page=="" and not testing:
 		var rel=e.relative
 		if frontier.enabled and frontier.motion(rel):return
@@ -1065,7 +1082,7 @@ func _input(e):
 				var act=hud.button_at(e.position)
 				if act!="":action(act)
 			return
-		if frontier.enabled and frontier.riding():return
+		if frontier.enabled and (frontier.riding() or frontier.wayhouse.previewing):return
 		if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			set_weapon((fort.slot if building else weapon)+(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1))
 		if building:
@@ -1080,6 +1097,9 @@ func _input(e):
 		fullscreen()
 		return
 	if key==KEY_ESCAPE:
+		if frontier.enabled and frontier.wayhouse.previewing:
+			frontier.wayhouse.cancel()
+			return
 		if page=="home":return
 		if page=="restore":menu("pause")
 		elif page=="restart":menu("home")
@@ -1091,6 +1111,7 @@ func _input(e):
 		return
 	if page=="home":
 		if key==KEY_O:action("wild_cabin")
+		if key==KEY_R:action("wild_river")
 		if key==KEY_F9:action("wild_start")
 		if key==KEY_ENTER:action("story_load" if slot_exists(story_path()) else "story")
 		if key==KEY_F8:action("fun")
@@ -1167,14 +1188,19 @@ func peaceful():
 
 func move_player(d):
 	var move=Vector3(float(down(KEY_D))-float(down(KEY_A)),0,float(down(KEY_S))-float(down(KEY_W))).normalized().rotated(Vector3.UP,yaw)
-	ads=Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not building and reload_time<=0 and not testing
-	var sprint=down(KEY_SHIFT) and not ads and move.length()>.1 and stamina>1
+	var photographing=frontier.enabled and frontier.photo.active
+	var drafting=frontier.enabled and frontier.wayhouse.previewing
+	ads=not photographing and not drafting and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not building and reload_time<=0 and not testing
+	var sprint=not photographing and down(KEY_SHIFT) and not ads and move.length()>.1 and stamina>1
 	var speed=(8.9+skills[1]*.34 if sprint else (3.48 if ads else 5.56))
 	if camp.enabled:
 		if camp.packs.weight()>camp.packs.limit():speed*=.62
 		if camp.d.injury>0:speed*=.89
 		if minf(camp.d.hunger,camp.d.thirst)<20:speed*=.72
 		if camp.packs.timer>0:speed*=.43
+	if photographing:speed*=.41
+	if frontier.enabled and frontier.rivers.depth>.04:
+		speed*=lerpf(1.,.49,smoothstep(.04,1.07,frontier.rivers.depth))
 	var drain=6.5 if frontier.enabled and frontier.hearth.trades.wax>0. else 13.
 	stamina=clampf(stamina+d*(-drain if sprint else 16.0),0,100)
 	player.velocity.x=move_toward(player.velocity.x,move.x*speed,d*55)
@@ -1193,8 +1219,14 @@ func move_player(d):
 	step_t-=d
 	if run>.75 and step_t<=0:
 		step_t=.29 if sprint else .42
-		if not frontier.enabled or not frontier.hearth.footstep():sound("step",-12,randf_range(.84,1.16))
+		if not frontier.enabled or not (frontier.rivers.footstep() or frontier.hearth.footstep()):sound("step",-12,randf_range(.84,1.16))
 	rise=move_toward(rise,0,d*.26)
+	if photographing or drafting:
+		arms.visible=false
+		update_cam()
+		shot_time-=d
+		throw_time-=d
+		return
 	cam.fov=lerpf(cam.fov,([48.0,58.0,23.0,48.,43.,52.,31.][weapon] if ads else (76.0 if sprint else 69.0)),minf(1,d*15))
 	update_cam()
 	arms.step(d,run,ads,sprint)
@@ -1285,6 +1317,15 @@ func _notification(what):
 
 func verify():
 	await get_tree().create_timer(.4).timeout
+	if mode in ["filmshots","ftests"]:
+		await preload("res://scripts/camera_check.gd").new().run(self)
+		return
+	if mode=="htests":
+		await preload("res://scripts/shelter_check.gd").new().run(self)
+		return
+	if mode=="rtests":
+		await preload("res://scripts/river_check.gd").new().run(self)
+		return
 	if mode in ["trades","ttests"]:
 		await preload("res://scripts/trade_check.gd").new().run(self)
 		return

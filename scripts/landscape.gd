@@ -3,12 +3,18 @@ extends RefCounted
 const DIR="res://assets/north/"
 const SIDE=1537
 const WATER=-8.
-const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740),Vector2(648,-1560),Vector2(1296,-1832),Vector2(1024,-1192),Vector2(-680,-1740)]
-const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27,64,34,34,34]
+const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740),Vector2(648,-1560),Vector2(1296,-1832),Vector2(1024,-1192),Vector2(-680,-1740),Vector2(-1236,378),Vector2(-1368,104)]
+const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27,64,34,34,34,17,28]
 var world
 var g
 var root
 var data:PackedFloat32Array
+var survey:PackedFloat32Array
+var watershed:PackedFloat32Array
+var sector=Rect2()
+var cells=Vector2i.ZERO
+var basin_tex:ImageTexture
+var detail:PackedFloat32Array
 var roads:PackedByteArray
 var ht_tex:ImageTexture
 var road_tex:ImageTexture
@@ -37,7 +43,7 @@ func _init(w):
 	data=raw.to_float32_array()
 	# Blend the four new sites into the survey before building the collision
 	# grid, displacement texture, tree positions or aircraft clearance map.
-	for site in range(19,SITES.size()):
+	for site in range(19,23):
 		var center=Vector2i(SITES[site]/4.)+Vector2i(768,768)
 		var y=data[center.x+center.y*SIDE]
 		var inside=13 if site==19 else 7
@@ -46,6 +52,8 @@ func _init(w):
 			for x in range(-radius,radius+1):
 				var i=(center.y+z)*SIDE+center.x+x
 				data[i]=lerpf(y,data[i],smoothstep(inside,radius,Vector2(x,z).length()))
+	survey=data.duplicate()
+	open_watershed()
 	raw=data.to_byte_array()
 	roads=FileAccess.get_file_as_bytes(DIR+"coast.trail")
 	ht_tex=ImageTexture.create_from_image(Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_RF,raw))
@@ -53,13 +61,66 @@ func _init(w):
 	terrain()
 	sky()
 	
+func open_watershed():
+	var raw=FileAccess.get_file_as_bytes("res://assets/canyon/whitehart.land")
+	var h=raw.slice(0,16).to_int32_array()
+	cells=Vector2i(h[2],h[3])
+	sector=Rect2(Vector2(h[0],h[1]),Vector2(cells-Vector2i.ONE))
+	var floats=raw.slice(16)
+	watershed=floats.to_float32_array()
+	var map=Image.create_from_data(cells.x,cells.y,false,Image.FORMAT_RGBAF,floats)
+	basin_tex=ImageTexture.create_from_image(map)
+	map.convert(Image.FORMAT_RF)
+	detail=map.get_data().to_float32_array()
+	var begin=768+int(h[0]*.25)+(768+int(h[1]*.25))*SIDE
+	for j in range(0,cells.y,4):
+		var row=begin+int(j*.25)*SIDE
+		for i in range(0,cells.x,4):
+			data[row+int(i*.25)]=detail[j*cells.x+i]
+
+# Use the undisturbed survey to preserve the previous seed sequence for trees.
+func survey_height(x:float,z:float)->float:
+	return altitude(survey,x,z)
+
 func height(x:float,z:float)->float:
+	if not sector.has_point(Vector2(x,z)):return altitude(data,x,z)
+	var u=x-sector.position.x
+	var v=z-sector.position.y
+	var i=int(v)*cells.x+int(u)
+	var a=u-floorf(u)
+	var b=v-floorf(v)
+	return lerpf(lerpf(detail[i],detail[i+1],a),lerpf(detail[i+cells.x],detail[i+cells.x+1],a),b)
+
+func altitude(samples:PackedFloat32Array,x:float,z:float)->float:
 	var ux=clampf(x*.25+768.,0,1535.999)
 	var uz=clampf(z*.25+768.,0,1535.999)
 	var i=int(uz)*SIDE+int(ux)
 	var a=ux-floorf(ux)
 	var b=uz-floorf(uz)
-	return lerpf(lerpf(data[i],data[i+1],a),lerpf(data[i+SIDE],data[i+SIDE+1],a),b)
+	return lerpf(lerpf(samples[i],samples[i+1],a),lerpf(samples[i+SIDE],samples[i+SIDE+1],a),b)
+
+# x = bank distance, y = water surface, z = distance to the footpath.
+func stream_sample(x:float,z:float)->Vector3:
+	var uv=Vector2(x,z)
+	if not sector.has_point(uv):return Vector3(128.,WATER,128.)
+	uv-=sector.position
+	var ix=mini(int(uv.x),cells.x-2)
+	var iz=mini(int(uv.y),cells.y-2)
+	var a=uv.x-ix
+	var b=uv.y-iz
+	var first=(iz*cells.x+ix)*4+1
+	var last=first+cells.x*4
+	var f=Vector3.ZERO
+	for k in 3:
+		var i=first+k
+		var j=last+k
+		f[k]=lerpf(lerpf(watershed[i],watershed[i+4],a),lerpf(watershed[j],watershed[j+4],a),b)
+	return f
+
+func stream_at(x:float,z:float)->bool:
+	if not sector.has_point(Vector2(x,z)):return false
+	var info=stream_sample(x,z)
+	return info.x<4. or info.z<2.35
 
 func trail(x:float,z:float)->float:
 	return roads[clampi(roundi(z*.25)+768,0,1536)*SIDE+clampi(roundi(x*.25)+768,0,1536)]*.25
@@ -67,47 +128,69 @@ func trail(x:float,z:float)->float:
 func slope(x:float,z:float):
 	return Vector3(height(x-2,z)-height(x+2,z),4,height(x,z-2)-height(x,z+2)).normalized()
 
+func collision(samples:PackedFloat32Array,size:Vector2i,origin:Vector2,meters:float):
+	var shape=HeightMapShape3D.new()
+	shape.map_width=size.x
+	shape.map_depth=size.y
+	shape.map_data=samples
+	var body=CollisionShape3D.new()
+	body.shape=shape
+	body.scale=Vector3.ONE*meters
+	var mid=origin+Vector2(size-Vector2i.ONE)*meters*.5
+	body.position=Vector3(mid.x,0.,mid.y)
+	geo.add_child(body)
+
 func terrain():
 	geo=StaticBody3D.new()
 	root.add_child(geo)
-	var shape=HeightMapShape3D.new()
-	shape.map_width=SIDE
-	shape.map_depth=SIDE
 	var normalized=data.duplicate()
 	for idx in data.size():normalized[idx]*=.25
-	shape.map_data=normalized
-	var body=CollisionShape3D.new()
-	body.shape=shape
-	body.scale=Vector3.ONE*4
-	geo.add_child(body)
+	var coarse=Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_RF,normalized.to_byte_array())
+	var start=Vector2i(sector.position*.25)+Vector2i(768,768)
+	var end=start+Vector2i(sector.size*.25)
+	# Use four contiguous fields around the detailed centre. Shared edge
+	# heights avoid stacked collision floors and tunnelling at the boundary.
+	for bounds in [Rect2i(0,0,SIDE,start.y+1),Rect2i(0,end.y,SIDE,SIDE-end.y),Rect2i(0,start.y,start.x+1,end.y-start.y+1),Rect2i(end.x,start.y,SIDE-end.x,end.y-start.y+1)]:
+		var slab=coarse.get_region(bounds)
+		collision(slab.get_data().to_float32_array(),bounds.size,Vector2(bounds.position)*4.-Vector2(3072.,3072.),4.)
+	collision(detail,cells,sector.position,1.)
 	ground=ShaderMaterial.new()
 	ground.shader=load("res://scripts/ground.gdshader")
 	ground.set_shader_parameter("elevation",ht_tex)
 	ground.set_shader_parameter("track",road_tex)
+	ground.set_shader_parameter("basin",basin_tex)
+	ground.set_shader_parameter("grid",Vector4(sector.position.x,sector.position.y,cells.x,cells.y))
 	var channels={"stone":"rock_face_03","crags":"aerial_rocks_02","grass":"grass_ground","moss":"aerial_grass_rock","sand":"coast_sand_02","snow":"snow_02","drifts":"snow_field_aerial","dirt":"rocky_trail_02","normals_lawn":"grass_ground","normals_cliff":"rock_face_03","normals_snow":"snow_02"}
 	for id in channels:
 		var ext="_nor_gl.jpg" if id.begins_with("normals") else "_Diffuse.jpg"
 		ground.set_shader_parameter(id,load(DIR+channels[id]+ext))
+	for channel in ["Diffuse","nor_gl","Rough"]:
+		ground.set_shader_parameter("shore_"+channel,load("res://assets/shoreline/low_tide_rocks_"+channel+".jpg"))
 	var patch=PlaneMesh.new()
 	patch.size=Vector2(256,256)
 	patch.subdivide_width=63
 	patch.subdivide_depth=63
 	patch.material=ground
+	var refined=patch.duplicate()
+	refined.subdivide_width=255
+	refined.subdivide_depth=255
 	for i in range(-12,12):
 		for j in range(-12,12):
 			var tile=MeshInstance3D.new()
-			tile.mesh=patch
+			var close=sector.has_point(Vector2(i*256+128,j*256+128))
+			tile.mesh=refined if close else patch
 			tile.position=Vector3(i*256+128,0,j*256+128)
 			# Bound each height-displaced patch with its measured extrema.
 			var bottom=INF
 			var top=-INF
 			for row in 65:
-				var start=((j+12)*64+row)*SIDE+(i+12)*64
-				var strip=data.slice(start,start+65)
+				var segment=((j+12)*64+row)*SIDE+(i+12)*64
+				var strip=data.slice(segment,segment+65)
 				for h in strip:
 					bottom=minf(bottom,h)
 					top=maxf(top,h)
-			tile.custom_aabb=AABB(Vector3(-129,bottom-2,-129),Vector3(258,top-bottom+4,258))
+			var extra=12. if close else 2.
+			tile.custom_aabb=AABB(Vector3(-129,bottom-extra,-129),Vector3(258,top-bottom+extra*2,258))
 			tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(tile)
 	ocean=ShaderMaterial.new()
@@ -166,7 +249,7 @@ func light(t,px,pz,y,storm=false):
 	s.light_color=Color("adccff").lerp(Color("ffc188").lerp(Color("fff3ce"),noon),daylight)
 	s.directional_shadow_max_distance=178 if g.fast else (454 if world.flight and world.flight.active else 223)
 	env.ambient_light_color=Color("7195db").lerp(Color("becfe6"),daylight)
-	env.ambient_light_energy=.41+daylight*.15
+	env.ambient_light_energy=.46+daylight*.286+.086*dusk
 	env.background_energy_multiplier=(.22+.33*daylight+.14*dusk)*(.53 if storm else 1.0)
 	env.fog_light_color=Color("2a4965").lerp(Color("87acc3").lerp(Color("ffa46e"),dusk*.62),daylight)
 	env.fog_light_energy=.37+.26*daylight
@@ -174,7 +257,7 @@ func light(t,px,pz,y,storm=false):
 	if storm:env.fog_density=.0042
 	env.fog_sky_affect=.075 if not storm else .54
 	env.fog_sun_scatter=.29
-	env.adjustment_contrast=1.07
+	env.adjustment_contrast=1.036
 	env.adjustment_saturation=.946
 	env.glow_bloom=.045
 	env.tonemap_exposure=.93

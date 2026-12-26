@@ -308,7 +308,7 @@ func step(d):
 		scan(fieldgun,d,3,true)
 	if near:
 		for a in gate_posts:scan(a,d,1,true)
-	var active=escort>0 and not w.flight.active and not w.boat.active and not w.hearth.protected(p) and not w.in_battle() and not w.in_water
+	var active=escort>0 and not w.wayhouse.inside(p) and not w.flight.active and not w.boat.active and not w.hearth.protected(p) and not w.in_battle() and not w.in_water
 	if not active:
 		drone.visible=false
 		return
