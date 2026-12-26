@@ -35,7 +35,7 @@ for file in 玩法说明.txt CREDITS.txt GODOT-LICENSES.txt; do
 done
 
 executable="$binary/Contents/MacOS/余烬防线"
-lipo -verify_arch arm64 x86_64 "$executable"
+lipo "$executable" -verify_arch arm64 x86_64
 codesign --verify --deep --strict "$binary"
 "$executable" --headless --fixed-fps 60 --quit-after 9000 -- --verify=islands >"$logs/packaged.log" 2>&1
 if grep -Eq '^(SCRIPT |SHADER )?ERROR:' "$logs/packaged.log"; then
