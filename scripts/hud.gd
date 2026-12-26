@@ -22,7 +22,8 @@ const FORECAST=[
 	["白鹿河谷    /    双瀑潭","读完桥头的信，沿河去找最后一座邮亭。"],
 	["南境    /    海萤渔港","在站台搭上晚班车，下车沿樱花道去海边。"],
 	["西境    /    风铃牧谷","在牧场挤一罐牛奶，搭缆车去雪线上喝茶。"],
-	["北岸全境    /    远行","按 M 打开舆图。驿站里有热饭、信件和床铺。"]
+	["北岸全境    /    远行","按 M 打开舆图。驿站里有热饭、信件和床铺。"],
+	["雾笛屿    /    三岛灯航","沿木栈桥向北，在引航台收听第一组灯号。"]
 ]
 var vignette=-1
 var curtain=null
@@ -35,7 +36,8 @@ func postcard():
 	if chosen<0 and mouse.y>=726. and mouse.y<836.:
 		var x=0 if mouse.x>=103. and mouse.x<=294. else (1 if mouse.x>=306. and mouse.x<=500. else -1)
 		if x>=0 and (mouse.y<779. or mouse.y>=789.):chosen=x+(2 if mouse.y>=789. else 0)
-	if chosen<0 and Rect2(103,661,397,55).has_point(mouse):chosen=4
+	if chosen<0 and Rect2(103,661,191,55).has_point(mouse):chosen=4
+	if Rect2(306,661,194,55).has_point(mouse):chosen=5
 	var now=float(Time.get_ticks_msec())*.001
 	var delta=minf(.083,now-previous_tick)
 	previous_tick=now
@@ -56,7 +58,7 @@ func init(game):
 	latin.font_names=PackedStringArray(["Bahnschrift","Segoe UI","Arial"])
 	latin.font_weight=700
 	nums=SystemFont.new()
-	nums.font_names=PackedStringArray(["Consolas","Courier New"])
+	nums.font_names=PackedStringArray(["Consolas","Menlo","Courier New"])
 	nums.font_weight=600
 	var grad=Gradient.new()
 	grad.offsets=PackedFloat32Array([0,.25,.55,1])
@@ -195,7 +197,7 @@ func home():
 	txt("E  M  B  E  R  W  A  T  C  H",101,326,27,AMBER,latin)
 	stripes(484,307,6,AMBER)
 	txt("城门还在，城里就有明天。",102,385,23,WHITE)
-	txt("把守城交给哨塔和驻军，按 8 骑摩托远行。",102,423,17,ASH)
+	txt("按 D 从雾笛屿出发，点亮三座海岛的引航灯。",102,423,17,ASH)
 	var has=g.slot_exists(g.story_path())
 	btn("story_load" if has else "story","继续北岸纪事" if has else "长期剧情  ·  北岸纪事",103,455,277 if has else 397,64,true,"ENTER",22)
 	if has:btn("restart","新剧情",391,455,109,64,false,"",19)
@@ -203,7 +205,8 @@ func home():
 		var y=531+i*65
 		btn("new" if i==0 else "fun","标准生存" if i==0 else "爽局模式",103,y,241 if g.have_save(i) else 397,55,false,"NEW" if i==0 else "F8",21)
 		if g.have_save(i):btn("resume_new" if i==0 else "resume_fun","继续",355,y,145,55,false,">",20)
-	btn("wild_start","继续远行  ·  北岸全境" if g.slot_exists(g.frontier.slot()) else "开放世界  ·  飞行与远行",103,661,397,55,false,"F9",21)
+	btn("wild_start","继续远行" if g.slot_exists(g.frontier.slot()) else "开放世界",103,661,191,55,false,"F9",19)
+	btn("wild_islands","三岛灯航",306,661,194,55,false,"D",19)
 	btn("wild_cabin","雪松镇归途",103,726,191,53,false,"O",19)
 	btn("wild_river","白鹿河谷",306,726,194,53,false,"R",19)
 	btn("wild_south","南境电车",103,789,191,47,false,"S",19)
@@ -218,7 +221,7 @@ func home():
 		txt(desc[1],1481,826,18,ASH,cn,2)
 	else:
 		txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
-		txt("雨 夜 回 声     ·     V2.7",1492,842,16,AMBER,cn,2,true)
+		txt("三 岛 灯 航     ·     V2.8",1492,842,16,AMBER,cn,2,true)
 
 func settlement():
 	box(36,38,332,76,BG)
@@ -257,7 +260,7 @@ func ingame():
 	if g.frontier.enabled:
 		g.frontier.draw(self)
 		if g.frontier.hearth.protected(g.player.position) and not g.frontier.riding():return
-		if g.frontier.riding() or g.frontier.binoculars:return
+		if g.frontier.riding() or g.frontier.binoculars or g.frontier.isles.panel>=0:return
 	else:city_overview()
 	if not g.building:
 		var aim=Vector2(800,450)
@@ -496,7 +499,7 @@ func pause_panel():
 	txt("本机设置",818,487,22,AMBER)
 	btn("sound","音量  %d%%"%roundi(g.volume*100),817,508,260,54,false,"+20%",19)
 	btn("sen","灵敏度  %.2f"%g.sens,1094,508,261,54,false,"+0.2",19)
-	btn("speed","画质   "+("流畅" if g.fast else "高清"),817,576,260,54,false,"GPU",19)
+	btn("speed","画质   "+g.display.LABELS[g.display.mode],817,576,260,54,false,"GPU",19)
 	btn("full","全屏 / 窗口",1094,576,261,54,false,"F11",19)
 	btn("exit","保存并退出" if g.save_allowed() else "退出，保留上次存档",817,666,538,68,false,"EXIT")
 	if not g.camp.field.active:btn("post_open","北境家园与自动守备",242,754,1113,48,false,"O",20)
@@ -513,8 +516,8 @@ func help_panel():
 		["G","开战！每次开战前自动存档","Esc  /  F11","暂停和设置、切换全屏"]]
 	if trail_guide:
 		rows=[
-			["主菜单   W / S / O / R","西境牧谷、南境电车、雪松镇、白鹿河谷。","主菜单   F9 / F8","继续上次远行，或单开一个爽局。"],
-			["舆图   M → S / W / A","切换南境、西境和机场，选好按回车前往。","舆图   M → R / H","白鹿河邮路，或回到登记过的客房。"],
+			["主菜单   D / W / S / O / R","灯岛、牧谷、电车、雪松镇、白鹿河谷。","主菜单   F9 / F8","继续上次远行，或单开一个爽局。"],
+			["舆图   M → S / W / A","切换南境、西境和机场，选好按回车前往。","舆图   M → D / R / H","三岛海图、白鹿河邮路、登记过的客房。"],
 			["8  召回摩托     E  骑行     I  货箱","鼠标转向，按住右键环顾。Shift 加速，空格刹车。","骑行   F / V / 8","车灯、实时后视镜、视线回正。遇水自动浮渡。"],
 			["驿站   E / J","领物资、送信和升级哨机。驻站簿按 5 接外勤。","客房   E / J","对着床休息，工作台有当地手艺。架天线登记住处。"],
 			["T  相机     Tab  相册     V  挂相片","按左键拍照。对着客房的相框按 E，再选照片。","N  望远镜     Y  甩竿     P  唤马","留意林下的欧獾和湖边的水獭，慢慢靠近。"],

@@ -17,6 +17,7 @@ var cadence=0.
 var lure=Vector4.ZERO
 var refresh=0.
 var economy=false
+var pier=Vector4.ZERO
 
 func _init(world):
 	w=world
@@ -58,6 +59,17 @@ func step(dt):
 	banks.step(clock,w.weather.wet,w.weather.level,g.fast)
 
 func _lighting():
+	# The water shader only needs the nearest row of piles.
+	var here=g.player.position
+	var current=Vector4.ZERO
+	var approach=w.isles.cfg.approach_m
+	for quay in w.places.quay_posts:
+		if absf(here.x-quay.x)<approach and absf(here.z-quay.z)<approach:
+			current=quay
+			break
+	if current!=pier:
+		pier=current
+		ocean.set_shader_parameter("quay",pier)
 	var env=g.city.env
 	var blend=land.cloud.get_shader_parameter("blend")
 	if blend==null:blend=Vector3(1,0,0)

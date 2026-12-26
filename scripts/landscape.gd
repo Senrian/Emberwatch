@@ -2,6 +2,7 @@ extends RefCounted
 # 4 m survey grid. Collision, map, flight clearance and the terrain materials share the survey.
 const DIR="res://assets/north/"
 const SIDE=1537
+const Isles=preload("res://scripts/light_isles.gd")
 const WATER=-8.
 const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740),Vector2(648,-1560),Vector2(1296,-1832),Vector2(1024,-1192),Vector2(-680,-1740),Vector2(-1236,378),Vector2(-1368,104),Vector2(-536,2304),Vector2(136,2544),Vector2(748,2348),Vector2(-2456,252),Vector2(-2692,-760),Vector2(-2500,1020),Vector2(-1112,2504),Vector2(-2312,-1368),Vector2(-792,-1080),Vector2(1824,212)]
 const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27,64,34,34,34,17,28,70,59,61,78,52,61,57,57,57,57]
@@ -60,6 +61,7 @@ func _init(w):
 	_append_survey("res://assets/south/south.land",278,960,1003,577)
 	_append_survey("res://assets/west/west.land",0,0,273,1537)
 	_airports()
+	Isles.raise_isles(data,roads,SIDE)
 	open_watershed()
 	raw=data.to_byte_array()
 	ht_tex=ImageTexture.create_from_image(Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_RF,raw))
@@ -209,6 +211,11 @@ func terrain():
 	ground.shader=load("res://scripts/ground.gdshader")
 	ground.set_shader_parameter("elevation",ht_tex)
 	ground.set_shader_parameter("track",road_tex)
+	var banks=PackedVector3Array()
+	for i in Isles.CENTRES.size():
+		var c=Isles.CENTRES[i]
+		banks.append(Vector3(c.x,c.y,Isles.RADII[i]))
+	ground.set_shader_parameter("islands",banks)
 	ground.set_shader_parameter("basin",basin_tex)
 	ground.set_shader_parameter("grid",Vector4(sector.position.x,sector.position.y,cells.x,cells.y))
 	var channels={"stone":"rock_face_03","crags":"aerial_rocks_02","grass":"grass_ground","moss":"aerial_grass_rock","sand":"coast_sand_02","snow":"snow_02","drifts":"snow_field_aerial","dirt":"rocky_trail_02","normals_lawn":"grass_ground","normals_cliff":"rock_face_03","normals_snow":"snow_02"}
@@ -298,7 +305,7 @@ func light(t,px,pz,y,storm=false):
 	s.rotation_degrees=Vector3(-12.-noon*34.,-76+(t-7)*7.25,0)
 	s.light_energy=(.16+1.31*noon+.66*daylight)*(.38 if storm else 1.0)
 	s.light_color=Color("adccff").lerp(Color("ffc188").lerp(Color("fff3ce"),noon),daylight)
-	s.directional_shadow_max_distance=178 if g.fast else (454 if world.flight and world.flight.active else 223)
+	s.directional_shadow_max_distance=g.display.shadow_m if g.fast else (454 if world.flight and world.flight.active else 223)
 	env.ambient_light_color=Color("7195db").lerp(Color("becfe6"),daylight)
 	env.ambient_light_energy=.46+daylight*.286+.086*dusk
 	env.background_energy_multiplier=(.22+.33*daylight+.14*dusk)*(.53 if storm else 1.0)

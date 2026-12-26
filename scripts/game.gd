@@ -81,6 +81,7 @@ var mode=""
 var sens=1.0
 var volume=0.72
 var fast=false
+var display=preload("res://scripts/display_profile.gd").new()
 var auto=false
 var overview=0
 var flash_t=0.0
@@ -104,7 +105,7 @@ var air_loop
 var loading=false
 
 func _ready():
-	Engine.max_fps=120
+	Engine.max_fps=display.fps_limit
 	var args=OS.get_cmdline_user_args()
 	for s in args:
 		if s.begins_with("--verify="):mode=s.trim_prefix("--verify=")
@@ -134,6 +135,7 @@ func _ready():
 	hud.init(self)
 	frontier=preload("res://scripts/frontier.gd").new(self)
 	settings(false)
+	get_viewport().size_changed.connect(display.apply.bind(self))
 	swarm.patrol()
 	menu("home")
 	position_menu()
@@ -683,19 +685,15 @@ func settings(write):
 	if not write and cfg.load("user://options.cfg")==OK:
 		volume=cfg.get_value("input","volume",.72)
 		sens=cfg.get_value("input","sensitivity",1.0)
-		fast=cfg.get_value("input","fast",false)
+		display.select(cfg.get_value("video","profile",2 if cfg.get_value("input","fast",false) else 0))
 	if write and not testing:
 		cfg.set_value("input","volume",volume)
 		cfg.set_value("input","sensitivity",sens)
-		cfg.set_value("input","fast",fast)
+		cfg.set_value("video","profile",display.mode)
+		cfg.set_value("input","fast",display.mode==display.Mode.FAST)
 		cfg.save("user://options.cfg")
 	AudioServer.set_bus_volume_db(0,linear_to_db(volume))
-	city.env.ssao_enabled=not fast
-	sun_quality()
-
-func sun_quality():
-	city.sun.directional_shadow_max_distance=73 if fast else 151
-	get_viewport().scaling_3d_scale=.72 if fast else 1.0
+	display.apply(self)
 
 func save_path(fun):
 	if testing:return "user://verification_fun.sav" if fun else "user://verification.sav"
@@ -1001,7 +999,7 @@ func action(s):
 	if s.begins_with("post_"):
 		frontier.outpost.action(s)
 		return
-	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river","wild_south","wild_west"]:
+	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river","wild_south","wild_west","wild_islands"]:
 		await preparing()
 		if s=="wild_gate":
 			menu("")
@@ -1069,7 +1067,7 @@ func action(s):
 			swarm.left=0
 			for z in swarm.live.duplicate():swarm.hit(z,99999,true,true)
 		"speed":
-			fast=not fast
+			display.select((display.mode+1)%display.LABELS.size())
 			settings(true)
 		"full":fullscreen()
 		"sound":
@@ -1123,7 +1121,7 @@ func _input(e):
 				var act=hud.button_at(e.position)
 				if act!="":action(act)
 			return
-		if frontier.enabled and (frontier.riding() or frontier.wayhouse.previewing):return
+		if frontier.enabled and (frontier.riding() or frontier.wayhouse.previewing or frontier.isles.panel>=0):return
 		if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			set_weapon((fort.slot if building else weapon)+(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1))
 		if building:
@@ -1165,6 +1163,7 @@ func _input(e):
 	if page=="home":
 		if key in [KEY_SLASH,KEY_QUESTION]:action("help")
 		if key==KEY_O:action("wild_cabin")
+		if key==KEY_D:action("wild_islands")
 		if key==KEY_W:action("wild_west")
 		if key==KEY_S:action("wild_south")
 		if key==KEY_R:action("wild_river")
@@ -1250,7 +1249,8 @@ func move_player(d):
 	var move=Vector3(float(down(KEY_D))-float(down(KEY_A)),0,float(down(KEY_S))-float(down(KEY_W))).normalized().rotated(Vector3.UP,yaw)
 	var photographing=frontier.enabled and frontier.photo.active
 	var drafting=frontier.enabled and frontier.wayhouse.previewing
-	ads=not photographing and not drafting and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not building and reload_time<=0 and not testing
+	var signalling=frontier.enabled and frontier.isles.panel>=0
+	ads=not signalling and not photographing and not drafting and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not building and reload_time<=0 and not testing
 	var sneaking=frontier.enabled and down(KEY_CTRL) and not drafting
 	var sprint=not sneaking and not photographing and down(KEY_SHIFT) and not ads and move.length()>.1 and stamina>1
 	var speed=(8.9+skills[1]*.34 if sprint else (3.48 if ads else 5.56))
@@ -1283,7 +1283,7 @@ func move_player(d):
 		step_t=.67 if sneaking else (.29 if sprint else .42)
 		if not frontier.enabled or not (frontier.rivers.footstep() or frontier.hearth.footstep()):sound("step",-21 if sneaking else -12,randf_range(.84,1.16))
 	rise=move_toward(rise,0,d*.26)
-	if photographing or drafting:
+	if photographing or drafting or signalling:
 		arms.visible=false
 		update_cam()
 		shot_time-=d
@@ -1354,6 +1354,7 @@ func _physics_process(d):
 
 func _process(d):
 	if not hud:return
+	if not testing and page=="" and display.sample(d):display.apply(self)
 	msg_time-=d
 	if page=="neighbor" and frontier.enabled:frontier.road.scene_step(d)
 	if page=="home":
@@ -1382,6 +1383,9 @@ func verify():
 	await get_tree().create_timer(.4).timeout
 	if mode in ["filmshots","ftests"]:
 		await preload("res://scripts/camera_check.gd").new().run(self)
+		return
+	if mode in ["islands","islandshots"]:
+		await preload("res://scripts/island_check.gd").new().run(self)
 		return
 	if mode=="dispatch":
 		await preload("res://scripts/recovery_check.gd").new().run(self)

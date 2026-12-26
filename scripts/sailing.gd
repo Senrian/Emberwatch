@@ -1,16 +1,17 @@
 extends RefCounted
 const Bounds=preload("res://scripts/range_limits.gd")
 
-# Mistral 17. The five berths share a hull and rig. Each voyage starts over
+# Mistral 17. All berths share a hull and rig. Each voyage starts over
 # a navigable sounding with a gangway five metres west of the vessel.
 const DIR="res://assets/aviation/"
 const WATER=-8.0
-const BERTHS={
+const Isles=preload("res://scripts/light_isles.gd")
+var BERTHS={
 	4:Vector3(1285,-8,209),
 	7:Vector3(-535,-8,1251),
 	17:Vector3(1125,-8,620),
 	18:Vector3(-1115,-8,1877),
-	16:Vector3(1385,-8,1840)}
+	16:Vector3(1385,-8,1840)}.merged(Isles.BERTHS)
 const LAKE=[4,17]
 const SEA=[7,18,16]
 const PEGS=[
@@ -235,6 +236,7 @@ render_mode cull_disabled, depth_draw_never, unshaded;
 uniform sampler2D froth: source_color, filter_linear_mipmap, repeat_enable;
 uniform float power=0.;
 uniform float flow=0.;
+uniform float plankton=0.;
 float hash(vec2 p) {
 	vec3 v=fract(vec3(p.xyx)*.1031);
 	v+=dot(v,v.yzx+33.33);
@@ -263,7 +265,11 @@ void fragment(){
 	mask*=smoothstep(.0,.052,UV.y)*(1.-smoothstep(.14,1.,UV.y));
 	float crest=(1.-smoothstep(.006,.071,d))*.39;
 	ALBEDO=mix(vec3(.074,.312,.326),vec3(.67,.844,.82),foam*.78+crest);
-	ALPHA=clamp(mask*(.071+.646*foam+crest)*power,.0,.568);
+	// Soft nocturnal glow only where the hull shears the surface.
+	float spark=pow(smoothstep(.44,.9,c),3.)*foam;
+	ALBEDO*=mix(vec3(1.),vec3(.12,.68,.98),min(plankton,1.));
+	EMISSION=vec3(.006,.73,2.18)*plankton*(.32+spark*3.+crest);
+	ALPHA=clamp(mask*(.071+.646*foam+crest+plankton*.28)*power,.0,.79);
 }
 """
 	_wake_material=ShaderMaterial.new()
@@ -417,7 +423,7 @@ func interact():
 		_start_hoist(cache_id)
 		return true
 	var n=_nearest(pos)
-	if _gap(pos,BERTHS[n])>14.5:
+	if _gap(pos,BERTHS[n])>world.isles.cfg.mooring_m:
 		g.notice("离码头太远    ·    按 G 返港，或驶向同片水域内的其他栈桥",3.2)
 	elif absf(speed)>3.6:
 		g.notice("请按住 S 收帆制动，再按 E 系泊下船")
@@ -547,6 +553,9 @@ func _charted(p):
 	if _depth(p)<2.35:return false
 	for n in BERTHS:
 		var v=p-BERTHS[n]
+		# Reserve a full chart cell at the exposed island piers. The pilot
+		# starts rounding a waypoint before reaching its centre.
+		if n in Isles.BERTHS and absf(v.x+5.)<GRID and absf(v.z)<2.*GRID and v.z<GRID:return false
 		if absf(v.x+5)<6.6 and v.z<7.2 and v.z> -164.:return false
 	return true
 
@@ -832,7 +841,8 @@ func _mark_fleet():
 		var current=active and id==port
 		var shown=not active or current or _gap(pos,BERTHS[id])>34
 		fleet[id].visible=shown
-		if shown:_pose(pos if current else BERTHS[id],id,current)
+		if shown and (current or _gap(pos,BERTHS[id])<g.display.fleet_m or not active):
+			_pose(pos if current else BERTHS[id],id,current)
 
 func _sync(dt):
 	_mark_fleet()
@@ -849,6 +859,10 @@ func _sync(dt):
 		_last_ripple+=absf(speed)*dt*.491
 		_wake_material.set_shader_parameter("flow",_last_ripple)
 		_wake_material.set_shader_parameter("power",force)
+		var glow=0.
+		if port not in LAKE and world.isles:
+			glow=world.isles.cfg.wake_intensity*smoothstep(5.7,8.3,absf(world.hour-12.))
+		_wake_material.set_shader_parameter("plankton",glow)
 
 func _view(dt):
 	_hold-=dt
@@ -941,6 +955,7 @@ func draw(ui):
 	var controls="W 扬帆   S 收帆   A / D 转舵   Shift 加速   空格抛锚   V 视角   M 舆图   Q 巡航   G 返港"
 	if _assisted():controls="Q 恢复手动    ·    S 立即制动    ·    V 切换视角    ·    鼠标观察    ·    G 返港"
 	if _retrieving>=0:controls="E 中断打捞      ·      V 切换视角      ·      鼠标观察"
+	if world.isles.race.gate>=0:controls="W 展帆    ·    A / D 转舵    ·    Shift 加速    ·    S 减速    ·    V 视角    ·    J 退出试航"
 	ui.box(420,799,789,47,dark)
 	ui.txt(controls,815,829,17,ui.WHITE,ui.cn,1)
 	var tip=""
@@ -959,7 +974,7 @@ func draw(ui):
 		tip="追踪信标    /    漂流箱 %d m"%roundi(_gap(pos,_drift(_seeking)))
 	elif destination>=0:
 		tip=("返港" if returning else "巡航")+"    /    "+world.site_name(destination)+"    %d m"%roundi(_gap(pos,BERTHS[destination]))
-	elif _gap(pos,BERTHS[_closest])<=14.5:
+	elif _gap(pos,BERTHS[_closest])<=world.isles.cfg.mooring_m:
 		tip="靠近泊位    ·    按 S 收帆减速" if absf(speed)>3.6 else "W  扬帆起航     /     E  靠港下船"
 	elif anchored:tip="按 W 起锚扬帆    /    B 鸣钟    /    G 返港"
 	elif reef<.14:tip="W 展帆    ·    Ctrl + S  倒车    ·    Q 自动前往另一座港口"
@@ -967,7 +982,7 @@ func draw(ui):
 	if tip!="":
 		ui.box(505,705,620,43,dark)
 		ui.txt(tip,815,733,18,color,ui.cn,1)
-	_signal_ui(ui,cache_id)
+	if world.isles.race.gate<0:_signal_ui(ui,cache_id)
 	if _assisted() and not _routes.is_empty() and not deck_view and (_seeking<0 or _routes.size()>1):
 		var p=_routes.front()+Vector3.UP*.69
 		if g.cam.is_position_behind(p):return

@@ -71,6 +71,8 @@ var shoreline
 var trees
 var flight
 var boat
+var isles
+const Isles=preload("res://scripts/light_isles.gd")
 var fish
 var weather
 var hearth
@@ -117,7 +119,7 @@ func _init(game):
 	outpost=preload("res://scripts/outpost.gd").new(self)
 
 func slot():return "user://verification_range.sav" if g.testing else "user://open_coast_v2.sav"
-func site_name(i):return NAMES[i]
+func site_name(i):return Isles.NAMES[i-Isles.FIRST] if i in Isles.BERTHS else NAMES[i]
 func height(x,z):return land.height(x,z)
 func point(i):
 	var pos=Terrain.SITES[i]
@@ -172,6 +174,7 @@ func _build_section(phase):
 			bastion=preload("res://scripts/bastion.gd").new(g,self)
 		4:
 			places=preload("res://scripts/places.gd").new(self)
+			isles=preload("res://scripts/island_watch.gd").new(self)
 			weather.build()
 		5:
 			hearth=preload("res://scripts/hearth.gd").new(self)
@@ -241,6 +244,7 @@ func state():
 		cabinet["road"]=road.state()
 		cabinet["airways"]=airways.state()
 		cabinet["bike"]=bike.state()
+		cabinet["isles"]=isles.state()
 		cabinet["relay"]=relay.state()
 		cabinet["rescue"]=rescue.state()
 		cabinet["guest"]=stays.state()
@@ -337,6 +341,7 @@ func enter():
 	wildlife.load_state(cabinet.get("wild",{}))
 	fish.load_state(cabinet.get("fishing",{}))
 	boat.load_state(cabinet.get("boat",{}))
+	isles.restore(cabinet.get("isles",{}))
 	flight.load_state(cabinet.get("air",{}))
 	airways.restore(cabinet.get("airways",{}))
 	bike.restore(cabinet.get("bike",{}))
@@ -415,11 +420,21 @@ func leave():
 	g.update_cam()
 
 func stop_sailing():
+	isles.stop()
 	fish.stop()
 	if boat.active:
 		var snapshot=boat.save_state()
 		snapshot.active=false
 		boat.load_state(snapshot)
+
+func go_to_pier(i):
+	g.player.position=Isles.BERTHS[Isles.FIRST+i]+Vector3(-5,1.81,-.18)
+	g.player.velocity=Vector3.ZERO
+	g.yaw=0.
+	g.pitch=.073
+	in_water=false
+	rivers.depth=0.
+	g.update_cam()
 
 func travel(i):
 	if i==-4 and (not enabled or not stays.valid_home()):return
@@ -476,8 +491,11 @@ func travel(i):
 	g.rise=0
 	g.pitch=-.045
 	g.yaw=0
-	if i>=0:g.player.position=point(i)+Vector3(0,0,8)
-	if i==-4:
+	if i>=0 and i not in Isles.BERTHS:g.player.position=point(i)+Vector3(0,0,8)
+	if i in Isles.BERTHS:
+		go_to_pier(i-Isles.FIRST)
+		g.notice(site_name(i)+"   /   沿栈桥向北走到引航台按 E    ·    M 再按 D 查看海图")
+	elif i==-4:
 		var arrival=stays.arrival()
 		g.player.position=arrival.pos
 		g.yaw=arrival.yaw
@@ -581,7 +599,7 @@ func interact():
 		g.notice(g.N[i]+"已开启    越过防线后门将自动落锁")
 		return true
 	if not enabled:return false
-	if not riding() and (rescue.interact() or threat.search() or road.interact() or (neighbors.interact()) or studio.interact() or stays.interact() or alpine.interact() or (southtown and southtown.interact()) or relay.interact() or airways.interact() or wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
+	if not riding() and (isles.interact() or rescue.interact() or threat.search() or road.interact() or (neighbors.interact()) or studio.interact() or stays.interact() or alpine.interact() or (southtown and southtown.interact()) or relay.interact() or airways.interact() or wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
 		binoculars=false
 		return true
 	if flight.interact() or boat.interact() or wildlife.interact() or bastion.interact():
@@ -603,12 +621,18 @@ func action(s):
 		mail.action(s)
 		return
 	match s:
-		"wild_cabin","wild_river","wild_south","wild_west":
+		"wild_lights","wild_lights_dot_0","wild_lights_dot_1","wild_lights_dot_2":
+			if enabled:
+				mail.chart_open=false
+				isles.chart=not isles.chart
+		"wild_light_0","wild_light_1","wild_light_2":
+			if enabled:isles.choose(int(s.get_slice("_",2)))
+		"wild_cabin","wild_river","wild_south","wild_west","wild_islands":
 			if g.page in ["home","journey"] and not g.playing:
 				var resume=g.slot_exists(slot())
 				await g.reset_game("range_load" if resume else "range")
-				if not resume:hour={"wild_river":16.14,"wild_west":15.38,"wild_south":16.85}.get(s,17.93)
-			travel({"wild_river":23,"wild_west":28,"wild_south":25}.get(s,19))
+				if not resume:hour={"wild_islands":17.46,"wild_river":16.14,"wild_west":15.38,"wild_south":16.85}.get(s,17.93)
+			travel({"wild_islands":Isles.FIRST,"wild_river":23,"wild_west":28,"wild_south":25}.get(s,19))
 		"wild_start":
 			g.reset_game("range_load" if g.slot_exists(slot()) else "range")
 			if not enabled:travel(1)
@@ -690,6 +714,12 @@ func key(code):
 		g.action("wild_plane" if code==KEY_F9 else "wild_wall")
 		return true
 	if g.page=="atlas" and enabled:
+		if code==KEY_D:
+			action("wild_lights")
+			return true
+		if isles.chart and code!=KEY_M:
+			if code>=KEY_1 and code<=KEY_3:isles.choose(code-KEY_1)
+			return true
 		if code==KEY_H and stays.valid_home():
 			travel(-4)
 			return true
@@ -734,6 +764,7 @@ func key(code):
 			if alpine.active:alpine.interact()
 			else:southtown.interact()
 		return true
+	if isles.key(code):return true
 	if hearth.tea.key(code):return true
 	if (bike.active or not riding()) and bike.key(code):return true
 	if code==KEY_J and not riding() and stays.inside:return stays.plans()
@@ -818,6 +849,8 @@ func fast_link(index):
 
 func open_map():
 	if enabled:
+		isles.chart=false
+		isles.close()
 		mail.chart_open=false
 		mail.fresh=false
 	viewed=selected if selected>=0 else (nearest if enabled else 1)
@@ -1078,6 +1111,7 @@ func step(d):
 	alpine.step(d)
 	if southtown:southtown.step(d)
 	boat.step(d)
+	isles.step(d)
 	ferry.step(d)
 	if not flight.active and not boat.active:
 		if transit():pass
@@ -1145,6 +1179,8 @@ func draw(u):
 	if bike.active:bike.draw(u)
 	if flight.active:flight.draw(u)
 	if boat.active:boat.draw(u)
+	isles.draw(u)
+	if isles.panel>=0:return
 	if lookout.scanning:
 		lookout.draw(u)
 		return
@@ -1168,6 +1204,8 @@ func draw(u):
 		bastion.draw(u)
 	var walking=not riding()
 	var region=NAMES[nearest] if distance<176 else ("北境雪原" if here.z< -921 else ("南岸群岛" if here.z>1091 else ("红枫丘陵" if here.x< -310 else "青岚旷野")))
+	var isle=isles.nearby()
+	if isle>=0:region=Isles.NAMES[isle]
 	u.box(35,31,391,78,dark)
 	u.box(35,31,3,78,u.GREEN)
 	u.txt(region,54,65,23,u.WHITE)
@@ -1281,6 +1319,9 @@ func draw(u):
 		u.txt(text,800,546,17,u.WHITE,u.cn,1)
 
 func map_panel(u):
+	if enabled and isles.chart:
+		isles.draw_chart(u)
+		return
 	if enabled and mail.chart_open:
 		mail.draw(u)
 		return
@@ -1315,6 +1356,11 @@ func map_panel(u):
 		u.box(left+i*w/8.,top,1,w,Color("c2efe51c"))
 		u.box(left,top+i*w/8.,w,1,Color("c2efe51c"))
 	u.border(left,top,w,w,Color("d1e4d678"))
+	for i in Isles.CENTRES.size():
+		var island=center+Isles.CENTRES[i]*scale
+		u.draw_circle(island,Isles.RADII[i]*scale,Color("618574"))
+		u.draw_circle(island,3.5,bright if enabled and isles.lit(i) else u.AMBER)
+		if enabled:u.active["wild_lights_dot_"+str(i)]=Rect2(island-Vector2(10,10),Vector2(20,20))
 	var player_pt=center+xy(g.player.position)*scale
 	var target=center+Terrain.SITES[viewed]*scale
 	u.draw_dashed_line(player_pt,target,Color("102022b0"),3.6,7.)
@@ -1350,6 +1396,7 @@ func map_panel(u):
 	u.txt("500 m",285,808,14,u.WHITE,u.nums,2)
 	if enabled and stays and stays.valid_home():
 		u.btn("wild_guest","回 "+stays.rooms[stays.lodged].title,396,765,265,45,false,"H",17)
+	if enabled:u.btn("wild_lights","三岛海图",158,738,166,46,false,"D",17)
 	if enabled:u.btn("wild_chart","白鹿步道",674,764,166,46,viewed in [23,24],"R",17)
 	u.btn("wild_log","返回地点" if logtab else "图鉴  /  旅行手册",896,60,214,42,false,"",18)
 	u.btn("wild_music","配乐  开" if soundtrack else "配乐  关",1122,60,127,42,false,"",17)

@@ -51,7 +51,7 @@ func light():
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = .99
 	env.tonemap_white = 5.0
-	env.ssao_enabled = true
+	env.ssao_enabled = RenderingServer.get_current_rendering_method()=="forward_plus"
 	env.ssao_radius = 1.7
 	env.ssao_intensity = 2.7
 	env.ssao_detail = 0.62

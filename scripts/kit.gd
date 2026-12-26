@@ -15,7 +15,7 @@ const A = "res://assets/"
 func _init(parent):
 	root = parent
 	font = SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","DengXian"])
+	font.font_names = PackedStringArray(["PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","DengXian"])
 	font.font_weight = 800
 	meshes.box = BoxMesh.new()
 	for n in ["round","pipe","cone"]:

@@ -27,6 +27,8 @@ varying vec3 slope;
 varying vec2 uv_world;
 varying float horizon;
 varying float enclosure;
+uniform vec3 islands[3];
+varying float lee;
 float ht(vec2 p) {return textureLod(elevation,p,0.).r;}
 float hash(vec2 p) {
 	vec3 t=fract(p.xyx*vec3(.103,.121,.097));
@@ -42,6 +44,14 @@ float noise(vec2 p) {
 void vertex(){
 	vec2 xz=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;
 	uv_world=(xz+3074.)/6148.;
+	// Restrict the dune vegetation to surveyed islands. Fade over the
+	// outer bank and keep the open strand and splash line exposed.
+	lee=0.;
+	for (int i=0;i<3;i++) {
+		vec2 offset=xz-islands[i].xy;
+		float r2=max(1.,islands[i].z*islands[i].z);
+		lee=max(lee,1.-smoothstep(.38,.92,dot(offset,offset)/r2));
+	}
 	vec2 delta=vec2(1./1537.,0.);
 	float h=ht(uv_world);
 	slope=normalize(vec3(ht(uv_world-delta.xy)-ht(uv_world+delta.xy),8.,ht(uv_world-delta.yx)-ht(uv_world+delta.yx)));
@@ -107,6 +117,8 @@ void fragment(){
 		ice=mix(ice,max(ice,drift*(.118+.882*drift_cap)),alpine);
 	}
 	float beach=1.-smoothstep(-5.,1.7,surface.y+1.7*n);
+	float dune=lee*smoothstep(-6.93,-4.96,surface.y+2.1*(freckles-.32)+1.21*(n-.48));
+	beach*=1.-.97*dune;
 	float road_dist=texture(track,uv_world).r*63.75;
 	float road=(1.-smoothstep(2.55,4.55,road_dist+.64*n))*(1.-smoothstep(70.,98.,-surface.y));
 	float twin=1.-smoothstep(.11,.47,abs(road_dist-1.34+.142*(freckles-.5)));
@@ -162,6 +174,7 @@ void fragment(){
 	vec3 color=mix(plant,stone_layer*vec3(.73,.81,.88),hillside);
 	color=mix(color,texture(sand,coord*.19).rgb*1.32,beach);
 	float tideline=(1.-smoothstep(-7.8,-3.75,surface.y+.77*freckles))*(1.-smoothstep(10.,22.,-surface.y));
+	tideline*=1.-dune;
 	float shingle=max(tideline*smoothstep(.09,.61,freckles+.32*crack-.181),gravel*.78);
 	vec2 shingle_uv=coord*.46;
 	if(alluvium>.0)shingle_uv+=vec2(.246*freckles,.181*crack);

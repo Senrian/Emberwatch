@@ -25,6 +25,7 @@ uniform float mist_density=.00044;
 uniform float cloud=0.;
 uniform float sky_power=.54;
 uniform vec4 lure;
+uniform vec4 quay; // deck centre X, first pile Z, boarding gap Z and last pile offset
 uniform vec4 trail[4];
 varying vec3 world;
 varying vec2 roll;
@@ -252,6 +253,17 @@ void fragment() {
 		float ragged=1.-smoothstep(.014,.526,abs(fract(swash/TAU)-.5)*2.);
 		float fluff=smoothstep(.189,.77,lattice+.14*short_wave.a);
 		foam+=sea*surf*fluff*(.148+.634*ragged)*(.75+.43*cloud);
+	}
+	// Swash curls around actual piles, leaving the boarding gap clear.
+	if (quay.w>0. && close>0. && abs(xz.x-quay.x)<4.) {
+		float pile=quay.y+clamp(round((xz.y-quay.y)/3.)*3.,0.,quay.w);
+		vec2 v=vec2(abs(xz.x-quay.x)-1.794,xz.y-pile);
+		float r=length(v);
+		if (r<1.65 && (xz.x<quay.x || abs(pile-quay.z)>=4.6)) {
+			float eddy=fract(r*.94-t*.76+long_wave.b*.29+.12*v.y);
+			float ring=1.-smoothstep(.026,.22,abs(eddy-.51));
+			foam+=close*(1.-smoothstep(.19,1.65,r))*smoothstep(.23,.69,lattice)*(.28+.78*ring);
+		}
 	}
 	foam=clamp(foam*(1.-smoothstep(60.,438.,d)),0.,.97);
 	vec3 result=mix(body,sky,fr);

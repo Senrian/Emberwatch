@@ -7,6 +7,8 @@ var beacons={}
 var props=[]
 var root
 var lamps=[]
+var quay_posts=[]
+var dampness=-1.
 var blades=[]
 var lights=[]
 var rng=RandomNumberGenerator.new()
@@ -33,6 +35,9 @@ func _init(world):
 		m.normal_enabled=true
 		m.normal_texture=load("res://assets/north/"+opt[1]+"_nor_gl.jpg")
 		m.normal_scale=1.25
+	# Authored roughness maps preserve chips and grain under grazing light.
+	for pair in [["boards","weathered_brown_planks"],["block","old_stone_wall_02"]]:
+		k.mats[pair[0]].roughness_texture=load("res://assets/north/"+pair[1]+"_Rough.jpg")
 	var slate=k.mat("slate","north/rock_face_03",2.26)
 	slate.roughness=.63
 	k.mat("frost","north/snow_02",3.1)
@@ -641,6 +646,7 @@ func dock(p,extent):
 		k.b(center,Vector3(4.,.151,a.distance_to(b)/n-.012),"bda282","boards","box",Vector3(ang,0,0))
 	k.solid((a+b)*.5,Vector3(4.,.154,a.distance_to(b)),null,Vector3(ang,0,0))
 	var len_d=origin.z+6.-b.z
+	quay_posts.append(Vector4(b.x,b.z,origin.z,(ceili(len_d/3.)-1)*3.))
 	n=ceili(len_d/.323)
 	for i in n:
 		var center=b+Vector3(0.,rng.randf_range(-.013,.013),len_d*(i+.5)/n)
@@ -649,9 +655,23 @@ func dock(p,extent):
 	for s in [-1,1]:
 		for l in [-1,1]:
 			k.b(b+Vector3(1.45*s+.26*l,-.254,len_d*.5),Vector3(.271,.38,len_d),"8e765f","boards")
+		var prior=null
 		for i in ceili(len_d/3.):
 			var pos=b+Vector3(1.794*s,0,i*3.)
-			if s==1 and absf(pos.z-origin.z)<4.6:continue
+			if s==1 and absf(pos.z-origin.z)<4.6:
+				prior=null
+				continue
+			# Wet piles, the old tide line and tarred rope dipping between posts.
+			k.b(pos+Vector3.DOWN*1.63,Vector3(.408,1.24,.411),"394940","boards","pipe")
+			k.b(pos+Vector3.DOWN*.98,Vector3(.402,.22,.407),"6b6c52","boards","pipe")
+			if prior!=null:
+				var from=prior+Vector3.UP*.48
+				for j in range(1,7):
+					var t=j/6.
+					var to=prior.lerp(pos,t)+Vector3.UP*(.48-.84*t*(1.-t))
+					beam(from,to,.053,"ae9567","boards","pipe")
+					from=to
+			prior=pos
 			k.b(pos+Vector3.DOWN*5.8,Vector3(.385,13.1,.389),"887360","boards","pipe")
 			for h in [.34,.577]:k.b(pos+Vector3.UP*h,Vector3(.42,.105,.42),"5a5047","rust","round")
 			if i%4==2:
@@ -698,6 +718,16 @@ func campfire(p):
 	return obj
 
 func step(dt):
+	# Quantise to eight-bit albedo, avoiding redundant material uploads.
+	var wet=roundi(w.weather.wet*255.)
+	if wet!=dampness:
+		dampness=wet
+		var rain=wet/255.
+		var wood=k.mats.boards
+		wood.albedo_color=Color.WHITE.lerp(Color("a9b1ba"),rain)
+		wood.roughness=lerpf(.93,.38,rain)
+		wood.metallic_specular=lerpf(.33,.68,rain)
+		k.mats.block.roughness=lerpf(.94,.56,rain)
 	elapsed+=dt
 	for d in blades:d[0].rotation.z+=dt*.333/d[1]
 	for d in shafts:
