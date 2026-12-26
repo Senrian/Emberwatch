@@ -66,6 +66,32 @@ func run(game):
 	b.yaw=-PI*.5
 	for j in 95:b.step(1./60.)
 	ok(b.pos.x<2032. and b.speed<1.,"world edge")
+	# Offset the test from the map edge. Look through the PI seam, turn
+	# without A/D and verify that looking around does not steer the bike.
+	b.pos=Vector3(1800.,-8.,1324.)
+	b.speed=19.
+	b.look=0.
+	b.yaw=PI-.09
+	var initial=b.pos
+	g.simulate_buttons=[KEY_W]
+	b.aim_head(Vector2(-258./g.sens,0),false)
+	var bearing=b.yaw+b.look
+	b.step(1./60.)
+	ok(b.look>.4 and absf(angle_difference(bearing,g.yaw))<.001,"bounded turn keeps world view")
+	for i in 65:b.step(1./60.)
+	ok(absf(angle_difference(b.yaw,bearing))<.003 and b.pos.x>initial.x+6.,"front wheel follows across wrap")
+	var course=b.yaw
+	b.aim_head(Vector2(400./g.sens,0),true)
+	ok(b.glance<-.8,"independent glance")
+	for i in 33:b.step(1./60.)
+	ok(absf(angle_difference(course,b.yaw))<.003 and absf(b.glance)<.01,"glance release never steers")
+	b.speed=0.
+	b.aim_head(Vector2(300./g.sens,0),false)
+	g.simulate_buttons=[]
+	for i in 6:b.step(1./60.)
+	ok(b.yaw==course or absf(angle_difference(course,b.yaw))<.003,"no pivot when parked")
+	key(KEY_8)
+	ok(b.look==0. and b.glance==0.,"recenter steering")
 	var r=w.rivers
 	for sign_dir in [-1,1]:
 		b.pos=r.BRIDGE+Vector3(0.,0.,26.*sign_dir).rotated(Vector3.UP,r.YAW)

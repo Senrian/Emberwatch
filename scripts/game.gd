@@ -941,7 +941,11 @@ func menu(name):
 		playing=false
 		arms.visible=false
 		torch.visible=false
-	if name!="":ads=false
+	if name!="":
+		ads=false
+		if frontier and frontier.enabled and frontier.rescue:
+			frontier.rescue.squeeze=false
+			frontier.threat.searching=null
 	last_shot=false
 
 func position_menu():
@@ -1247,13 +1251,15 @@ func move_player(d):
 	var photographing=frontier.enabled and frontier.photo.active
 	var drafting=frontier.enabled and frontier.wayhouse.previewing
 	ads=not photographing and not drafting and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not building and reload_time<=0 and not testing
-	var sprint=not photographing and down(KEY_SHIFT) and not ads and move.length()>.1 and stamina>1
+	var sneaking=frontier.enabled and down(KEY_CTRL) and not drafting
+	var sprint=not sneaking and not photographing and down(KEY_SHIFT) and not ads and move.length()>.1 and stamina>1
 	var speed=(8.9+skills[1]*.34 if sprint else (3.48 if ads else 5.56))
 	if camp.enabled:
 		if camp.packs.weight()>camp.packs.limit():speed*=.62
 		if camp.d.injury>0:speed*=.89
 		if minf(camp.d.hunger,camp.d.thirst)<20:speed*=.72
 		if camp.packs.timer>0:speed*=.43
+	if sneaking:speed*=.48
 	if photographing:speed*=.41
 	if frontier.enabled and frontier.rivers.depth>.04:
 		speed*=lerpf(1.,.49,smoothstep(.04,1.07,frontier.rivers.depth))
@@ -1274,8 +1280,8 @@ func move_player(d):
 	stride+=d*speed*run*1.56
 	step_t-=d
 	if run>.75 and step_t<=0:
-		step_t=.29 if sprint else .42
-		if not frontier.enabled or not (frontier.rivers.footstep() or frontier.hearth.footstep()):sound("step",-12,randf_range(.84,1.16))
+		step_t=.67 if sneaking else (.29 if sprint else .42)
+		if not frontier.enabled or not (frontier.rivers.footstep() or frontier.hearth.footstep()):sound("step",-21 if sneaking else -12,randf_range(.84,1.16))
 	rise=move_toward(rise,0,d*.26)
 	if photographing or drafting:
 		arms.visible=false
@@ -1376,6 +1382,9 @@ func verify():
 	await get_tree().create_timer(.4).timeout
 	if mode in ["filmshots","ftests"]:
 		await preload("res://scripts/camera_check.gd").new().run(self)
+		return
+	if mode=="dispatch":
+		await preload("res://scripts/recovery_check.gd").new().run(self)
 		return
 	if mode=="trtests":
 		await preload("res://scripts/south_check.gd").new().run(self)

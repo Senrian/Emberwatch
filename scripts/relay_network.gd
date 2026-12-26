@@ -78,6 +78,16 @@ func _init(world):
 	w=world
 	g=w.g
 	k=w.places.k
+	# Warm the small wardrobe once as part of the loading screen. A change
+	# of settlement then only instantiates rigs and assigns the local dyes.
+	for i in [1,2,3,5]:
+		for n in 2:
+			var key=LEADS[tailor.CAST[i][n]]
+			var scene=load("res://assets/locals/"+key+".glb")
+			k.scenes["~"+key]=scene
+			var actor=scene.instantiate()
+			tailor.uniform(actor,i,n)
+			actor.free()
 	artist=preload("res://scripts/relay_court.gd").new(w)
 	for i in range(1,42):
 		if i==19:continue
@@ -113,8 +123,8 @@ func _init(world):
 		p.y=w.height(p.x,p.z)
 		centers[i]=p
 		var a=Vector2(p.x,p.z)
-		for x in range(floori((p.x-R[i]-16.)/160.),floori((p.x+R[i]+16.)/160.)+1):
-			for z in range(floori((p.z-R[i]-16.)/160.),floori((p.z+R[i]+16.)/160.)+1):
+		for x in range(floori((p.x-R[i]-44.)/160.),floori((p.x+R[i]+44.)/160.)+1):
+			for z in range(floori((p.z-R[i]-44.)/160.),floori((p.z+R[i]+44.)/160.)+1):
 				var key=Vector2i(x,z)
 				if not grid.has(key):grid[key]=[]
 				grid[key].append([a,R[i]])

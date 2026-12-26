@@ -193,6 +193,14 @@ func step(d):
 
 func hit(z,damage,head,auto=false,dot=false):
 	if z.hp<=0:return
+	if z.has("field"):
+		if not auto:
+			z.bait=false
+			z.alert=true
+			if head:
+				z.stun=maxf(z.stun,.63)
+				z.wind=0.
+		if z.type==2 and not head and z.stun<=0.:damage*=.63
 	if g.cheats[3] and not dot:damage=maxf(damage,9999)
 	z.hp-=damage
 	if not dot:z.hit=.135
@@ -216,5 +224,8 @@ func hit(z,damage,head,auto=false,dot=false):
 	var tw=g.create_tween().set_parallel()
 	tw.tween_property(z.mesh,"rotation:x",-1.46,.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(node,"position:y",z.pos.y+.21,.4)
+	if z.has("field") and not auto and g.frontier.enabled:
+		g.frontier.threat.fallen(z,head)
+		return
 	tw.tween_property(node,"position:y",z.pos.y-.8,1.12).set_delay(3.4)
 	tw.chain().tween_callback(node.queue_free)

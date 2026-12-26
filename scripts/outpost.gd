@@ -28,7 +28,7 @@ var time=0.
 var last_order=""
 var upgrades=["日光温室","蓄电工坊","归家灯道"]
 var price=[45,65,28]
-const MODES=["收起","近身护卫","主动清场"]
+const MODES=["收起","近身救急","主动清场"]
 
 func _init(world):
 	w=world
@@ -247,9 +247,20 @@ func fire(a,mode):
 			if absf(delta.x)+absf(delta.z)<.05:continue
 			var distance_m=delta.length()
 			if distance_m>reach:continue
+			# A post protects its own perimeter. Only an explicitly deployed
+			# field gun or sweep drone can clear distant encounters for you.
+			if mode==4 and w.relay.scene>=0:
+				var id=w.relay.scene
+				var radius=w.relay.R[id]+(19. if w.relay.ledger.armed(id) else 13.)
+				var offset=foe.pos-w.relay.centers[id]
+				if Vector2(offset.x,offset.z).length()>radius:continue
 			if mode==2 and escort==1:
-				if animal and not (foe.state in ["hunt","coil","pounce","attack"] or distance_m<7.):continue
-				if not animal and distance_m>13. and not foe.get("alert",false):continue
+				var gap=foe.pos.distance_to(g.player.position)
+				var emergency=g.health<=g.maxhp()*.4 or g.hurt>.0
+				if animal:
+					if gap>6. or foe.state not in ["hunt","coil","pounce","maul","attack"]:continue
+				elif not foe.get("alert",false) or gap>(7. if emergency else 2.65):continue
+				if not emergency and (animal or foe.get("wind",0.)<=0.):continue
 			var value=distance_m+foe.hp*.019
 			if value>=score:continue
 			if g.ray(source,delta/distance_m,maxf(.05,distance_m-.52)):continue
@@ -267,7 +278,17 @@ func fire(a,mode):
 	a.cool=.09
 	a.delay=.18 if mode<2 else .17
 	var dmg=(31. if mode==0 else 36.)+tier*5.
-	target.hit(best,dmg,false,true)
+	if mode==2 and escort==1:
+		# Intervene once on a wind-up. A healthy explorer gets a brief
+		# opening, not an automatic kill. Wounded players get live fire.
+		a.delay=1.88
+		if g.health>g.maxhp()*.4 and g.hurt<=0.:
+			dmg=minf(19.,maxf(0.,best.hp-1.))
+			best.wind=0.
+			best.stun=.68
+			best.attack=.87
+			if g.cheats[3]:dmg=0.
+	if dmg>0.:target.hit(best,dmg,false,true)
 	if best.hp<=0:
 		if mode==4:w.relay.kills+=1
 		elif mode==3:sentry_kills+=1
@@ -276,7 +297,7 @@ func fire(a,mode):
 		charge=maxf(0.,charge-.042)
 		quiet=1.7
 	if a.load>=6+tier:
-		a.delay=.71 if mode==2 else .937
+		a.delay=maxf(a.delay,.71 if mode==2 else .937)
 		a.load=0
 	return true
 
@@ -400,7 +421,7 @@ func draw(u):
 	for i in 3:
 		var y=233+i*90
 		var names=["长垣守军","北岸四门","随行无人机"]
-		var desc=["自动瞄准、炮击、点燃火沟","拦截外城尸群和社区攀墙者","避开普通野生动物，自动充电"]
+		var desc=["自动瞄准、炮击、点燃火沟","拦截外城尸群和社区攀墙者","救急只挡近身扑击，受伤时还击"]
 		u.txt(names[i],186,y+23,20)
 		u.txt(desc[i],186,y+52,16,u.ASH)
 		u.btn(["post_wall","post_city","post_drone"][i],[("自动" if auto_wall else "手动"),("自动" if auto_city else "手动"),MODES[escort]][i],525,y,230,62,false,"切换",18)

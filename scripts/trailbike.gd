@@ -14,6 +14,7 @@ var beam=true
 var pos=Vector3.ZERO
 var yaw=0.
 var look=0.
+var glance=0.
 var pitch=-.211
 var idle=0.
 var steer=0.
@@ -140,6 +141,7 @@ func mount():
 	g.reload_time=0.
 	g.arms.visible=false
 	look=0.
+	glance=0.
 	pitch=-.211
 	speed=0.
 	steer=0.
@@ -198,6 +200,7 @@ func key(code):
 			g.sound("click",-8)
 		if code==KEY_8:
 			look=0.
+			glance=0.
 			pitch=-.211
 		return true
 	if code==KEY_8:
@@ -209,7 +212,14 @@ func key(code):
 	return false
 
 func mouse(rel):
-	look=clampf(look-rel.x*.00215*g.sens,-1.95,1.95)
+	aim_head(rel,not g.testing and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+
+func aim_head(rel,free):
+	var turn=-rel.x*.00215*g.sens
+	if free:
+		glance=clampf(glance+turn,-1.95-look,1.95-look)
+	else:
+		look=clampf(look+turn,-1.95,1.95)
 	pitch=clampf(pitch-rel.y*.00215*g.sens,-.97,.69)
 	idle=.97
 
@@ -225,9 +235,10 @@ func _pose(dt):
 	rig.pose(pos,yaw,speed,slope,bank,steer,active,floating,dt)
 	if not active:return
 	g.player.position=pos+Vector3.UP*.13
-	g.yaw=yaw+look
+	var view=clampf(look+glance,-1.95,1.95)
+	g.yaw=yaw+view
 	g.pitch=pitch
-	rig.eye(g.cam,look,pitch,speed,g.clock_s)
+	rig.eye(g.cam,view,pitch,speed,g.clock_s)
 
 func _move(dt,dir):
 	var delta=dir*speed*dt
@@ -261,8 +272,20 @@ func step(dt):
 	var load_response=1.-.094*weight()/LIMIT
 	rig.braking=brake and absf(speed)>1.
 	speed=move_toward(speed,target,dt*rate*grip*load_response)
-	steer=move_toward(steer,float(g.down(KEY_A))-float(g.down(KEY_D)),dt*4.8)
-	yaw=wrapf(yaw+steer*dt*signf(speed)*minf(absf(speed)*.42,2.33/(1.+absf(speed)*.039)),-PI,PI)
+	# Consume only the yaw the chassis can actually turn this tick. This
+	# keeps the intended world heading fixed even across the +/-PI seam.
+	var free=not g.testing and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if not free:glance=move_toward(glance,0.,dt*maxf(1.8,absf(glance)*10.))
+	var keys=float(g.down(KEY_A))-float(g.down(KEY_D))
+	var limit=minf(absf(speed)*.53,2.85/(1.+absf(speed)*.034))
+	var follow=0.
+	if speed>.01 and not free:
+		follow=clampf(look*(1.-exp(-dt*7.4)),-limit*dt,limit*dt)
+		look-=follow
+	var keyboard=clampf(keys*signf(speed)*limit*dt,-limit*dt-follow,limit*dt-follow)
+	var delta=follow+keyboard
+	steer=move_toward(steer,delta*signf(speed)/maxf(.00001,limit*dt),dt*6.3)
+	yaw=wrapf(yaw+delta,-PI,PI)
 	var dir=Vector3.FORWARD.rotated(Vector3.UP,yaw)
 	var steps=maxi(1,ceili(absf(speed)*dt/.38))
 	for i in steps:
@@ -273,8 +296,8 @@ func step(dt):
 			speed=0.
 			break
 	idle-=dt
-	if idle<0 and absf(speed)>4.:
-		look=lerpf(look,0.,minf(1.,dt*2.82))
+	if idle<0 and absf(speed)>4. and not free:
+		if speed<0.:look=lerpf(look,0.,minf(1.,dt*2.82))
 		pitch=lerpf(pitch,-.202,minf(1.,dt*1.94))
 	_pose(dt)
 	tracks.trail(pos,yaw,speed,terrain,rig.braking)
@@ -293,5 +316,5 @@ func draw(u):
 	u.box(1135,32,430,76,Color("07161ae3"))
 	u.txt("雨燕   /   "+CONTACT[terrain]+"      燃料  ∞     货箱  %.1f / 180 kg"%weight(),1156,64,18,u.GREEN)
 	u.bar(1157,84,384,4,absf(speed)/75.,u.AMBER)
-	u.box(305,818,990,51,Color("07161ae3"))
-	u.txt("%03d km/h     W S 行驶   A D 转向   Shift 加速   空格 刹车   F 灯   V 后视镜   I 货箱   E 下车"%roundi(absf(speed)*3.6),800,851,20,u.WHITE,u.cn,1)
+	u.box(229,818,1142,51,Color("07161ae3"))
+	u.txt("%03d km/h    W S 行驶   鼠标或 A D 转向   右键环顾   Shift 加速   空格 刹车   F 灯   V 后视镜   I 货箱   E 下车"%roundi(absf(speed)*3.6),800,851,19,u.WHITE,u.cn,1)

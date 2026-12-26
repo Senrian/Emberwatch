@@ -108,6 +108,9 @@ var atlas=preload("res://assets/south/fullchart.png")
 var logtab=false
 var fish_log=false
 
+var threat
+var rescue
+
 func _init(game):
 	g=game
 	weather=preload("res://scripts/weather.gd").new(self)
@@ -154,6 +157,7 @@ func _build_section(phase):
 		0:
 			root=Node3D.new()
 			root.name="NorthernRange"
+			preload("res://scripts/wildlife.gd").queue_models()
 			root.visible=false
 			g.add_child(root)
 			land=Terrain.new(self)
@@ -200,6 +204,8 @@ func _build_section(phase):
 			bike=preload("res://scripts/trailbike.gd").new(self)
 		11:
 			relay=preload("res://scripts/relay_network.gd").new(self)
+			threat=preload("res://scripts/road_threat.gd").new(self)
+			rescue=preload("res://scripts/recovery_job.gd").new(self)
 		12:
 			stays=preload("res://scripts/wayfarer.gd").new(self)
 		13:
@@ -236,6 +242,7 @@ func state():
 		cabinet["airways"]=airways.state()
 		cabinet["bike"]=bike.state()
 		cabinet["relay"]=relay.state()
+		cabinet["rescue"]=rescue.state()
 		cabinet["guest"]=stays.state()
 		cabinet["alpine"]=alpine.state()
 		if southtown:cabinet["southtown"]=southtown.state()
@@ -333,7 +340,9 @@ func enter():
 	flight.load_state(cabinet.get("air",{}))
 	airways.restore(cabinet.get("airways",{}))
 	bike.restore(cabinet.get("bike",{}))
+	threat.reset()
 	relay.restore(cabinet.get("relay",{}))
+	rescue.restore(cabinet.get("rescue",{}))
 	stays.restore(cabinet.get("guest",{}))
 	alpine.restore(cabinet.get("alpine",{}))
 	if southtown:southtown.restore(cabinet.get("southtown",{}))
@@ -372,6 +381,8 @@ func leave():
 	stop_sailing()
 	if wildlife.riding:wildlife.dismount()
 	state()
+	threat.reset()
+	rescue.clear()
 	wildlife.reset()
 	avians.stop()
 	bastion.reset()
@@ -455,6 +466,8 @@ func travel(i):
 	stop_sailing()
 	binoculars=false
 	gate(-1)
+	threat.reset()
+	rescue.reset_area()
 	g.swarm.reset()
 	wildlife.reset()
 	avians.stop()
@@ -568,7 +581,7 @@ func interact():
 		g.notice(g.N[i]+"已开启    越过防线后门将自动落锁")
 		return true
 	if not enabled:return false
-	if not riding() and (road.interact() or (neighbors.interact()) or studio.interact() or stays.interact() or alpine.interact() or (southtown and southtown.interact()) or relay.interact() or airways.interact() or wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
+	if not riding() and (rescue.interact() or threat.search() or road.interact() or (neighbors.interact()) or studio.interact() or stays.interact() or alpine.interact() or (southtown and southtown.interact()) or relay.interact() or airways.interact() or wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
 		binoculars=false
 		return true
 	if flight.interact() or boat.interact() or wildlife.interact() or bastion.interact():
@@ -776,6 +789,9 @@ func key(code):
 		binoculars=false
 		return true
 	match code:
+		KEY_L:
+			threat.lure()
+			return true
 		KEY_U:
 			if not rivers.collect() and not weather.draw_water():g.notice("剧情或远行模式下，可在营火旁从集水桶装水")
 			return true
@@ -928,13 +944,15 @@ func melee():
 	for system in [bastion,wildlife,g.swarm]:
 		for z in (system.targets if system!=g.swarm else system.live):
 			var torso=z.pos+Vector3.UP*z.height*.62-pos
-			if torso.length()>best+.32 or dir.dot(torso.normalized())<.64:continue
+			var parry=z.get("wind",0.)>0.
+			if torso.length()>best+.32 or dir.dot(torso.normalized())<(.16 if parry else .64):continue
+			if g.ray(pos,torso.normalized(),maxf(.01,torso.length()-.27)):continue
 			best=torso.length()
 			sel=z
 			group=system
 	if sel:
 		group.hit(sel,85.,false)
-		if group==g.swarm:sel.stun=.44
+		if group==g.swarm and sel.hp>0.:threat.block(sel)
 
 func raycast(a,dir,depth):
 	var res=[]
@@ -1014,84 +1032,38 @@ func spawn_pack(n,forced=false):
 	if edge()<104. and not forced:return
 	var guarded=forced and relay.safe(p)
 	var start=g.swarm.live.size()
-	for i in mini(n,35-start):
-		var q=p+Vector3(dir.x,0,dir.z).normalized().rotated(Vector3.UP,randf_range(-.92,.92) if forced else randf()*TAU)*(randf_range(53.,84.) if guarded else randf_range(21.,38.))
+	var wanted=mini(n,35-start)
+	var count=0
+	for i in maxi(0,wanted*3):
+		if count>=wanted:break
+		var heading=Vector3(dir.x,0,dir.z).normalized()
+		if heading.length_squared()<.1:heading=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
+		var q=p+heading.rotated(Vector3.UP,randf_range(-1.15,1.15) if forced else randf()*TAU)*(randf_range(53.,84.) if guarded else randf_range(21.,38.))
 		q.y=height(q.x,q.z)
-		if relay.safe(q,5.) or land.apron(q.x,q.z) or q.y< -6.5 or land.slope(q.x,q.z).y<.84 or maxf(abs(q.x),abs(q.z))<94. or hearth.protected(q,1.2) or wayhouse.inside(q) or hollow.zone(q):continue
-		if g.ray(q+Vector3.UP*5.,Vector3.DOWN,4.5):continue
-		g.swarm.spawn(0,2 if i%11==9 else (1 if i%5==3 else 0),10.,0.)
-		var z=g.swarm.live.back()
-		z.pos=q
-		z.node.position=q
-		z.check=0.
-		z.route=Vector3.ZERO
-		z.alert=forced
+		if not threat.can_spawn(q):continue
+		var kind=2 if count%10==6 else (1 if count%5 in [1,4] else 0)
+		threat.spawn(q,kind,forced)
+		count+=1
+	if count>0:threat.field_wait=31. if forced else 43.
 	if forced:
 		if g.swarm.live.size()==start:g.notice("此处没有可供尸群集结的空地")
-		elif guarded:g.warning("外围接敌    /    感染者逼近驿站，哨机已开火")
+		elif guarded:g.warning("外围接敌    /    感染者逼近驿站，哨机警戒中")
 		else:g.warning("紧急接敌    /    感染者正在靠近")
 
 func walkers(d):
+	threat.step(d)
 	spawn_cd-=d
 	var p=g.player.position
 	if spawn_cd<0.:
-		spawn_cd=8.6
-		if not riding() and not relay.safe(p) and g.swarm.live.is_empty() and not in_battle() and edge()>112. and not in_water:
-			if nearest in [1,11,12,14,15] and distance<230:return
-			var hotspot=nearest in [3,6,9,16] and distance<95.
-			if hotspot or (land.night>.36 and randf()<.34) or (edge()<202. and randf()<.68):
-				spawn_pack(7 if hotspot else 4)
-	var growl=false
+		spawn_cd=7.4
+		if threat.field_wait<=0. and not (rescue.host>=0 and not rescue.taken and rescue.distance()<65.) and not riding() and not relay.safe(p) and g.swarm.live.is_empty() and not in_battle() and edge()>112. and not in_water and not hearth.protected(p) and not wayhouse.inside(p) and not hollow.inside_now:
+			var reserved=nearest in [1,11,12,14,15] and distance<230.
+			var hotspot=nearest in [3,6,9,16] and distance<139.
+			var risk=.53 if land.night>.36 else (.24 if g.run>.42 else .09)
+			if not reserved and (hotspot or randf()<risk or (edge()<202. and randf()<.68)):
+				spawn_pack(7 if hotspot else (5 if land.night>.36 else 3))
 	for z in g.swarm.live.duplicate():
-		if z.pos.distance_squared_to(p)>145.*145. or hearth.protected(z.pos) or relay.safe(z.pos):
-			g.swarm.live.erase(z)
-			z.node.queue_free()
-			continue
-		if g.cheats[4]:
-			if z.anim:z.anim.speed_scale=0.
-			continue
-		if z.anim and z.anim.speed_scale==0:z.anim.speed_scale=[1.53,2.7,1.58][z.type]
-		z.hit=maxf(0,z.hit-d)
-		z.stun=maxf(0,z.stun-d)
-		z.attack=maxf(0,z.attack-d)
-		z.mesh.rotation.x=-z.hit*1.38
-		var delta=p-z.pos
-		var dist=delta.length()
-		var aim=Vector3(delta.x,0,delta.z).normalized()
-		var hearing=16.-5.*weather.level
-		if not z.alert and (dist<hearing or z.hit>0 or (g.weapon!=6 and g.shot_time>0) or wildlife.riding):
-			z.alert=true
-			if not growl:
-				growl=true
-				g.sound("roar",-1,randf_range(.73,1.2),z.pos)
-		if not z.alert:
-			aim=Vector3.FORWARD.rotated(Vector3.UP,z.phase+sin(g.clock_s*.22+z.pos.x*.02)*1.6)
-		var strike=dist<1.51 and z.alert
-		if strike!=z.hitting and z.anim:
-			z.hitting=strike
-			z.anim.play("Zombie Attack" if strike else "Zombie Shamble",.18)
-		if strike and z.attack<=0:
-			z.attack=.95
-			if not flight.active and not relay.safe(p) and not hollow.inside_now and not wayhouse.safe(p) and not g.ray(z.pos+Vector3.UP,delta.normalized(),maxf(.1,dist-.27)):g.wound([12,8,31][z.type])
-		if z.stun>0 or strike:continue
-		z.check-=d
-		if z.check<=0:
-			z.check=.14+randf()*.2
-			z.route=Vector3.ZERO
-			for a in [0.,.82,-.82,1.61,-1.61,2.2]:
-				var next=aim.rotated(Vector3.UP,a)
-				var pt=z.pos+next*1.45
-				var y=height(pt.x,pt.z)
-				if relay.safe(pt,2.) or ridge.zone(pt.x,pt.z) or land.apron(pt.x,pt.z) or y< -8. or absf(y-z.pos.y)>1.36 or maxf(absf(pt.x),absf(pt.z))<83. or hearth.protected(pt,.55) or wayhouse.safe(pt) or hollow.zone(pt):continue
-				if g.ray(z.pos+Vector3.UP*.83,next,1.72):continue
-				z.route=next
-				break
-		if z.route.length_squared()<.1:continue
-		var speed=z.speed if z.alert else .48
-		z.pos+=z.route*d*speed
-		z.pos.y=height(z.pos.x,z.pos.z)
-		z.node.position=z.pos
-		z.node.rotation.y=lerp_angle(z.node.rotation.y,atan2(z.route.x,z.route.z),d*6.5)
+		threat.walk(z,d,p)
 
 func step(d):
 	advance(d/62.)
@@ -1134,6 +1106,7 @@ func step(d):
 	lookout.step(d)
 	relay.step(d)
 	stays.step(d)
+	rescue.step(d)
 	walkers(d)
 	hearth.step(d)
 	watchwall.step(d)
@@ -1195,11 +1168,11 @@ func draw(u):
 		bastion.draw(u)
 	var walking=not riding()
 	var region=NAMES[nearest] if distance<176 else ("北境雪原" if here.z< -921 else ("南岸群岛" if here.z>1091 else ("红枫丘陵" if here.x< -310 else "青岚旷野")))
-	u.box(35,31,357,78,dark)
+	u.box(35,31,391,78,dark)
 	u.box(35,31,3,78,u.GREEN)
 	u.txt(region,54,65,23,u.WHITE)
 	var sky="风雪" if bastion.active else weather.description(here,weather.now())
-	u.txt(sky+"   第 %02d 天   "%night_count+time_text(),373,62,17,u.ASH,u.cn,2)
+	u.txt(sky+"   第 %02d 天   "%night_count+time_text(),406,62,17,u.ASH,u.cn,2)
 	u.txt("M   舆图  %02d / %02d    ·    O   守备    ·    图鉴  %d / 6"%[found.size(),NAMES.size(),fauna.size()],55,94,16,u.ASH)
 	var compass=boat.yaw if boat.active else (g.yaw if not flight.active else flight.yaw)
 	var heading=fposmod(-rad_to_deg(compass),360.)
@@ -1227,6 +1200,7 @@ func draw(u):
 		if not riding_text.is_empty():
 			u.box(350,792,900,56,dark)
 			u.txt(riding_text,800,828,20,u.WHITE,u.cn,1)
+	rescue.draw(u)
 	if not walking:return
 	wayhouse.draw(u)
 	hearth.trades.buffs(u)
@@ -1245,6 +1219,7 @@ func draw(u):
 	stays.draw(u)
 	pilgrimage.draw(u)
 	outpost.badge(u)
+	threat.draw(u)
 	if g.ads:return
 	u.box(1328,31,237,78,dark)
 	u.txt("零件    %s"%("∞" if g.cheats[2] else str(g.scrap)),1345,63,18,u.AMBER)

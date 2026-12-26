@@ -512,3 +512,9 @@ European Badger   https://grab3d.com/models/animals/european-badger/
 https://grab3d.com/dl/european-badger-rigged/european-badger-rigged.glb
 
 The two rigged GLBs and their animations were reduced with gltfpack for use in Godot. The movement logic, swimming and digging behaviours, forage rewards, fish, fruiting bodies and soil details were created for this game.
+
+Rain ambience, version 2.7
+The field, foliage and roof recordings in assets/north/rain_field.ogg,
+rain_leaves.ogg and rain_timbers.ogg were generated with OpenAI Sound.
+They were filtered, level matched, crossfaded for continuous playback and
+mixed dynamically in Godot according to precipitation and shelter.

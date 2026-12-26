@@ -13,6 +13,7 @@ const CAST={
 13:[1,5],14:[3,2],15:[4,1],16:[0,3],17:[1,4],18:[3,5],20:[5,1],21:[3,2],22:[1,0],23:[4,5],24:[2,3],
 31:[3,4],32:[0,1],33:[2,5],34:[1,4],35:[3,5],36:[2,1],37:[3,0],38:[1,4],39:[4,3],40:[3,2],41:[0,1]}
 var walks={}
+var garments={}
 
 func role(i):
 	if i in [2,4,8,17,21,35,36,41]:return 1
@@ -39,20 +40,22 @@ func uniform(node,i,n):
 			cap.material_override.set_shader_parameter("cap",tint.darkened(.18))
 	var suit=node.find_child("Outfit_original",true,false)
 	var source=suit.get_active_material(0)
-	var a=suit.mesh.surface_get_arrays(0)
-	# Preserve unposed xyz for seams and hems across differently-sized rigs.
-	# Repack custom UVs before submitting the skinned surface.
-	for j in range(Mesh.ARRAY_CUSTOM0,Mesh.ARRAY_CUSTOM3+1):a[j]=null
-	var coords=PackedVector2Array()
-	var z=PackedColorArray()
-	for point in a[Mesh.ARRAY_VERTEX]:
-		coords.append(Vector2(point.x,point.y))
-		z.append(Color(.5+point.z,.0,.0))
-	a[Mesh.ARRAY_TEX_UV2]=coords
-	a[Mesh.ARRAY_COLOR]=z
-	var cloth=ArrayMesh.new()
-	cloth.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-	suit.mesh=cloth
+	if not garments.has(skin):
+		var a=suit.mesh.surface_get_arrays(0)
+		# Preserve unposed xyz for seams and hems across differently-sized rigs.
+		# Repack custom UVs before submitting the skinned surface.
+		for j in range(Mesh.ARRAY_CUSTOM0,Mesh.ARRAY_CUSTOM3+1):a[j]=null
+		var coords=PackedVector2Array()
+		var z=PackedColorArray()
+		for point in a[Mesh.ARRAY_VERTEX]:
+			coords.append(Vector2(point.x,point.y))
+			z.append(Color(.5+point.z,.0,.0))
+		a[Mesh.ARRAY_TEX_UV2]=coords
+		a[Mesh.ARRAY_COLOR]=z
+		var cloth=ArrayMesh.new()
+		cloth.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		garments[skin]=cloth
+	suit.mesh=garments[skin]
 	var fabric=ShaderMaterial.new()
 	fabric.shader=preload("res://scripts/relay_linen.gdshader")
 	fabric.set_shader_parameter("weave",source.albedo_texture)
@@ -97,10 +100,10 @@ func _stride(node,woman):
 	var anim=node.find_child("AnimationPlayer",true,false)
 	var library=AnimationLibrary.new()
 	var motion=walks[key][0].duplicate()
+	var rig=node.find_children("*","Skeleton3D",true,false)[0]
 	for j in range(motion.get_track_count()-1,-1,-1):
 		var path=motion.track_get_path(j)
 		var joint=str(path).get_slice(":",1)
-		var rig=node.find_children("*","Skeleton3D",true,false)[0]
 		if joint=="" or rig.find_bone(joint)<0:
 			motion.remove_track(j)
 			continue

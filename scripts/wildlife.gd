@@ -63,10 +63,23 @@ var collectable
 var warning=""
 var warning_time=0.0
 
+# Requests start with terrain generation. Hold the resulting scenes for
+# the life of this world so a new herd never reads a GLB on the riding frame.
+static func queue_models():
+	for name in FILES:
+		ResourceLoader.load_threaded_request(PATH+name+".glb","PackedScene")
+
 func _init(game,frontier):
 	g=game
 	world=frontier
 	rng.seed=312799
+	for id in FILES.size():
+		var path=PATH+FILES[id]+".glb"
+		var status=ResourceLoader.load_threaded_get_status(path)
+		if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS or status==ResourceLoader.THREAD_LOAD_LOADED:
+			models[id]=ResourceLoader.load_threaded_get(path)
+		else:
+			models[id]=load(path)
 	_prepare_materials()
 	ecology=preload("res://scripts/ecology.gd").new(g,world)
 	world.root.add_child(ecology)
@@ -301,8 +314,6 @@ func _exhale(z):
 	fx.emitting=true
 
 func _model(kind,coat=-1):
-	if not models.has(kind):
-		models[kind]=load(PATH+FILES[kind]+".glb")
 	var pet=models[kind].instantiate()
 	var m=pet.find_children("*","MeshInstance3D",true,false)[0]
 	m.lod_bias=.8

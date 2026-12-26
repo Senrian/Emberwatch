@@ -148,17 +148,22 @@ func step(d):
 func offer():
 	if not r.visiting or not r.desks.has(r.scene) or not r.safe(g.player.position) or w.stays.inside:return false
 	anchor=r.scene
+	w.rescue.pending=-1
 	line=""
 	g.menu("ledger")
 	return true
 
 func key(code):
 	if code in [KEY_ESCAPE,KEY_J,KEY_E]:g.menu("")
-	if code in [KEY_1,KEY_2,KEY_3,KEY_4]:choose(code-KEY_1)
+	if code in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]:choose(code-KEY_1)
 
 func choose(index):
 	if g.page!="ledger" or r.scene!=anchor or not r.visiting:return
 	var id=anchor
+	if index==4:
+		w.rescue.choose(id)
+		return
+	w.rescue.pending=-1
 	var info=r.LOCAL[id]
 	var have=lamps(id)
 	if index==0:
@@ -247,9 +252,9 @@ func panel(u):
 	u.txt("驻 站 簿    /    "+name+"    ·    零件 "+("∞" if g.cheats[2] else str(g.scrap)),274,192,18,u.AMBER)
 	u.btn("resume","合上",1172,117,151,51,false,"J")
 	u.txt(info[0]+"     “"+ADVICE[id]+"”",275,248,20,u.WHITE)
-	for i in 4:
-		var y=278+109*i
-		u.box(271,y,1053,97,u.MUTED)
+	for i in 5:
+		var y=264+94*i
+		u.box(271,y,1053,86,u.MUTED)
 		var heading=""
 		var body=""
 		var action=""
@@ -275,7 +280,13 @@ func panel(u):
 				body=("已送 %d 封    ·    每五封可获技能点"%r.delivered) if letter else ("找"+info[1]+"按 E 接信，每次送达得 37 零件和 70 经验。")
 				action="打开舆图" if letter else "尚未接信"
 				ready=letter
-		u.txt(heading,297,y+39,21,u.WHITE if ready else u.ASH)
-		u.txt(body,297,y+75,17,u.ASH)
-		u.btn("ledger_"+str(i),action,1066,y+21,230,56,ready,str(i+1),18)
-	u.txt(line if line!="" else ("已点亮 %d / %d 处驿站    ·    驿站哨机累计击退 %d 名敌人"%[power.size(),r.desks.size(),r.kills]),274,765,19,u.GREEN)
+			4:
+				var task=w.rescue.row(id)
+				heading=task[0]
+				body=task[1]
+				action=task[2]
+				ready=task[3]
+		u.txt(heading,297,y+33,21,u.WHITE if ready else u.ASH)
+		u.txt(body,297,y+66,17,u.ASH)
+		u.btn("ledger_"+str(i),action,1066,y+15,230,56,ready,str(i+1),18)
+	u.txt(line if line!="" else ("外勤完成 %d 单，每三单获技能点    ·    驿站灯火 %d / %d    ·    哨机击退 %d 人"%[w.rescue.completed,power.size(),r.desks.size(),r.kills]),274,765,19,u.GREEN)
