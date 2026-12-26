@@ -1269,7 +1269,7 @@ func _notification(what):
 
 func verify():
 	await get_tree().create_timer(.4).timeout
-	if mode in ["north","wtests","guns"]:
+	if mode in ["north","wtests","guns","weather"]:
 		await preload("res://scripts/north_check.gd").new().run(self)
 		return
 	if mode=="tests":

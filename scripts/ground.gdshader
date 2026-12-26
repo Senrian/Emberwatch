@@ -14,6 +14,7 @@ uniform sampler2D normals_lawn: hint_normal, filter_linear_mipmap_anisotropic, r
 uniform sampler2D normals_cliff: hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normals_snow: hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float frost=0.;
+uniform float wetness=0.;
 varying vec3 surface;
 varying vec3 slope;
 varying vec2 uv_world;
@@ -82,12 +83,14 @@ void fragment(){
 	color=mix(color,windswept*vec3(.72,.81,.91)*(.71+.32*n),ice*(1.-.41*road));
 	color*=1.-.51*(1.-smoothstep(-8.8,-5.8,surface.y));
 	float shade=.67+.41*smoothstep(.22,.71,noise(coord*.0038+vec2(TIME*.0022,0.)));
-	ALBEDO=color*shade;
-	ROUGHNESS=mix(.88,.57,beach*.67+ice*.27);
-	SPECULAR=.22;
+	float damp=wetness*(1.-ice);
+	float puddle=damp*road*smoothstep(.978,.999,slope.y)*smoothstep(.47,.73,noise(coord*1.1)*.46+noise(coord*.26)*.54+.18*twin);
+	ALBEDO=color*shade*(1.-.24*damp-.24*puddle);
+	ROUGHNESS=mix(mix(.88,.57,beach*.67+ice*.27)-.26*damp,.13,puddle);
+	SPECULAR=.22+.16*damp+.24*puddle;
 	if(horizon<115.) {
 		vec3 normal_mix=mix(texture(normals_lawn,lawn).rgb,texture(normals_cliff,coord*.13).rgb,hillside);
 		NORMAL_MAP=mix(normal_mix,texture(normals_snow,coord*.18).rgb,ice);
-		NORMAL_MAP_DEPTH=(1.-smoothstep(30.,114.,horizon))*.8;
+		NORMAL_MAP_DEPTH=(1.-smoothstep(30.,114.,horizon))*.8*(1.-.92*puddle);
 	}
 }

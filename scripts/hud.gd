@@ -153,7 +153,7 @@ func home():
 	btn("exit","退出游戏",306,765,194,48,false,"×",18)
 	txt("SECTOR   01    /    BEI'AN       +       36° 04' N     120° 19' E",103,853,16,ASH,nums)
 	txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
-	txt("GODOT   4.8     ·     V2.0",1492,842,16,WHITE,nums,2,true)
+	txt("GODOT   4.8     ·     V2.1",1492,842,16,WHITE,nums,2,true)
 
 func settlement():
 	box(36,38,332,76,BG)

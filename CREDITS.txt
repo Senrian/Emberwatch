@@ -1,6 +1,7 @@
 EMBERWATCH  /  余烬防线
 Godot Engine 4.8. Original game design, urban layout, procedural architecture, defensive structures and placement, animation controls, UI, combat, progression and effects for this project.
 See GODOT-LICENSES.txt for engine license text and included third-party components.
+The original stereo rain ambience in assets/north/rain.ogg was synthesized with tools/rain.py from filtered noise and simulated droplets.
 
 Six rigged infected models with animations from 3D Zombies Pack by Polyy.AI
 https://polyyai.itch.io/3d-zombies-pack

@@ -4,6 +4,16 @@ const STABLE=[Vector3(372,0,85),Vector3(375,0,88)]
 const SPRINT=20.5
 const CRUISE=10.5
 const MOUNT_RANGE=3.37
+const CARE_LENGTH=2.4
+const CALM_TIME=32.
+const CARE_REST=48.
+var care_left=0.
+var calm_left=0.
+var care_wait=0.
+var pat=0.
+var arm_home=[]
+var arm_forward=[]
+var arm_down=[]
 var provider
 var wild:
 	get:return provider.get_ref()
@@ -48,7 +58,7 @@ func _init(animals):
 	w=animals.world
 
 func save_state():
-	return {"bonded":bonded,"at":mount.pos if mount else last_place,"yaw":mount.yaw if mount else last_facing,"energy":energy,"pov":pov,"coat":coat,"size":retained_size}
+	return {"bonded":bonded,"at":mount.pos if mount else last_place,"yaw":mount.yaw if mount else last_facing,"energy":energy,"pov":pov,"coat":coat,"size":retained_size,"calm":calm_left,"care_wait":care_wait}
 
 func load_state(data):
 	reset()
@@ -60,9 +70,13 @@ func load_state(data):
 	energy=clampf(data.get("energy",100.),0.,100.)
 	pov=data.get("pov",false)
 	winded=energy<2.
+	calm_left=clampf(data.get("calm",0.),0.,CALM_TIME) if bonded else 0.
+	care_wait=clampf(data.get("care_wait",0.),calm_left,CARE_REST) if bonded else 0.
 
 func reset():
 	if riding:_dismount(false)
+	care_left=0.
+	pat=0.
 	for z in tethered:
 		if is_instance_valid(z.node):z.node.queue_free()
 	tethered.clear()
@@ -154,6 +168,8 @@ func _nearby():
 
 func step(dt):
 	hint_cd-=dt
+	calm_left=maxf(0.,calm_left-dt)
+	care_wait=maxf(0.,care_wait-dt)
 	if riding:return
 	energy=minf(100.,energy+dt*8.)
 	_parked(dt)
@@ -234,8 +250,34 @@ func _summon():
 	g.notice("口哨声传出，白栎正在靠近")
 	wild.noise(p)
 
+func _care():
+	if care_left>0.:return
+	if care_wait>0.:
+		g.notice("白栎还在休息    ·    %d 秒后可再次安抚"%ceili(care_wait))
+		return
+	if absf(speed)>.32 or not g.player.is_on_floor() or g.down(KEY_W) or g.down(KEY_S):
+		g.notice("松开方向键，等白栎停稳后再按 H")
+		return
+	care_left=CARE_LENGTH
+
+func _care_step(dt,moving):
+	if care_left<=0.:return
+	if moving or absf(speed)>.32 or not g.player.is_on_floor():
+		care_left=0.
+		return
+	care_left=maxf(0.,care_left-dt)
+	if care_left<=0.:
+		energy=minf(100.,energy+25.)
+		winded=false
+		calm_left=CALM_TIME
+		care_wait=CARE_REST
+		g.notice("白栎放松下来    ·    马力恢复，疾驰消耗降低 25%",3.1)
+
 func key(code):
 	if riding:
+		if code==KEY_H:
+			_care()
+			return true
 		if code in [KEY_SPACE,KEY_E]:
 			dismount()
 			return true
@@ -309,6 +351,8 @@ func _dismount(manual):
 		g.notice("这里无法安全下马，请再往前走几步")
 		return
 	riding=false
+	care_left=0.
+	pat=0.
 	g.player.velocity=Vector3.ZERO
 	capsule.shape=default_body
 	capsule.position=default_pos
@@ -340,7 +384,7 @@ func _camera(dt):
 	orbit_reset-=dt
 	if orbit_reset<=0. and absf(speed)>1.6:look=lerp_angle(look,0.,minf(1.,dt*2.37))
 	var ped=g.player.position
-	var aim=Quaternion.from_euler(Vector3(pitch,g.yaw+look,0.))*Vector3.FORWARD
+	var aim=Quaternion.from_euler(Vector3(pitch-(.21*pat if pov else 0.),g.yaw+look,0.))*Vector3.FORWARD
 	var bob=sin(step_cycle)*.047*clampf(absf(speed)/12.,0.,1.)
 	if pov:
 		g.cam.global_position=ped+Vector3.UP*(2.29+bob)+mount.node.basis.z*.14
@@ -361,6 +405,7 @@ func ride_step(dt):
 	var driver=g.player
 	var input=float(g.down(KEY_W))-float(g.down(KEY_S))
 	var steer_in=float(g.down(KEY_A))-float(g.down(KEY_D))
+	_care_step(dt,input!=0. or steer_in!=0.)
 	if energy<1.5:winded=true
 	if winded and energy>26.:winded=false
 	var sprint=input>0. and g.down(KEY_SHIFT) and not winded
@@ -395,7 +440,8 @@ func ride_step(dt):
 		loc.y=h2+.025
 		driver.position=loc
 	if absf(speed)>1.88 and wild._flat(loc-p).length()<absf(speed)*dt*.06:speed=0.
-	energy=clampf(energy+dt*(-5.7 if sprint and speed>11. else 4.1),0.,100.)
+	var cost=5.7*(.75 if calm_left>0. else 1.)
+	energy=clampf(energy+dt*(-cost if sprint and speed>11. else 4.1),0.,100.)
 	if g.cheats[0]:energy=100.
 	g.stamina=minf(100.,g.stamina+dt*10.)
 	g.run=0.
@@ -410,7 +456,7 @@ func ride_step(dt):
 	else:wild._anim(mount,"run",cadence)
 	mount.foot_cd-=dt
 	if absf(speed)>1.4 and mount.foot_cd<=0. and driver.is_on_floor():
-		wild._sound("hoof",loc,-5.,wild.rng.randf_range(.85,1.08))
+		wild._sound("hoof",loc,-8. if calm_left>0. and not sprint else -5.,wild.rng.randf_range(.85,1.08))
 		mount.foot_cd=clampf(3.6/absf(speed),.21,.56)
 	wild._pose(mount,dt)
 	_seated(dt)
@@ -418,11 +464,20 @@ func ride_step(dt):
 
 func draw(ui):
 	if riding:
-		ui.box(536,548,528,71,ui.BG)
-		ui.txt("白栎     %02d km/h"%roundi(absf(speed)*3.6),553,576,18,ui.WHITE)
-		ui.txt("马力",784,576,17,ui.ASH)
-		ui.bar(831,565,209,6,energy*.01,ui.GREEN if energy>20. else ui.AMBER)
-		ui.txt("W / S   控速     A / D   转向     Shift   疾驰     V   视角     空格   下马",800,606,16,ui.ASH,ui.cn,1)
+		ui.box(507,548,586,71,ui.BG)
+		var status="H  停稳后安抚"
+		if calm_left>0.:status="沉着  %d 秒"%ceili(calm_left)
+		elif care_wait>0.:status="休息中  %d 秒"%ceili(care_wait)
+		ui.txt("白栎    %02d km/h"%roundi(absf(speed)*3.6),526,576,18,ui.WHITE)
+		if care_left>0.:
+			ui.txt("轻拍马颈",712,576,17,ui.GREEN)
+			ui.bar(807,565,262,6,1.-care_left/CARE_LENGTH,ui.GREEN)
+			ui.txt("保持静止，轻拍后恢复马力    /    移动可中断",800,606,16,ui.ASH,ui.cn,1)
+		else:
+			ui.txt(status,686,576,17,ui.GREEN if calm_left>0. else ui.ASH)
+			ui.txt("马力",848,576,17,ui.ASH)
+			ui.bar(896,565,173,6,energy*.01,ui.GREEN if energy>20. else ui.AMBER)
+			ui.txt("W / S   控速     A / D   转向     Shift   疾驰     V   视角     空格   下马",800,606,16,ui.ASH,ui.cn,1)
 		return true
 	if target and not w.flight.active and not w.binoculars:
 		var txt="E    骑上白栎" if bonded else ("E    喂食并骑乘    /    口粮 ×1" if g.camp.enabled and not g.cheats[2] else "E    驯服野马并骑乘")
@@ -629,6 +684,15 @@ func _pose_rider():
 		hand.bone_idx=arm+2
 		sk.add_child(hand)
 		hands.append(hand)
+	# Cache two arm poses for a gentle downward stroke along the neck.
+	arm_home=[sk.get_bone_pose_rotation(9),sk.get_bone_pose_rotation(10)]
+	_turn(sk,9,10,Vector3(-.031,-.13,.245))
+	_turn(sk,10,11,Vector3(.116,-.077,.274))
+	arm_forward=[sk.get_bone_pose_rotation(9),sk.get_bone_pose_rotation(10)]
+	_turn(sk,9,10,Vector3(-.042,-.157,.22))
+	_turn(sk,10,11,Vector3(.131,-.126,.253))
+	arm_down=[sk.get_bone_pose_rotation(9),sk.get_bone_pose_rotation(10)]
+	for i in 2:sk.set_bone_pose_rotation(9+i,arm_home[i])
 
 func _equip(z):
 	hands.clear()
@@ -705,7 +769,14 @@ func _tension():
 
 func _seated(dt):
 	var bob=clampf(absf(speed)/SPRINT,0.,1.)
-	bend=lerpf(bend,.293*bob+sin(step_cycle)*.047*bob,minf(dt*8.,1.))
+	var along=1.-care_left/CARE_LENGTH
+	var phase=(1.-cos(along*TAU*3.))*.5
+	var reach=smoothstep(0.,.21,along)*smoothstep(0.,.19,1.-along)
+	pat=move_toward(pat,reach,dt*4.7)
+	for i in 2:
+		var arm_pose=arm_forward[i].slerp(arm_down[i],phase)
+		rig.set_bone_pose_rotation(9+i,arm_home[i].slerp(arm_pose,pat))
+	bend=lerpf(bend,.293*bob+sin(step_cycle)*.047*bob+pat*(.29+.049*phase),minf(dt*8.,1.))
 	rig.set_bone_pose_rotation(2,Quaternion(spine_axis,bend)*spine_home)
 	rider.rotation.x=.087
 	rider.rotation.z=lerpf(rider.rotation.z,.037*steer*bob,minf(dt*8.,1.))

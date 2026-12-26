@@ -112,6 +112,7 @@ func _init(game,frontier):
 	_pod_scene=load(DATA+"relief.glb")
 	_make_audio()
 	_make_attitude()
+	_mount_searchlight()
 	recall(HOME)
 
 # --- Ground equipment and landing aids ---
@@ -377,12 +378,14 @@ func reset():
 	cockpit=false
 	_prefer_cockpit=false
 	_reset_cargo()
+	rescues.clear()
 	best_time=0.0
 	surveys=0
 	_clock=0.0
 
 func recall(where:Vector3):
 	if active:_release()
+	_search_off()
 	_end_survey()
 	pos=where
 	if abs(pos.x)>BORDER-8.0 or abs(pos.z)>BORDER-8.0 or _bed(pos.x,pos.z)<=WATER+.2:pos=HOME
@@ -452,6 +455,7 @@ func _board():
 		g.sound("metal",-8,.72)
 
 func _release():
+	_search_off()
 	_end_survey()
 	active=false
 	parked=true
@@ -526,6 +530,9 @@ func key(code):
 				g.notice("升空后按 G 可自动返航")
 			else:
 				set_return(not autopilot)
+		KEY_L:_toggle_searchlight()
+		KEY_J:_search_patrol()
+		KEY_F:_relay_search()
 		KEY_H:_toggle_survey()
 		KEY_B:release()
 		KEY_Q:
@@ -548,6 +555,7 @@ func save_state():
 	return {"position":pos,"active":active,"ground":grounded,"yaw":yaw,"speed":speed,"pitch":pitch,"bank":bank,"climb":climb,
 		"rpm":rpm,"power":throttle,"cockpit":_prefer_cockpit,"distance":distance,"hours":air_time,"assist":_assist_height,
 		"supplies":_save_cargo(),"orbiting":orbiting,"site":orbit_site,"circling":circling,"clock":_clock,
+		"rescues":rescues.duplicate(),"searchlight":searchlight,"search_id":search_id,"focus":focus_time,
 		"survey":survey,"gate":gate_index,"elapsed":elapsed,"best":best_time,"surveys":surveys,
 		"pass":_repass_in,"outbound":_repass_out,"return":autopilot,"stage":_final_stage,"holding":_holding,"course":_course}
 
@@ -555,6 +563,8 @@ func load_state(data):
 	reset()
 	if not data is Dictionary or not data.has("position"):return
 	_restore_cargo(data.get("supplies",{}))
+	for n in data.get("rescues",[]):
+		if int(n) in RESCUE_SITES and int(n) not in rescues:rescues.append(int(n))
 	best_time=maxf(0.0,float(data.get("best",0.0)))
 	surveys=maxi(0,int(data.get("surveys",0)))
 	_clock=float(data.get("clock",0.0))
@@ -595,6 +605,11 @@ func load_state(data):
 		_repass_in=float(data.get("pass",0.0))
 		_repass_out=circling and data.get("outbound",false)
 		_board()
+		searchlight=bool(data.get("searchlight",false))
+		var candidate=int(data.get("search_id",-1))
+		if searchlight and candidate in RESCUE_SITES and candidate not in rescues:
+			search_id=candidate
+			focus_time=clampf(float(data.get("focus",0.)),0.,LOCK_TIME)
 		if data.get("survey",false) and not autopilot and not orbiting:
 			survey=true
 			gate_index=clampi(int(data.get("gate",0)),0,CHECKPOINTS.size()-1)
@@ -937,7 +952,7 @@ func step(dt):
 	var target_flap=clampf((35-speed)/12.0,0.0,1.0) if not grounded or speed>3 else 0.0
 	flap=move_toward(flap,target_flap,dt*.58)
 	rpm=move_toward(rpm,840+throttle*1845+sin(_clock*7)*8,dt*1900)
-	var observe=Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not g.testing and not grounded
+	var observe=(g.down(MOUSE_BUTTON_RIGHT) if g.testing else Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) and not grounded
 	if observe!=scanning:
 		_zoom_reset()
 		scanning=observe
@@ -947,6 +962,7 @@ func step(dt):
 	g.pitch=pitch
 	_visual(dt)
 	_camera(dt)
+	_search_step(dt)
 	_run_audio(dt)
 
 
@@ -990,7 +1006,7 @@ func _visual(dt):
 
 func _camera(dt):
 	_hold-=dt
-	if _hold<=0 and not scanning:_look=_look.lerp(Vector2.ZERO,1-exp(-dt*3.38))
+	if _hold<=0 and (not scanning or (searchlight and orbiting and orbit_site in RESCUE_SITES)):_look=_look.lerp(Vector2.ZERO,1-exp(-dt*3.38))
 	_head=_head.lerp(_look,1-exp(-dt*17.4))
 	_camera_yaw=lerp_angle(_camera_yaw,yaw,1-exp(-dt*5.82))
 	var shake=Vector3(sin(_clock*33),sin(_clock*48),sin(_clock*26))*(_shake*.057+rpm*.00000042)
@@ -1116,6 +1132,7 @@ func draw(ui):
 	if not grounded:
 		controls="A / D 转弯   空格升   Ctrl 降   Shift 加速   S 减速   V 视角   H 训练   Q 巡航   G 返航   M 地图"
 	if orbiting:controls="Q 恢复手动       按住右键跟踪目标       B 空投       V 视角       G 返航       M 地图"
+	if orbiting and searchlight and orbit_site in RESCUE_SITES:controls="右键 锁定信号    F 通报位置    J 下一处    L 探照灯    Q 手动    G 返航    M 舆图"
 	if autopilot:controls="塔台自动引导       G 切回手动       V 切换视角       鼠标观察       按住右键侦察"
 	if survey:controls="W 加油    Shift 加速    A / D 转弯    空格爬升    Ctrl 下降    V 视角    H 退出训练"
 	ui.box(391,799,818,46,Color("07161dbe"))
@@ -1123,7 +1140,9 @@ func draw(ui):
 	var tip=""
 	var color=mint
 	if survey:_survey_overlay(ui)
-	else:_drop_overlay(ui)
+	else:
+		if not (searchlight and orbiting and orbit_site in RESCUE_SITES):_drop_overlay(ui)
+		_search_ui(ui)
 	if _alert!="":
 		tip=_alert
 		color=ui.RED
@@ -1167,13 +1186,14 @@ func _orbit_off():
 	_repass_out=false
 	_approach_h=0.0
 
-func set_patrol(on):
+func set_patrol(on,override_site=-1):
 	if not on:
 		_orbit_off()
 		g.notice("已退出盘旋    /    手动驾驶",2.1)
 		return
 	if grounded or not active:return
 	orbit_site=int(world.selected) if int(world.selected)>=0 else target_site()
+	if override_site>=0:orbit_site=override_site
 	if orbit_site<0 or orbit_site>=world.land.SITES.size():
 		g.notice("先在地图上选择巡逻地点")
 		return
@@ -1239,11 +1259,15 @@ func _patrol_path(dt):
 	return Vector2(want,up)
 
 func _optic_basis(at):
-	tracking=orbiting and _hold<=0 and orbit_site>=0
+	var rescue_tracking=searchlight and orbit_site in RESCUE_SITES and orbit_site not in rescues
+	tracking=orbiting and (_hold<=0 or rescue_tracking) and orbit_site>=0
 	if tracking:
 		var direction=_location(orbit_site)+Vector3.UP*2.2-at
+		if rescue_tracking:direction=_distress_point(orbit_site)-at
 		if abs(direction.x)+abs(direction.z)>.02:
-			return Basis.looking_at(direction.normalized(),Vector3.UP)
+			var aim=Basis.looking_at(direction.normalized(),Vector3.UP)
+			if rescue_tracking:aim=aim*Basis(Vector3.UP,_head.x)*Basis(Vector3.RIGHT,_head.y)
+			return aim
 	return Basis(Vector3.UP,yaw+_head.x)*Basis(Vector3.RIGHT,clampf(-.839+_head.y,-1.492,.21))
 
 # --- Air supply loads. The predictor and the visible crate evaluate the same trajectory. ---
@@ -1688,3 +1712,283 @@ void fragment(){
 	screen.size=Vector2(.142,.142)
 	var dial=_part(model,screen,p,Vector3.ONE,_attitude)
 	dial.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# --- Search and rescue. The underside gimbal follows the observer, never the chase camera. ---
+const RESCUE_SITES=[2,3,5,8,13]
+const LOCK_TIME=2.4
+const RESCUE_MESSAGES={
+	2:"风车下的两名巡田人已收到回航指引",
+	3:"搜救车已接上观测站的值班员",
+	5:"守灯人已登上救援艇",
+	8:"山谷里的药师已撤离",
+	13:"中继塔的报务员已搭乘雪橇返程"}
+var searchlight=false
+var rescues:Array[int]=[]
+var search_id=-1
+var focus_time=0.
+var _gimbal:SpotLight3D
+var _shaft:MeshInstance3D
+var _halo:MeshInstance3D
+var _flare:OmniLight3D
+var _signal_pos={}
+var _beam_gain=.0
+var _lit_target=false
+var _locked=false
+var _axis=Vector3.DOWN
+var _distance_to_signal=INF
+
+func _mount_searchlight():
+	_gimbal=SpotLight3D.new()
+	_gimbal.name="RescueSearchlight"
+	_gimbal.light_color=Color("ffd6a0")
+	_gimbal.spot_range=332.
+	_gimbal.spot_angle=9.1
+	_gimbal.spot_attenuation=1.24
+	_gimbal.spot_angle_attenuation=1.34
+	_gimbal.light_energy=0.
+	_gimbal.shadow_enabled=true
+	_gimbal.shadow_bias=.036
+	_gimbal.light_volumetric_fog_energy=.054
+	world.root.add_child(_gimbal)
+	# A low-opacity scattering lobe is also visible in environments with volumetric fog off.
+	var fog=Shader.new()
+	fog.code="""
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled;
+uniform float gain=0.0;
+varying vec3 origin;
+varying vec3 beam_vector;
+void vertex(){
+	origin=(MODELVIEW_MATRIX*vec4(0.,.5,0.,1.)).xyz;
+	beam_vector=(MODELVIEW_MATRIX*vec4(0.,-1.,0.,0.)).xyz;
+}
+void fragment(){
+	vec3 ray=-VIEW;
+	float projected=dot(ray,beam_vector);
+	float den=max(.0001,dot(beam_vector,beam_vector)-projected*projected);
+	float t=clamp((dot(ray,origin)*projected-dot(origin,beam_vector))/den,.003,1.);
+	vec3 q=origin+beam_vector*t;
+	float radius=max(.06,length(beam_vector)*(.00065+.14535*t));
+	float fraction=length(q-ray*dot(ray,q))/radius;
+	float soft=1.-smoothstep(.015,1.,fraction);
+	ALBEDO=vec3(.95,.594,.281);
+	ALPHA=gain*soft*mix(.0098,.0016,sqrt(t));
+}
+"""
+	var cone=CylinderMesh.new()
+	cone.height=1.
+	cone.top_radius=.00065
+	cone.bottom_radius=.146
+	cone.cap_top=false
+	cone.cap_bottom=false
+	cone.radial_segments=40
+	var mist=ShaderMaterial.new()
+	mist.shader=fog
+	_shaft=_part(_gimbal,cone,Vector3.ZERO,Vector3.ONE,mist,Vector3(PI*.5,0,0))
+	_shaft.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flare=OmniLight3D.new()
+	_flare.name="RescueFlare"
+	_flare.light_color=Color("ff7832")
+	_flare.omni_range=11.
+	_flare.light_energy=3.2
+	world.root.add_child(_flare)
+	var glow=Shader.new()
+	glow.code="""
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+uniform float flash=1.;
+void vertex(){
+	MODELVIEW_MATRIX=VIEW_MATRIX*mat4(INV_VIEW_MATRIX[0],INV_VIEW_MATRIX[1],INV_VIEW_MATRIX[2],MODEL_MATRIX[3]);
+}
+void fragment(){
+	vec2 q=(UV-.5)*2.;
+	float r=length(q);
+	float center=1.-smoothstep(.0,.106,r);
+	float beam=exp(-abs(q.y)*92.)*exp(-abs(q.x)*4.1);
+	float halo=exp(-r*5.61);
+	ALBEDO=mix(vec3(1.,.16,.033),vec3(1.,.81,.52),center);
+	ALPHA=(3.1*center+halo*2.3+beam)*flash;
+}
+"""
+	var cloth=ShaderMaterial.new()
+	cloth.shader=glow
+	var face=QuadMesh.new()
+	face.size=Vector2(10.,10.)
+	_halo=_part(_flare,face,Vector3.ZERO,Vector3.ONE,cloth)
+	_halo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_halo.extra_cull_margin=6.
+	_search_off()
+
+func _search_off():
+	searchlight=false
+	search_id=-1
+	focus_time=0
+	_locked=false
+	_lit_target=false
+	_beam_gain=0
+	_gimbal.light_energy=0.
+	_gimbal.visible=false
+	_flare.visible=false
+
+func _toggle_searchlight():
+	searchlight=not searchlight
+	if not searchlight:
+		focus_time=0.
+		_lit_target=false
+		_locked=false
+		_flare.visible=false
+	g.sound("click",-5,.76)
+	g.notice("暖光搜索灯已开启    /    J 飞向求救信号，按住右键搜索" if searchlight else "搜索灯关闭",2.75)
+
+func _distress_point(n):
+	if not _signal_pos.has(n):
+		# Pick a clearing away from the main building footprint. A vertical
+		# sounding puts the flare above structures if a roof occupies this point.
+		var offset=Vector3(17.,0.,12.).rotated(Vector3.UP,n*.67)
+		var p=_location(n)+offset
+		p.y=_above(p)
+		var hit=g.ray(p+Vector3.UP*49.,Vector3.DOWN,51.)
+		if hit:p.y=maxf(p.y,hit.position.y)
+		_signal_pos[n]=p+Vector3.UP*2.05
+	return _signal_pos[n]
+
+func _search_candidate():
+	if orbiting and orbit_site in RESCUE_SITES and orbit_site not in rescues:return orbit_site
+	var pin=int(world.selected)
+	if pin in RESCUE_SITES and pin not in rescues:return pin
+	var n=-1
+	var d=INF
+	for site in RESCUE_SITES:
+		if site in rescues:continue
+		var distance_m=_flat_distance(pos,_location(site))
+		if distance_m<d:
+			d=distance_m
+			n=site
+	return n
+
+func _search_patrol():
+	if grounded:
+		g.notice("请先按住 W 起飞，离地后按 J 开始搜救")
+		return
+	var site=_search_candidate()
+	if site<0:
+		g.notice("五处求救坐标均已通报，L 仍可单独使用搜索灯")
+		return
+	searchlight=true
+	set_patrol(true,site)
+	g.notice("搜救航线    /    "+world.site_name(site)+"    ·    接近后按住右键锁定橙色信号",4.18)
+
+func _search_step(dt):
+	_beam_gain=move_toward(_beam_gain,1. if searchlight else 0.,dt*2.77)
+	_gimbal.visible=_beam_gain>.005
+	_lit_target=false
+	if not _gimbal.visible:
+		_gimbal.light_energy=0.
+		_flare.visible=false
+		return
+	var next_id=_search_candidate() if searchlight and not survey and not autopilot else -1
+	if next_id!=search_id:
+		search_id=next_id
+		focus_time=.0
+		_locked=false
+	var mount=pos+Vector3.UP*1.02+_forward()*2.67
+	var point=_distress_point(search_id) if search_id>=0 else Vector3.ZERO
+	_distance_to_signal=point.distance_to(mount) if search_id>=0 else INF
+	_flare.visible=_distance_to_signal<587. and not grounded
+	if _flare.visible:
+		_flare.global_position=point
+		var flash=.26+.74*pow(maxf(0.,sin(_clock*7.4)),3.0)
+		_flare.light_energy=flash*5.53
+		_halo.material_override.set_shader_parameter("flash",flash)
+	var beam=(_forward()+Vector3.DOWN*(.095 if grounded else .78)).normalized()
+	if scanning and not _payload_tracking:
+		beam=-g.cam.global_basis.z
+	elif orbiting and search_id==orbit_site and _distance_to_signal<335.:
+		beam=(point-mount).normalized()
+	elif autopilot and _final_stage>=2:
+		beam=(_forward()+Vector3.DOWN*.187).normalized()
+	# A two-axis servo follows the stabilised optic with a soft start and short lag.
+	if _beam_gain<dt*2.8:_axis=beam
+	_axis=_axis.slerp(beam,1.-exp(-dt*10.8)).normalized()
+	if not _axis.is_finite() or _axis.length_squared()<.5:_axis=beam
+	if _axis.y>-.027:_axis=Vector3(_axis.x,-.027,_axis.z).normalized()
+	_gimbal.global_transform=Transform3D(Basis.looking_at(_axis,Vector3.UP if absf(_axis.y)<.999 else Vector3.RIGHT),mount)
+	var hit=g.ray(mount,_axis,332.)
+	var reach=mount.distance_to(hit.position) if hit else 332.
+	var desired_energy=_beam_gain*(4.15+pow(clampf(reach,1.,235.),1.24)*2.85)
+	_gimbal.light_energy=lerpf(_gimbal.light_energy,desired_energy,1.-exp(-dt*13.2))
+	_gimbal.spot_range=clampf(reach*1.55,43.,368.)
+	_shaft.scale=Vector3.ONE*maxf(1.,reach)
+	_shaft.position.z=-reach*.5
+	_shaft.visible=not scanning and not grounded
+	_shaft.material_override.set_shader_parameter("gain",_beam_gain)
+	if search_id<0:return
+	if not grounded and scanning and not _payload_tracking and _distance_to_signal<261. and _distance_to_signal>7. and agl>=22:
+		var delta=(point-mount).normalized()
+		var lined_up=delta.dot(_axis)>.9946 and delta.dot(-g.cam.global_basis.z)>.9946
+		_lit_target=lined_up and _beam_gain>.74 and not g.ray(mount,delta,_distance_to_signal-1.4)
+	focus_time=move_toward(focus_time,LOCK_TIME if _lit_target else 0.,dt*(1. if _lit_target else .85))
+	if focus_time>=LOCK_TIME and not _locked:
+		_locked=true
+		g.sound("ping",-4,1.38)
+	elif focus_time<.46:_locked=false
+
+func _relay_search():
+	if not searchlight or search_id<0 or search_id in rescues:
+		g.notice("离地后按 J 搜寻尚未通报的求救信号")
+		return
+	if not _lit_target or focus_time<LOCK_TIME:
+		g.notice("请在 260 米内按住右键，稳定照射求救信号 2.4 秒")
+		return
+	var n=search_id
+	rescues.append(n)
+	search_id=-1
+	_locked=false
+	_lit_target=false
+	focus_time=0.
+	_flare.visible=false
+	var people=2 if n==2 else 1
+	if g.camp.enabled:
+		g.camp.d.pop+=people
+		g.rescued=g.camp.d.pop
+	else:g.rescued+=people
+	g.scrap+=24
+	g.points(90)
+	g.sound("rank",-5,1.12)
+	g.notice(RESCUE_MESSAGES[n]+"    ·    居民 +%d    零件 +24"%people,4.4)
+	if rescues.size()==RESCUE_SITES.size():
+		g.points(160)
+		g.warning("搜救通报完毕    /    5 处信号，6 人获救")
+	g.save()
+
+func _search_ui(ui):
+	if autopilot or grounded:return
+	if not searchlight:
+		ui.box(1242,151,311,37,Color("091b22b6"))
+		ui.txt("L 搜索灯    ·    J 空中搜救   %d / 5"%rescues.size(),1397,176,16,ui.WHITE,ui.cn,1)
+		return
+	var amber=Color("ffd39a")
+	ui.box(1184,148,370,83,Color("08191fe1"))
+	ui.box(1184,148,3,83,amber)
+	ui.txt("L 搜索灯已开",1202,177,17,amber)
+	ui.txt("J 搜救   %d / 5"%rescues.size(),1536,177,17,ui.WHITE,ui.cn,2)
+	if search_id<0 or not is_finite(_distance_to_signal):
+		ui.txt("按住右键引导光束",1202,213,17,ui.ASH)
+		return
+	ui.txt(world.site_name(search_id),1202,213,17,ui.WHITE)
+	ui.txt("%d m"%roundi(_distance_to_signal),1536,213,18,amber,ui.nums,2)
+	if _distance_to_signal>391. or _payload_tracking:return
+	var point=_distress_point(search_id)
+	if not g.cam.is_position_behind(point):
+		var screen=g.cam.unproject_position(point)-ui.origin
+		if screen.x>175 and screen.x<1415 and screen.y>237 and screen.y<606:
+			ui.draw_arc(screen,19.+2.*sin(_clock*4.),0.,TAU,34,ui.GREEN if _lit_target else amber,1.87,true)
+	var prompt="按住右键照射橙色求救信号"
+	if _distance_to_signal>=261:prompt="接近至 260 米内开始识别"
+	elif agl<22:prompt="拉升至离地至少 22 米"
+	elif _lit_target:prompt="正在识别    %.1f / 2.4 s"%focus_time
+	elif scanning:prompt="用准星对准信号    /    R 回正跟踪"
+	if _lit_target and focus_time>=LOCK_TIME:prompt="F  通报坐标，派遣地面救援队"
+	ui.box(566,629,468,54,Color("08191fe5"))
+	ui.txt(prompt,800,657,18,ui.GREEN if _lit_target else amber,ui.cn,1)
+	ui.bar(587,669,426,5,focus_time/LOCK_TIME,ui.GREEN)

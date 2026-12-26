@@ -254,6 +254,7 @@ func reset():
 	bugs.clear()
 	groups.clear()
 	write_index=0
+	trail.clear()
 	puff_index=0
 	for batch in [flock,butterflies,sparks,prints,dust]:
 		if batch:batch.visible_instance_count=0
@@ -599,6 +600,7 @@ void fragment(){
 	ALPHA=.40*sizes.z*opacity;
 }
 """
+var trail=[]
 var prints
 var dust
 var write_index=0
@@ -620,6 +622,7 @@ func _advance_tracks():
 	if prints.visible_instance_count>0:
 		if elapsed-last_mark>31.:
 			prints.visible_instance_count=0
+			trail.clear()
 			write_index=0
 		else:prints.mesh.material.set_shader_parameter("clock",elapsed)
 	if dust.visible_instance_count>0:
@@ -652,6 +655,9 @@ func footfall(z):
 	var ice=maxf(smoothstep(885.,1310.,-p.z),smoothstep(88.,155.,p.y))
 	var power=lerpf(.58,1.,ice)*rng.randf_range(.74,1.)
 	var slot=write_index%TRACK_LIMIT
+	var footprint={"position":p+up*.031,"kind":z.kind,"time":elapsed,"forward":front}
+	if slot<trail.size():trail[slot]=footprint
+	else:trail.append(footprint)
 	write_index+=1
 	prints.set_instance_transform(slot,Transform3D(orient,p+up*.014))
 	prints.set_instance_custom_data(slot,Color(z.kind,elapsed,ice,power))
@@ -665,3 +671,23 @@ func footfall(z):
 		dust.set_instance_custom_data(slot,Color(rng.randf(),elapsed,ice,intensity))
 		dust.visible_instance_count=mini(puff_index,DUST_LIMIT)
 		last_puff=elapsed
+
+# Read the imprint itself. Surviving animals and their current position are never revealed.
+func read_sign(eye,direction):
+	if direction.y>-.019 or trail.is_empty():return null
+	var best=1.
+	var mark=null
+	for stamp in trail:
+		if elapsed-stamp.time>28.:continue
+		var d=stamp.position-eye
+		var depth=d.dot(direction)
+		if depth<.55 or depth>21.:continue
+		var radius=.14+.026*depth
+		var score=(d-direction*depth).length_squared()/(radius*radius)
+		if score>=best:continue
+		mark=stamp
+		best=score
+	if mark:
+		var d=mark.position-eye
+		if g.ray(eye,d.normalized(),d.length()-.075):return null
+	return mark

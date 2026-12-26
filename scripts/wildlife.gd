@@ -54,6 +54,8 @@ var gem_mat
 var iris_mat
 var eye_mesh
 var track
+var sign_mark=null
+var sign_clock=0.
 var collectable
 var warning=""
 var warning_time=0.0
@@ -82,6 +84,8 @@ func reset():
 	raid_queue.clear()
 	raid_delay=0.0
 	track=null
+	sign_mark=null
+	sign_clock=0.
 	collectable=null
 	spawn_cd=.15
 	last_pack=Vector3.ZERO
@@ -636,6 +640,7 @@ func _herd(z,dt,p,distance):
 		return
 	var scare=15. if g.player.velocity.length()<2.1 else (25. if g.player.velocity.length()<7. else 36.)
 	if world.flight.active:scare=75.
+	elif rider_ctrl.riding and rider_ctrl.calm_left>0. and absf(rider_ctrl.speed)<=11.:scare*=.72
 	if distance<scare and z.aware<3.5:
 		for peer in targets:
 			if not peer.mutant and peer.group==z.group:_fear(peer,p,rng.randf_range(5.5,8.7))
@@ -924,6 +929,8 @@ func interact():
 func _survey(dt):
 	if not world.binoculars or world.flight.active:
 		track=null
+		sign_mark=null
+		sign_clock=0.
 		return
 	var forward=-g.cam.global_basis.z
 	var eye=g.cam.global_position
@@ -939,7 +946,13 @@ func _survey(dt):
 			choice=z
 	if not choice:
 		track=null
+		sign_clock-=dt
+		if sign_clock<=0.:
+			sign_clock=.075
+			sign_mark=ecology.read_sign(eye,forward)
 		return
+	sign_mark=null
+	sign_clock=0.
 	if choice!=track:
 		track=choice
 		track.focus=0.
@@ -967,6 +980,20 @@ func draw(ui):
 			ui.txt(("变异兽" if track.mutant else "野生动物")+"    ·    "+info,938,384,17,ui.ASH)
 			ui.txt("已记录" if track.seen else "观察中",1245,384,17,col,ui.cn,2)
 			ui.bar(937,395,309,3,track.focus/.65,col)
+		elif sign_mark!=null:
+			var col=DANGER if sign_mark.kind>=WOLF else MINT
+			var age=ecology.elapsed-sign_mark.time
+			var f=sign_mark.forward
+			var direction=["北","东北","东","东南","南","西南","西","西北"][posmod(roundi(atan2(f.x,-f.z)*4./PI),8)]
+			var label="刚刚经过" if age<7. else ("足印尚新" if age<18. else "即将消散")
+			var name=NAMES[sign_mark.kind]+("爪印" if sign_mark.kind>=WOLF else "蹄印")
+			ui.box(918,319,349,89,ui.BG)
+			ui.box(918,319,4,89,col)
+			ui.txt(name,938,353,22,col)
+			ui.txt("朝"+direction+"移动",1245,353,17,ui.WHITE,ui.cn,2)
+			ui.txt(label+"    ·    "+str(floori(age))+" 秒前",938,384,17,ui.ASH)
+			ui.txt("追踪中",1245,384,17,col,ui.cn,2)
+			ui.bar(937,395,309,3,clampf(1.-age/28.,0.,1.),col)
 		return
 	var loot=collectable
 	if loot:

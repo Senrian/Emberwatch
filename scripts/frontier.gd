@@ -29,6 +29,7 @@ var trees
 var flight
 var boat
 var fish
+var weather
 var bastion
 var wildlife
 var places
@@ -62,6 +63,7 @@ var fish_log=false
 
 func _init(game):
 	g=game
+	weather=preload("res://scripts/weather.gd").new(self)
 
 func slot():return "user://verification_range.sav" if g.testing else "user://open_coast_v2.sav"
 func site_name(i):return NAMES[i]
@@ -87,6 +89,7 @@ func build():
 	wildlife=preload("res://scripts/wildlife.gd").new(g,self)
 	bastion=preload("res://scripts/bastion.gd").new(g,self)
 	places=preload("res://scripts/places.gd").new(self)
+	weather.build()
 	for id in ["valley","storm"]:
 		var s=AudioStreamPlayer.new()
 		s.stream=load("res://assets/north/"+id+".ogg")
@@ -109,9 +112,10 @@ func music_step(d):
 func state():
 	if enabled:
 		cabinet={"bastion":bastion.save_state(),"air":flight.save_state(),"boat":boat.save_state(),"fishing":fish.save_state(),"wild":wildlife.save_state()}
-	return {"enabled":enabled,"linked":linked,"found":found,"fauna":fauna,"hour":hour,"pin":selected,"modules":cabinet,"night":night_count,"tent":tent_pos,"rest":rest_cd,"music":soundtrack,"cold":cold}
+	return {"enabled":enabled,"linked":linked,"found":found,"fauna":fauna,"hour":hour,"pin":selected,"modules":cabinet,"night":night_count,"tent":tent_pos,"rest":rest_cd,"music":soundtrack,"cold":cold,"weather":weather.save_state()}
 
 func restore(data):
+	weather.restore(data.get("weather",{}))
 	cabinet=data.get("modules",{})
 	linked=data.get("linked",[0])
 	found=data.get("found",[0,1,12])
@@ -165,7 +169,9 @@ func enter():
 	fish.load_state(cabinet.get("fishing",{}))
 	boat.load_state(cabinet.get("boat",{}))
 	flight.load_state(cabinet.get("air",{}))
-	if tent_pos!=null and not is_instance_valid(tent):tent=places.campfire(tent_pos)
+	if tent_pos!=null and not is_instance_valid(tent):
+		tent=places.campfire(tent_pos)
+		weather.basin()
 	g.banner_time=0
 	g.msg_time=0
 	spawn_cd=5.
@@ -188,6 +194,7 @@ func leave():
 	cold=0.
 	enabled=false
 	root.visible=false
+	weather.stop()
 	g.city.wind.visible=true
 	g.air_loop.volume_db=-14.5
 	land.city_lighting()
@@ -316,6 +323,7 @@ func action(s):
 			fish_log=false
 		"wild_fish":fish_log=not fish_log
 		"wild_music":soundtrack=not soundtrack
+		"wild_weather":weather.cycle()
 		"wild_rest":
 			g.menu("")
 			rest()
@@ -403,6 +411,9 @@ func key(code):
 		binoculars=false
 		return true
 	match code:
+		KEY_U:
+			if not weather.draw_water():g.notice("剧情或远行模式下，可在营火旁从集水桶装水")
+			return true
 		KEY_N:
 			binoculars=not binoculars
 			g.burst=0
@@ -488,6 +499,7 @@ func make_camp():
 	if is_instance_valid(tent):tent.queue_free()
 	tent_pos=p
 	tent=places.campfire(p)
+	weather.basin()
 	g.sound("place")
 	g.notice("点燃营火    /    E  休整 6 小时并取暖",4.7)
 	g.save()
@@ -515,6 +527,7 @@ func rest():
 		g.camp.d.bleed=false
 		g.camp.d.hunger=minf(100,g.camp.d.hunger+22.)
 		g.camp.d.thirst=minf(100,g.camp.d.thirst+25.)
+	weather.rest(6.)
 	advance(6.)
 	rest_cd=20.
 	g.health=g.maxhp()
@@ -661,7 +674,8 @@ func walkers(d):
 		var delta=p-z.pos
 		var dist=delta.length()
 		var aim=Vector3(delta.x,0,delta.z).normalized()
-		if not z.alert and (dist<16 or z.hit>0 or (g.weapon!=6 and g.shot_time>0) or wildlife.riding):
+		var hearing=16.-5.*weather.level
+		if not z.alert and (dist<hearing or z.hit>0 or (g.weapon!=6 and g.shot_time>0) or wildlife.riding):
 			z.alert=true
 			if not growl:
 				growl=true
@@ -729,6 +743,7 @@ func step(d):
 	cold=clampf(cold+d*(.72 if freezing else -4.3),0.,100.)
 	if cold>=100 and g.health>20:g.wound(1)
 	land.light(hour,p.x,p.z,p.y,bastion.active)
+	weather.tick(d)
 	if g.health<=0:
 		g.health=g.maxhp()
 		g.scrap=maxi(0,g.scrap-45)
@@ -760,7 +775,8 @@ func draw(u):
 	u.box(35,31,357,78,dark)
 	u.box(35,31,3,78,u.GREEN)
 	u.txt(region,54,65,23,u.WHITE)
-	u.txt("第 %02d 天     "%night_count+time_text(),373,62,17,u.ASH,u.cn,2)
+	var sky="风雪" if bastion.active else weather.description(here,weather.now())
+	u.txt(sky+"   第 %02d 天   "%night_count+time_text(),373,62,17,u.ASH,u.cn,2)
 	u.txt("M   舆图    %02d  /  19    ·    图鉴   %d  /  6"%[found.size(),fauna.size()],55,94,16,u.ASH)
 	var compass=boat.yaw if boat.active else (g.yaw if not flight.active else flight.yaw)
 	var heading=fposmod(-rad_to_deg(compass),360.)
@@ -820,6 +836,11 @@ func draw(u):
 	if tip!="":
 		u.box(595,477,410,42,dark)
 		u.txt(tip,800,505,18,u.GREEN,u.cn,1)
+	if near_fire() and g.camp.enabled:
+		u.box(595,520,410,39,dark)
+		var bottles=floori(weather.filled)
+		var text="U    装取生水    ·    %d / 3 瓶"%bottles if bottles else "雨水收集桶    ·    首瓶 %d%%"%floori(weather.filled*100.)
+		u.txt(text,800,546,17,u.WHITE,u.cn,1)
 
 func map_panel(u):
 	var bg=Color("09181df8")
@@ -902,7 +923,8 @@ func map_panel(u):
 		if viewed in [14,15]:sub="北境禁地    /    严寒、异兽出没，注意保暖"
 		u.box(897,386,557,97,Color("193034"))
 		u.txt(sub,914,423,18,bright)
-		u.txt("点选地图来标记航点。抵达或飞越后可快速前往。",914,458,17,u.ASH)
+		var forecast=weather.forecast(point(viewed)) if enabled and viewed!=0 else "点选地图来标记航点。抵达或飞越后可快速前往。"
+		u.txt(forecast,914,458,17,u.ASH)
 		u.btn("wild_set","取消标记" if selected==viewed else "设为目的地",898,512,231,58,false,"",20)
 		if ok or g.cheats[2]:
 			u.btn("wild_warp","快速前往" if ok else "自由传送  ·  作弊",1141,512,314,58,true,"",20)
@@ -910,7 +932,8 @@ func map_panel(u):
 			u.box(1141,512,314,58,u.MUTED)
 			u.txt("尚未勘测",1298,548,19,u.ASH,u.cn,1)
 		if enabled:
-			u.txt("飞行 %.1f km   ·   空投 %d / 6   ·   守住长垣 %d 次"%[flight.distance*.001,flight.served.size(),bastion.watch_count],896,618,18,u.ASH)
+			u.txt("飞行 %.1f km   ·   空投 %d / 6   ·   守城 %d 次"%[flight.distance*.001,flight.served.size(),bastion.watch_count],896,618,17,u.ASH)
+			if g.cheats[2]:u.btn("wild_weather",["天气  自动","天气  雨雪","天气  晴朗"][weather.override_mode],1309,587,146,47,false,"",17)
 		else:u.txt("可在和平时步行穿过城门，或直接前往机场。",896,618,18,u.ASH)
 	u.box(897,651,557,1,u.LINE)
 	u.btn("wild_plane","松风机场",897,675,271,59,false,"F9")

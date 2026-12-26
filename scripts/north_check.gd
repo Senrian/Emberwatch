@@ -7,6 +7,10 @@ var errors=0
 func run(game):
 	g=game
 	w=g.frontier
+	if g.mode=="weather":
+		await showers()
+		g.get_tree().quit()
+		return
 	if g.mode=="guns":
 		await firearms()
 		g.get_tree().quit()
@@ -38,6 +42,41 @@ func set_point(i,offset,aim,t,ui):
 	w.places.step(.3)
 	w.wildlife.step(.033)
 	w.bastion.step(.033)
+
+func showers():
+	g.reset_game("range")
+	w.travel(1)
+	g.arms.step(.6,0,false,false)
+	g.set_physics_process(false)
+	var wx=w.weather
+	g.cheats[2]=true
+	wx.override_mode=1
+	for shot in [
+		["rainflight",1,Vector3(29,.17,25),Vector3(46,5,31),16.2],
+		["rainfield",2,Vector3(4,.2,13),Vector3(-5,7,-12),16.1],
+		["rainlake",4,Vector3(-8,-4.2,63),Vector3(5,-7.,74),15.28],
+		["snowfall",12,Vector3(13,3.5,-14),Vector3(0,12,-108),16.44],
+		["snowlight",11,Vector3(5,.16,8),Vector3(-9,2,-6),18.46]]:
+		set_point(shot[1],shot[2],shot[3],shot[4],false)
+		wx.tick(14.)
+		await g.snapshot(shot[0])
+	w.open_map()
+	g.hud_hidden=false
+	await g.snapshot("forecast")
+	g.menu("")
+	var q=Vector3(350,0,-63)
+	q.y=w.height(q.x,q.z)
+	w.tent_pos=q
+	w.tent=w.places.campfire(q)
+	wx.basin()
+	wx.filled=2.4
+	set_point(1,q-w.point(1)+Vector3(2.65,.7,3.5),q-w.point(1)+Vector3(-.82,.85,0),17.73,false)
+	wx.tick(12.)
+	await g.snapshot("raincamp")
+	g.hud_hidden=false
+	await g.snapshot("basin")
+	await rescues(true)
+	print("WEATHER COMPLETE")
 
 func survey():
 	await g.snapshot("title")
@@ -216,6 +255,10 @@ func tests():
 	var food=g.camp.d.food
 	key(KEY_E)
 	ok(w.wildlife.riding and g.camp.d.food<food,"tame horse")
+	await frames(9)
+	key(KEY_H)
+	await frames(151)
+	ok(w.wildlife.rider_ctrl.calm_left>30. and w.wildlife.rider_ctrl.care_wait>40.,"calm horse while stopped")
 	var start=g.player.position
 	await frames(52,[KEY_W,KEY_SHIFT])
 	ok(g.player.position.distance_to(start)>.42,"ride")
@@ -284,6 +327,27 @@ func tests():
 	await frames(22)
 	key(KEY_B)
 	ok(w.tent_pos!=null and g.scrap==old_scrap+35,"field camp")
+	var wx=w.weather
+	ok(is_instance_valid(wx.pot_water) and wx.filled<.01,"camp has empty catch basin")
+	ok(wx.front(Vector3.ZERO,16.6)>.9 and wx.front(Vector3.ZERO,15.2)<.01,"forecast passes west to east")
+	ok(wx.snow(w.point(12))>.9 and wx.snow(w.point(4))<.1,"northern snow and coastal rain")
+	var start_rules=g.cheats[2]
+	g.cheats[2]=true
+	wx.cycle()
+	wx.collect(wx.now(),110.)
+	ok(wx.filled==3.,"rainwater storage cap")
+	var old_load=g.camp.d.pack[2]
+	g.camp.d.pack[2]=50
+	key(KEY_U)
+	ok(wx.filled==3. and g.camp.d.pack[2]==50,"overweight leaves water in basin")
+	g.camp.d.pack[2]=old_load
+	key(KEY_U)
+	ok(wx.filled==2. and g.camp.d.pack[2]==old_load+1,"fill bottle with untreated water")
+	wx.cycle()
+	wx.rest(6.)
+	ok(wx.filled==2. and wx.front(Vector3.ZERO,16.6)==0.,"no collection when dry")
+	wx.cycle()
+	g.cheats[2]=start_rules
 	await frames(5)
 	var stock=g.camp.d.food
 	key(KEY_E)
@@ -301,6 +365,7 @@ func tests():
 	g.save()
 	g.reset_game("range_load")
 	ok(w.fauna.size()==6 and 2 in w.linked and w.tent_pos!=null and w.wildlife.rider_ctrl.bonded,"survey state")
+	ok(wx.filled>=2. and is_instance_valid(wx.pot_water),"camp water through reload")
 	await frames(5)
 	g.cheats=[true,true,true,true,false]
 	g.action("rush")
@@ -407,5 +472,49 @@ func tests():
 	file.close()
 	g.reset_game("load")
 	ok(g.mag.size()==7 and g.ammo.size()==4 and g.mag[0]==17 and g.ammo[3]==114 and g.weapon==2,"legacy defense save migration")
+	await rescues(false)
 	print("WORLD_TESTS_COMPLETE ",num," failures ",errors)
 	g.get_tree().quit(1 if errors else 0)
+
+func rescues(photos):
+	g.reset_game("range")
+	w.travel(1)
+	var f=w.flight
+	var pop=g.camp.d.pop
+	g.hud_hidden=false
+	w.hour=20.5
+	w.weather.override_mode=0
+	w.weather.tick(20.)
+	key(KEY_E)
+	g.simulate_buttons=[KEY_W]
+	for i in 211:f.step(.04)
+	g.simulate_buttons=[]
+	for id in f.RESCUE_SITES:
+		w.selected=id
+		key(KEY_J)
+		for i in 4600:
+			f.step(.04)
+			if f.circling and f._distance_to_signal<227.:break
+		ok(f.searchlight and f.search_id==id and f.circling,"reach rescue zone "+str(id))
+		if photos:
+			w.locate()
+			w.trees.step(f.pos,true)
+			w.land.light(w.hour,f.pos.x,f.pos.z,f.pos.y)
+			w.places.step(.1)
+			for i in 105:f.step(.04)
+			g.banner_time=0
+			g.msg_time=0
+			await g.snapshot("lightplane")
+		g.simulate_buttons=[MOUSE_BUTTON_RIGHT]
+		for i in 1800:
+			f.step(.04)
+			if f.focus_time>=f.LOCK_TIME:break
+		if photos:await g.snapshot("lighttarget")
+		key(KEY_F)
+		ok(id in f.rescues,"unobstructed signal and dispatch "+str(id))
+		g.simulate_buttons=[]
+		for i in 8:f.step(.04)
+		if photos:return
+	ok(g.camp.d.pop==pop+6,"residents returned to community")
+	g.reset_game("range_load")
+	ok(f.rescues.size()==5,"air rescue records restored")

@@ -62,6 +62,20 @@ var retreat_warning=false
 var result=""
 var pulse_t=0.0
 var relics
+var field_rescues=0
+var threatened=-1
+var casualty=-1
+var frost_thrower=null
+var ice_shard=null
+var charge=0.0
+var arc_time=0.0
+var launch=Vector3.ZERO
+var tried_throw=false
+var aid_elapsed=-1.0
+var aid_duration=0.0
+var aid_health=0.0
+var aid_kit=false
+var rally=0.0
 
 func _init(game,frontier):
 	g=game
@@ -715,6 +729,27 @@ func _guard(p,angle):
 	weapon_posts.append({"rig":sk,"spine":spine,"axis":axis.normalized(),"rest":sk.get_bone_pose_rotation(spine),"rifle":rifle,
 		"origin":rifle.position,"muzzle":muzzle,"home":angle,"yaw":angle,"pitch":.0,"kick":.0,"hold":.0})
 	soldiers.append(n)
+	if soldiers.size() in [1,7]:
+		# Only the two exposed gunners need a kneeling pose. Cache rest axes in parent bone space.
+		var post=weapon_posts.back()
+		post.anchor=n.position
+		post.kneel=0.
+		post.legs=[]
+		var sleeve=BoneAttachment3D.new()
+		sk.add_child(sleeve)
+		sleeve.bone_name=sk.get_bone_name(9)
+		var upper=sk.get_bone_rest(10).origin
+		var band=Node3D.new()
+		sleeve.add_child(band)
+		band.transform=Transform3D(Basis(Quaternion(Vector3.UP,upper.normalized())),upper*.59)
+		k.part(band,Vector3.ZERO,Vector3(.192,.12,.19),k.uniform("d7d2bc",.0,.94),"round")
+		k.part(band,Vector3.ZERO,Vector3(.197,.023,.194),k.uniform("6b827c",.0,.88),"round",Vector3(.042,0,.019))
+		band.visible=false
+		post.band=band
+		for pair in [[58,-1.36],[59,1.28],[60,.08],[64,-.82],[65,2.11],[66,-1.29]]:
+			var leg=pair[0]
+			var base=tr*sk.get_bone_global_pose(sk.get_bone_parent(leg))
+			post.legs.append([leg,(base.basis.inverse()*Vector3.RIGHT).normalized(),sk.get_bone_pose_rotation(leg),pair[1]])
 
 func _bend_arm(sk,tr,a,goal,pole):
 	# Analytic elbow placement preserves the lengths of both bones and keeps each wrist on the rifle.
@@ -749,6 +784,11 @@ func _aim_guards(dt):
 			post.pitch=lerpf(post.pitch,(.15 if active and n.position.y>10 else .042)+check*.019,minf(1,dt*5.4))
 		n.rotation.y=lerp_angle(n.rotation.y,post.yaw,minf(1,dt*11.8))
 		var pitch=post.pitch-.041*post.kick
+		if post.has("kneel"):
+			var old=post.kneel
+			post.kneel=move_toward(old,1.0 if i==casualty else 0.0,dt*(2.83 if i==casualty else 1.87))
+			if old!=post.kneel:_kneel(i,post.kneel)
+			pitch=lerpf(pitch,.64+.058*sin(clock*3.13),post.kneel)
 		var pivot=Vector3(.177,1.26,-.086)
 		var axis=Basis(Vector3.RIGHT,pitch)
 		post.rig.set_bone_pose_rotation(post.spine,Quaternion(post.axis,pitch)*post.rest)
@@ -914,11 +954,12 @@ func in_battle():
 
 func save_state():
 	# Resume in the quiet before an attack. Mid-siege snapshots never award an unfinished watch.
-	return {"ruins":relics.save_state(),"level":fort_level,"watches":watch_count,"alarm":(22.0 if active else attack_cd),"resupply":refill_cd,"recovery":cooldown}
+	return {"rescues":field_rescues,"ruins":relics.save_state(),"level":fort_level,"watches":watch_count,"alarm":(22.0 if active else attack_cd),"resupply":refill_cd,"recovery":cooldown}
 
 func load_state(data):
 	reset()
 	relics.load_state(data.get("ruins",{}))
+	field_rescues=maxi(0,int(data.get("rescues",0)))
 	fort_level=clampi(int(data.get("level",0)),0,5)
 	watch_count=maxi(0,int(data.get("watches",0)))
 	attack_cd=clampf(float(data.get("alarm",102.0)),7,154)
@@ -928,6 +969,7 @@ func load_state(data):
 	oil=2+fort_level/2+int(relics.prizes[1])
 
 func reset():
+	_reset_watch_post()
 	relics.reset(self)
 	for z in targets:
 		if is_instance_valid(z.node):z.node.queue_free()
@@ -976,7 +1018,12 @@ func _controls():
 	hint=""
 	topic=""
 	if distance>140 or not _on_foot():return
-	if local.y>18.4 and absf(local.x)<5.2 and local.z>=-8.86 and local.z<6.7:
+	if active and casualty>=0 and _close_to_guard():
+		topic="aid"
+		if aid_elapsed>=0:hint="停止包扎"
+		elif g.kits>0 or g.cheats[1]:hint="急救伤员    /    2.4 秒    "+("无限补给" if g.cheats[1] else "医疗包 × 1")
+		else:hint="应急包扎    /    无医疗包，需 5.5 秒"
+	elif local.y>18.4 and absf(local.x)<5.2 and local.z>=-8.86 and local.z<6.7:
 		topic="down"
 		hint="绞盘下城    /    前往军需库"
 	elif local.distance_to(DEPOT)<5.13:
@@ -1000,6 +1047,7 @@ func interact():
 	_controls()
 	if topic=="":return false
 	match topic:
+		"aid":_begin_aid()
 		"up","down":
 			if winch_cd>0:return true
 			if topic=="up":_travel(watch,0,-.32)
@@ -1043,6 +1091,7 @@ func key(code):
 	if not active:
 		g.notice("按 J 点燃烽火，召集守军迎战")
 		return true
+	if aid_elapsed>=0:_cancel_aid()
 	if code==KEY_K:
 		if oil_burn>0:g.notice("油沟正在燃烧")
 		elif oil<=0 and not g.cheats[1]:g.notice("本轮燃油已用尽")
@@ -1291,6 +1340,7 @@ func _fireteam():
 	# The projecting pair cover the blind zone beneath the curtain wall.
 	var sentry=12+int(chosen.pos.x>=0)
 	for shooter in [idx,sentry,25-sentry,flank,(flank+6)%12]:
+		if shooter==casualty or weapon_posts[shooter].get("kneel",0.)>.28:continue
 		var from=soldiers[shooter].global_position+Vector3.UP*1.39
 		if shooter>=12 and end.z<HOME.z-8.5:from+=Vector3(0,-.51,-.53)
 		var delta=end-from
@@ -1300,6 +1350,7 @@ func _fireteam():
 		hit(chosen,18.0+fort_level*3.0,false,true)
 		return
 	# Redirect fire to an exposed runner if a closer attacker has reached cover.
+	if idx==casualty or weapon_posts[idx].get("kneel",0.)>.28:return
 	for exposed in targets:
 		if exposed.stage!=0 or exposed.pos.z-HOME.z< -103:continue
 		var from=soldiers[idx].global_position+Vector3.UP*1.39
@@ -1396,6 +1447,7 @@ func step(dt):
 		g.notice("你正在远离长垣。再前进约 100 米将视为撤退。",4.3)
 	elif distance<211:retreat_warning=false
 	wave_tick+=dt
+	_guard_rescue(dt)
 	# Three groups fan out from the tree line. Breathers let players use the hoist and resupply.
 	var group=floori(float(called)*3/goal)
 	var next_call=1.5+group*5.0+called*(.56-.018*mini(watch_count,9))
@@ -1412,7 +1464,7 @@ func step(dt):
 	for z in targets.duplicate():_enemy_step(z,dt)
 	guard_cd-=dt
 	if guard_cd<=0:
-		guard_cd=.47-fort_level*.024
+		guard_cd=(.47-fort_level*.024)*(1.42 if casualty>=0 else (.61 if rally>0 else 1.0))
 		guard_phase+=1
 		_fireteam()
 	_ballistics(dt)
@@ -1429,7 +1481,7 @@ func draw(ui):
 	var gold=ui.AMBER
 	var x=35
 	var y=122
-	var h=226 if active else (188 if relics.prizes.has(true) else 155)
+	var h=259 if active else ((188 if relics.prizes.has(true) else 155)+(30 if field_rescues>0 else 0))
 	ui.box(x,y,357,h,Color("07151ee2"))
 	ui.box(x,y,3,h,gold if active else accent)
 	ui.txt(TITLE,x+17,y+31,21,ui.WHITE)
@@ -1440,17 +1492,19 @@ func draw(ui):
 		ui.bar(x+101,y+49,169,9,intact/_battle_limit(),ui.GREEN if intact>420 else ui.RED)
 		ui.txt("%d%%"%ceili(intact*100.0/_battle_limit()),x+338,y+63,17,ui.WHITE,ui.nums,2)
 		ui.txt("北坡   %d / %d"%( [count,goal] ),x+18,y+94,17,ui.WHITE)
-		ui.txt("内院    %d 只"%_riders() if _riders()>0 else ("守军已就位" if called<goal else "最后一批"),x+338,y+94,17,ui.RED if _riders()>0 else muted,ui.cn,2)
+		ui.txt("内院    %d 只"%_riders() if _riders()>0 else ("守军减员" if casualty>=0 else ("守军已就位" if called<goal else "最后一批")),x+338,y+94,17,ui.RED if _riders()>0 else muted,ui.cn,2)
 		ui.box(x+18,y+111,319,1,ui.LINE)
 		ui.txt("K   点燃油沟",x+18,y+140,17,ui.WHITE)
 		ui.txt("燃烧中  %.1f s"%oil_burn if oil_burn>0 else ("∞" if g.cheats[1] else "燃油 × %d"%oil),x+338,y+140,17,gold,ui.cn,2)
 		ui.txt("L   瞄准地面齐射",x+18,y+171,17,ui.WHITE)
 		ui.txt("就绪" if cannon_cd<=0 else "装填  %.1f s"%cannon_cd,x+338,y+171,17,ui.GREEN if cannon_cd<=0 else muted,ui.cn,2)
-		ui.txt("J   返回城头" if local.y<18 or absf(local.x)>21 else "留意墙沿攀爬者和内院兽群",x+18,y+206,16,accent)
+		_rescue_hud(ui,x,y,accent)
+		ui.txt("J   返回城头" if local.y<18 or absf(local.x)>21 else "留意墙沿攀爬者和内院兽群",x+18,y+238,16,accent)
 	else:
 		ui.txt("换防中    %d 秒"%ceili(cooldown) if cooldown>0 else "J   点燃烽火，召集守军",x+18,y+65,18,gold)
 		ui.txt("下一次寒潮   %d 秒"%ceili(attack_cd) if distance<135 else "进入营地开始守望",x+18,y+98,17,muted)
 		ui.txt("已守住 %d 次    ·    军需库可加固城防"%watch_count,x+18,y+132,16,ui.WHITE)
+		if field_rescues>0:ui.txt("累计救回 %d 名守军"%field_rescues,x+18,y+h-21,16,ui.GREEN)
 		if relics.prizes.has(true):
 			var buffs=[]
 			if relics.prizes[0]:buffs.append("霜刃  装填 −2.3 秒")
@@ -1523,3 +1577,175 @@ func _pines(pos,count):
 	patch.position=pos
 	patch.visibility_range_end=514 if g.fast else 835
 	patch.visibility_range_end_margin=18
+
+# A single heavy can throw a shard per watch. A clear shot during the wind-up prevents the casualty.
+func _kneel(index,t):
+	var post=weapon_posts[index]
+	soldiers[index].position=post.anchor+Vector3(0,-.456,.46)*t
+	for part in post.legs:
+		post.rig.set_bone_pose_rotation(part[0],Quaternion(part[1],part[3]*t)*part[2])
+
+func _clear_shard():
+	if is_instance_valid(ice_shard):ice_shard.queue_free()
+	ice_shard=null
+	frost_thrower=null
+	threatened=-1
+	charge=0.0
+	arc_time=0.0
+
+func _reset_watch_post():
+	_clear_shard()
+	tried_throw=false
+	casualty=-1
+	aid_elapsed=-1.
+	aid_kit=false
+	rally=0.
+	for i in [0,6]:
+		var post=weapon_posts[i]
+		post.hold=0.
+		post.pitch=.04
+		post.kick=0.
+		post.kneel=0.
+		post.band.visible=false
+		_kneel(i,0.)
+
+func _side(index):
+	return "西侧" if index==0 else "东侧"
+
+func _guard_rescue(dt):
+	rally=maxf(0,rally-dt)
+	if casualty>=0:
+		if aid_elapsed>=0:_treat(dt)
+		return
+	if not tried_throw and wave_tick>=11. and not g.cheats[4]:
+		for z in targets:
+			if z.get("boss",false) and z.hp>0 and z.stun<=0 and z.pos.z>HOME.z-99. and z.pos.z<HOME.z-23.:
+				frost_thrower=z
+				threatened=0 if z.pos.x<0 else 6
+				tried_throw=true
+				charge=2.65
+				ice_shard=k.part(root,z.pos-HOME+Vector3.UP*z.height,Vector3(.68,1.52,.61),k.mats.geode0,"geode")
+				g.sound("roar",-7,.78)
+				g.notice("重型感染者正在蓄力，击倒投掷者保护"+_side(threatened)+"守军",2.6)
+				break
+	if threatened<0:return
+	if charge>0:
+		var z=frost_thrower
+		if z.hp<=0 or not is_instance_valid(z.node) or not targets.has(z):
+			_clear_shard()
+			rally=8.
+			g.sound("ping",-7,1.26)
+			g.notice("投掷被打断    守军加速射击 8 秒",3.5)
+			return
+		var delta=0. if g.cheats[4] else dt
+		charge=maxf(0,charge-delta)
+		z.stun=maxf(z.stun,.09)
+		launch=z.pos-HOME+Vector3(-.42,z.height*(.68+.31*(1.-charge/2.65)),.19)
+		ice_shard.position=launch
+		ice_shard.rotation.z=charge-.54
+		if charge<=0:
+			arc_time=0.
+			frost_thrower=null
+			g.sound("roar",-10,1.22)
+		return
+	arc_time+=dt
+	var t=minf(1.,arc_time/1.53)
+	var end=soldiers[threatened].position+Vector3.UP*1.27
+	var p=launch.lerp(end,t)+Vector3.UP*43.*t*(1.-t)
+	ice_shard.position=p
+	ice_shard.rotation.x=t*13.5
+	if t<1.:return
+	casualty=threatened
+	weapon_posts[casualty].hold=0.
+	_clear_shard()
+	g.sparks(HOME+end,"94e7fa",18)
+	g.sound("break",-3,.91,HOME+end)
+	g.sound("pain",-9,.73,HOME+end)
+	g.notice(_side(casualty)+"炮位有人倒下，靠近按 E 包扎。守军火力下降。",4.4)
+
+func _close_to_guard():
+	if casualty<0 or not _on_foot():return false
+	var pos=soldiers[casualty].global_position
+	if g.player.position.distance_squared_to(pos)>2.75*2.75:return false
+	var hand=pos+Vector3.UP*1.04
+	var eye=g.cam.global_position
+	return g.ray(eye,eye.direction_to(hand),maxf(.01,eye.distance_to(hand)-.16)).is_empty()
+
+func _begin_aid():
+	if aid_elapsed>=0:
+		_cancel_aid()
+		return
+	if g.shot_time>0 or g.reload_time>0 or (g.camp.enabled and g.camp.packs.timer>0):
+		g.notice("先停止射击、装填或使用物品",1.7)
+		return
+	aid_kit=g.kits>0 or g.cheats[1]
+	aid_duration=2.4 if aid_kit else 5.5
+	aid_health=g.health
+	aid_elapsed=0.
+	g.sound("load",-8,.71)
+	g.notice("留在伤员身边。开火、受伤或离开会中断包扎。",2.3)
+
+func _cancel_aid():
+	if casualty>=0:weapon_posts[casualty].band.visible=false
+	aid_elapsed=-1.
+	g.notice("包扎中断，未消耗医疗包",2.)
+	g.sound("click",-6,.87)
+
+func _treat(dt):
+	if not _close_to_guard() or g.shot_time>0 or g.reload_time>0 or g.health<aid_health or (g.camp.enabled and g.camp.packs.timer>0):
+		_cancel_aid()
+		return
+	if aid_kit and not g.cheats[1] and g.kits<=0:
+		_cancel_aid()
+		return
+	aid_elapsed+=dt
+	var band=weapon_posts[casualty].band
+	if aid_elapsed>=.38:
+		band.visible=true
+		band.scale.y=clampf(aid_elapsed/aid_duration,.22,1.)
+	if aid_elapsed<aid_duration:return
+	band.scale.y=1.
+	if aid_kit and not g.cheats[1]:g.kits-=1
+	var flank=_side(casualty)
+	aid_elapsed=-1.
+	casualty=-1
+	field_rescues+=1
+	rally=14.
+	guard_cd=0.
+	g.sound("ping",-5,1.09)
+	g.notice(flank+"守军重新上岗    全队加速射击 14 秒",3.5)
+	_controls()
+
+func _rescue_hud(ui,x,y,accent):
+	var words="守军待命    ·    优先击倒投掷者"
+	var col=accent
+	var point=null
+	var marker=""
+	if casualty>=0:
+		point=soldiers[casualty].global_position+Vector3.UP*1.42
+		marker="救援   %d m"%maxi(1,roundi(soldiers[casualty].global_position.distance_to(g.player.position)))
+		words=_side(casualty)+"伤员    ·    靠近按 E 救援"
+		col=ui.RED
+		if aid_elapsed>=0:
+			col=ui.GREEN
+			words="包扎中    %.1f 秒"%maxf(0,aid_duration-aid_elapsed)
+			ui.bar(x+176,y+195,159,8,aid_elapsed/aid_duration,col)
+	elif threatened>=0:
+		words="瞄准投掷者    %.1f 秒"%charge if charge>0 else "冰锥正飞向"+_side(threatened)+"炮位"
+		col=ui.AMBER
+		if charge>0:
+			point=ice_shard.global_position+Vector3.UP*1.69
+			marker="投掷者"
+	elif rally>0.:
+		words="并肩作战    ·    加速射击  %.1f 秒"%rally
+		col=ui.GREEN
+	elif tried_throw:words="全员在岗    ·    守军火力正常"
+	ui.txt(words,x+18,y+205,16,col)
+	if point==null or g.cam.is_position_behind(point):return
+	var p=g.cam.unproject_position(point)-(ui.size-Vector2(1600,900))*.5
+	if p.x<112 or p.x>1488 or p.y<121 or p.y>712:return
+	if p.x<447 and p.y<392:return
+	if aid_elapsed>=0 or (g.ads and casualty>=0):return
+	ui.box(p.x-61,p.y-27,122,25,ui.BG)
+	ui.txt(marker,p.x,p.y-8,15,col,ui.cn,1)
+	ui.draw_circle(p,3.4,col)

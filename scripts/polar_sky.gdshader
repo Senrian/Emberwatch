@@ -6,6 +6,7 @@ uniform vec3 blend;
 uniform float boreal;
 uniform float season_time;
 uniform vec3 solar;
+uniform float overcast=0.;
 
 float hash(float x){return fract(sin(x*783.22+46.71)*8574.139);}
 float wave(float a){
@@ -33,6 +34,12 @@ void sky(){
 		float veil=smoothstep(-.035,.027,z+.102)*exp(-max(.0,z+.102)*15.);
 		vec3 ribbon=mix(vec3(.044,1.18,.69),vec3(.35,.27,1.04),smoothstep(.012,.34,z));
 		c+=fade*(layer*ribbon*(.4+1.46*beams)+veil*vec3(.09,.66,.65)*beams);
+	}
+	if(overcast>.001){
+		vec3 grey=vec3(.56,.66,.76)*(blend.x+.57*blend.y+.13*blend.z);
+		float light=dot(c,vec3(.21,.72,.07));
+		grey*=.56+.22*min(1.,light)+.38*(1.-max(.0,ray.y));
+		c=mix(c,grey,overcast*.88);
 	}
 	COLOR=c;
 }
