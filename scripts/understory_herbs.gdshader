@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords;
 #include "res://scripts/understory_wind.gdshaderinc"
+#include "res://scripts/understory_passage.gdshaderinc"
 uniform sampler2D color_map : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap, repeat_disable;
 uniform sampler2D roughness_map : filter_linear_mipmap, repeat_disable;
@@ -22,6 +23,7 @@ void vertex() {
 	float push = 1.-smoothstep(.08,.53,dot(delta,delta));
 	VERTEX.xz += delta.xz*push*height;
 	VERTEX.y -= .56*push*height;
+	VERTEX=settle_stem(VERTEX,center);
 	VERTEX = mix(center,VERTEX,size);
 	n_world = normalize(NORMAL+vec3(0.,1.35,0.));
 	tone = mix(vec3(.87,1.06,.81),vec3(1.13,.92,.71),INSTANCE_CUSTOM.r);

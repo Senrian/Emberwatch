@@ -13,6 +13,7 @@ varying float sunlit_ridge;
 varying vec3 position_m;
 varying vec3 hill_normal;
 varying float ridge_height;
+varying float ice_pocket;
 
 float boundary(vec2 p) {
 	return textureLod(coast,(p+3074.)/6148.,0.).r;
@@ -62,7 +63,9 @@ void vertex() {
 	}
 	VERTEX.y=h;
 	position_m=vec3(xz.x,h,xz.y);
-	hill_normal=normalize(vec3(elevation(xz-r.xy)-elevation(xz+r.xy),32.,elevation(xz-r.yx)-elevation(xz+r.yx)));
+	vec4 adjacent=vec4(elevation(xz-r.xy),elevation(xz+r.xy),elevation(xz-r.yx),elevation(xz+r.yx));
+	hill_normal=normalize(vec3(adjacent.x-adjacent.y,32.,adjacent.z-adjacent.w));
+	ice_pocket=clamp((dot(adjacent,vec4(.25))-h)*.086,-.91,1.);
 	NORMAL=hill_normal;
 	ridge_height=smoothstep(140.,900.,h);
 	sunlit_ridge=alpenglow(xz,h);
@@ -79,12 +82,36 @@ void fragment() {
 	float ice=polar*smoothstep(.51,.89,angle-.063+.08*hill_normal.z);
 	vec3 granite=mix(rough*vec3(.613,.735,.865),vec3(.079,.112,.145),.4);
 	vec3 glacial=mix(snow*vec3(.613,.735,.898),vec3(.356,.435,.523),.3);
+	// Windward ribs shed their snow. Accumulation thickens in sheltered
+	// saddles. The ice line is shared by the dark rock and drift layers.
+	float alpine=smoothstep(3088.,3390.,-coord.x)*(1.-smoothstep(1667.,2076.,coord.y))*smoothstep(-2440.,-1880.,coord.y);
+	if(alpine>.001){
+		float relief=smoothstep(133.,454.,position_m.y);
+		vec2 section=vec2(dot(coord,vec2(.281,.844)),position_m.y+.21*coord.x+.097*coord.y);
+		vec3 flank=texture(faces,section*vec2(.0141,.0198)+rough.zy*.071).rgb;
+		vec3 cut=texture(powder,section*vec2(.0161,.0097)+flank.xy*.094).rgb;
+		float bed=dot(flank,vec3(.16,.77,.07));
+		float scoured=smoothstep(.13,.43,bed);
+		float shoulder=position_m.y+109.*ice_pocket+119.*(ash-.22)+63.*hill_normal.z;
+		float crest=smoothstep(374.,662.,shoulder+94.*(scoured-.5));
+		float field=smoothstep(.211,.71,hill_normal.y+.118*ice_pocket+.14*scoured+.163*crest);
+		float frozen=crest*(.085+.915*field);
+		ice=mix(ice,max(ice,frozen),alpine);
+		float crack=abs(cut.g-.49*cut.r-.342*cut.b-.124);
+		float seam=1.-smoothstep(.007,.066+min(.087,fwidth(crack)),crack);
+		float face=.567+.31*scoured+.41*ash;
+		vec3 shale=mix(granite,flank*vec3(.62,.69,.82),.38);
+		granite=mix(granite,shale*face,relief*alpine);
+		vec3 cap=mix(vec3(.268,.431,.593),vec3(.737,.821,.899),clamp(.36+bed+.36*cut.r+.153*ice_pocket,.0,1.));
+		cap*=.94+.15*cut.b-.126*seam*(1.-field*.64);
+		glacial=mix(glacial,cap,alpine*relief*.91);
+	}
 	vec3 meadow=vec3(.068,.117,.058)*(.61+ash);
 	vec3 base=mix(meadow,granite,max(polar,smoothstep(.13,.47,1.-hill_normal.y)));
 	vec3 stone=mix(base,glacial,ice*.94);
 	// Cold northern faces keep their snow even on steep ridges.
 	stone*=vec3(.79,.859,.932)+clamp(hill_normal.z,-.6,.6)*.13;
-	stone*=mix(1.,.834,ridge_height);
+	stone*=mix(1.,.834,ridge_height)*(1.+alpine*ice*.31);
 	float shade=atmosphere_shade(position_m);
 	ALBEDO=stone*shade;
 	ROUGHNESS=.945;

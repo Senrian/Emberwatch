@@ -160,8 +160,6 @@ func village():
 			walkers.append([n,side,j])
 		prop("wooden_picnic_table",Vector3(6.4*side,.04,11),side*.24,1.21)
 		prop("@wooden_barrels_01",Vector3(8.5*side,0,8),1.2*side,1.13)
-		var seat=Vector3(side*3.2,.02,15.7)
-		resident(seat,-side*1.32,3+side)
 	for i in 9:
 		var angle=TAU*i/9
 		var p=Vector3(cos(angle)*1.25,.04,16+sin(angle)*1.25)
@@ -463,7 +461,7 @@ func soundscape():
 func footstep():
 	if not g.player.is_on_floor():return true
 	var station_step=w.nearest==24 and w.distance<24. and g.player.position.y-w.land.height(g.player.position.x,g.player.position.z)>.27
-	var plank=station_step or w.watchwall.on_walk(g.player.position) or w.wayhouse.on_deck(g.player.position) or inside(g.player.position) or trades.room>=0 or trades.built[3] and g.player.position.z<center.z-25. and g.player.position.y>center.y+.32 and protected(g.player.position)
+	var plank=station_step or w.studio.inside(g.player.position) or w.watchwall.on_walk(g.player.position) or w.wayhouse.on_deck(g.player.position) or inside(g.player.position) or trades.room>=0 or trades.built[3] and g.player.position.z<center.z-25. and g.player.position.y>center.y+.32 and protected(g.player.position)
 	if not plank and g.player.position.z> -1070. and g.player.position.y<144.:return false
 	foot=(foot+randi_range(1,3))%4
 	g.sound(("oak" if plank else "snow")+str(foot),-11 if plank else -10,randf_range(.923,1.06))
@@ -472,7 +470,7 @@ func footstep():
 func mix_sound(dt):
 	if g.testing:return
 	var p=g.player.position
-	inside_mix=move_toward(inside_mix,1. if inside(p) or trades.room>=0 else 0.,dt*1.72)
+	inside_mix=move_toward(inside_mix,1. if inside(p) or trades.room>=0 or w.studio.inside(p) else 0.,dt*1.72)
 	var north=smoothstep(850,1280,-p.z)
 	var warmth=clampf(1.-p.distance_to(center+HOUSE+Vector3(-3.6,1.,-.63))/12.,0.,1.)
 	var gains=[north*(1.-inside_mix*.89)*(.13 if w.flight.active else 1.),warmth*(.22+.78*inside_mix)]
@@ -649,7 +647,9 @@ func draw(u):
 	var in_house=inside(g.player.position)
 	u.box(1324,31,241,78,Color("0a1d20df"))
 	u.box(1324,31,3,78,u.GREEN)
-	u.txt(trades.TRADES[trades.room] if trades.room>=0 else ("松火小屋" if in_house else "雪松镇"),1345,65,22)
+	var label=trades.TRADES[trades.room] if trades.room>=0 else ("松火小屋" if in_house else "雪松镇")
+	if w.studio.inside(g.player.position):label="松影照相馆"
+	u.txt(label,1345,65,22)
 	trades.draw(u)
 	u.txt("安全",1546,64,18,u.GREEN,u.cn,2)
 	u.txt("P   依炉落座    ·    O   守备" if tea.available() else "B   建设    ·    O   守备",1345,93,16,u.ASH)
@@ -660,7 +660,7 @@ func draw(u):
 	elif tea.available():
 		u.txt("P    坐在炉边，听一会儿柴火声",800,785,18,u.WHITE,u.cn,1,true)
 	elif not in_house and trades.room<0:
-		u.txt("西北角伐木工坊    ·    B 建设    ·    靠近两侧商铺按 E 开门",800,842,17,u.WHITE,u.cn,1,true)
+		u.txt("E  交谈或开门    ·    J  灯牌引导    ·    B  建设    ·    T  相机",800,842,17,u.WHITE,u.cn,1,true)
 	if w.radio_t>0. and w.radio.begins_with("南门"):
 		u.box(1102,182,463,133,u.BG)
 		for i in 3:u.txt(w.radio.split("\n")[i],1122,216+33*i,17,u.AMBER if i==0 else u.WHITE)

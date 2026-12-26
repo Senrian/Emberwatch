@@ -2,6 +2,7 @@ extends RefCounted
 var w
 var g
 var k
+var lodges=[]
 var beacons={}
 var props=[]
 var root
@@ -72,7 +73,7 @@ func create(i,p):
 			lodge(p+Vector3(-9,0,-8),.36,2)
 			lodge(p+Vector3(11,0,-8),-.46,1)
 			lodge(p+Vector3(17,0,7),-1.8,0)
-			fence(p+Vector3(-19,0,3),-.08,5)
+			fence(p+Vector3(-19,0,3),-.08,3)
 			dock(p,74)
 		5:
 			lighthouse(p+Vector3(-8,0,-6),.49,1.)
@@ -217,6 +218,8 @@ func lumber(p,ang):
 func lodge(p,a,palette,snow=false,shop=false):
 	p=ground_point(p)
 	k.at(p,a)
+	var guest=not shop and k.region in range(1,19)
+	if guest:lodges.append({"tr":k.frame,"site":k.region})
 	footprint(p,6.1)
 	var paint=["efe2c5","bb886c","c7d2cc"][palette]
 	var trim=["643c2e","413b36","355058"][palette]
@@ -234,7 +237,7 @@ func lodge(p,a,palette,snow=false,shop=false):
 		k.occlude(Vector3(s*4,1.82,0),Vector3(.30,3.308,6.29))
 		k.occlude(Vector3(s*2.52,.55,3.12),Vector3(3.29,.82,.286))
 		bulk(Vector3(s*4,1.82,0),Vector3(.34,3.33,6.33),paint,walls)
-		if shop:
+		if shop or guest:
 			bulk(Vector3(s*2.52,.55,3.12),Vector3(3.34,.86,.31),paint,walls)
 			for x in [1.17,3.87]:
 				bulk(Vector3(s*x,1.81,3.12),Vector3(.65,1.68,.31),paint,walls)
@@ -245,12 +248,12 @@ func lodge(p,a,palette,snow=false,shop=false):
 		for z in [-3.15,3.16]:k.b(Vector3(4.04*s,1.89,z),Vector3(.31,3.67,.34),tim,"boards")
 		for j in 8:k.b(Vector3(3.83*s,.5+j*.41,0),Vector3(.08,.034,6.3),trim,"wood")
 		k.b(Vector3(s*.83,1.36,3.13),Vector3(.18,2.52,.41),tim,"boards")
-		if not shop:
+		if not shop and not guest:
 			k.b(Vector3(s*2.46,1.752,3.297),Vector3(1.71,1.54,.135),trim,"wood")
 			k.b(Vector3(s*2.46,1.75,3.38),Vector3(1.52,1.39,.067),"26383c","glass")
-		for off in ([] if shop else [-.42,0,.42]):
+		for off in ([] if shop or guest else [-.42,0,.42]):
 			k.b(Vector3(s*2.46+off,1.75,3.424),Vector3(.04,1.42,.037),"ab9377","wood")
-		for h in ([] if shop else [1.35,1.93,2.39]):
+		for h in ([] if shop or guest else [1.35,1.93,2.39]):
 			k.b(Vector3(s*2.46,h,3.426),Vector3(1.53,.045,.04),"ae937a","wood")
 		k.b(Vector3(s*2.46,.941,3.362),Vector3(1.94,.12,.42),"b9aa98","wall")
 		for sign in [-1,1]:
@@ -291,11 +294,11 @@ func lodge(p,a,palette,snow=false,shop=false):
 		for side in [-1,1]:
 			beam(Vector3(1.11*side,2.15,3.25),Vector3(1.11*side,2.79,4.04),.095,tim)
 		return
-	k.model("@barrel_stove",Vector3(-2.64,.18,-1.01),-.4,Vector3.ONE*1.37)
+	if not guest:k.model("@barrel_stove",Vector3(-2.64,.18,-1.01),-.4,Vector3.ONE*1.37)
 	k.model("vintage_day_bed",Vector3(2.49,.184,-1.61),.11,Vector3.ONE*1.11)
 	k.model("wooden_table_02",Vector3(2.34,.18,1.46),0,Vector3.ONE*1.14)
 	k.model("@wooden_lantern_01",Vector3(2.85,1.09,1.38),.15,Vector3.ONE*.81)
-	k.model("plastic_monobloc_chair_01",Vector3(1.43,.18,.51),-.71,Vector3.ONE)
+	k.model("+dining_chair_02" if guest else "plastic_monobloc_chair_01",Vector3(1.43,.18,.51),.913 if guest else -.71,Vector3.ONE)
 	k.model("@wooden_military_crate",Vector3(-2.9,.18,1.68),.32,Vector3.ONE)
 	k.model("@wooden_barrels_01",Vector3(4.61,.03,.83),.31,Vector3.ONE*.82)
 	k.model("shrub_02",Vector3(-3.89,0,3.95),a,Vector3.ONE*.69,73)

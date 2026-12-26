@@ -258,6 +258,7 @@ func _line(origin:Vector3,to:Vector3)->bool:
 
 func acquire(list):
 	limit=37.+2.04*clampi(int(w.outpost.tier),0,3)
+	if w.road and w.road.bonus(0):limit+=6.
 	var best=INF
 	var next={}
 	for candidate in list:

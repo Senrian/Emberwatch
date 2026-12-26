@@ -1,18 +1,57 @@
 # 余烬防线 · Emberwatch
 
-**你走得再远，雪松镇都有人给你留灯。**
+**山海来信　/　2.6**
 
-[![余烬防线 · 从白鹿河畔到雪松镇。点击下载实机预告](docs/emberwatch.gif)](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Trailer.mp4)
+清早在牧谷割麦，趁石炉还热，给雪松镇值夜的林乔多烤一个面包。山口要下雪了。你可以骑摩托过桥，也可以把信装上飞机，等北边的跑道灯一盏盏亮起来。
 
-[**下载 Windows 版**](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Win64.zip)　 · 　[**看实机预告**](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Trailer.mp4)　 · 　[中文手册](玩法说明.txt)　 · 　[版本说明和校验值](https://github.com/Senrian/Emberwatch/releases/tag/v2.5)
+[![余烬防线 2.6 实机片段。点击下载带配乐和环境音的 57 秒预告。](docs/emberwatch.gif)](https://github.com/Senrian/Emberwatch/releases/download/v2.6/Emberwatch-v2.6-Trailer.mp4)
 
-预告在 Godot 内录制，部分镜头使用独立场景，安排了机位、动物位置和事件触发。
+[**下载 Windows 64 位版**](https://github.com/Senrian/Emberwatch/releases/download/v2.6/Emberwatch-v2.6-Win64.zip)　 · 　[**57 秒实机预告**](https://github.com/Senrian/Emberwatch/releases/download/v2.6/Emberwatch-v2.6-Trailer.mp4)　 · 　[**下载 2.6 源码**](https://github.com/Senrian/Emberwatch/archive/refs/tags/v2.6.zip)　 · 　[**玩法说明**](玩法说明.txt)
 
-出城时，把墙头交给哨兵。顺着白鹿河往下游走，听水声找瀑布，摇醒河对岸停摆的水轮机。也可以在林子里架起自己的前哨，让无人机盯着身后，腾出双手钓鱼、拍照。入夜后回家，把路上的一张相片挂在床头。
+单人离线的 3D 开放世界生存与守城游戏，用 Godot 4.8 和 Forward+ 渲染。解压 Windows 版，双击 **余烬防线.exe**。第一次进入全境会显示地形、森林、聚落等 15 个加载步骤。标题页可直接选出发地点，按 **?** 查看操作指南。
 
-解压 Windows 压缩包，双击 **余烬防线.exe**。按 **O** 回家，**R** 去河谷，**F9** 从上次停留处继续。想直接试火力，按 **F8** 开爽局。存档保存在本机。
+| 你想去哪里 | 在标题页按 | 到了以后 |
+| --- | --- | --- |
+| 风铃牧谷 | **W** | 进面包坊、割麦磨粉，乘缆车翻越白岩山口 |
+| 日暮坂 | **S** | 调一只玻璃风铃，坐电车去海萤港收鱼，给船员煮面 |
+| 雪松镇 | **O** | 回墙内的松火小屋，找陆岚聊聊，去暗房洗一张照片 |
+| 白鹿河谷 | **R** | 沿河读信，找林火瞭望站，搭缆渡去地下水文站 |
+| 上次远行的位置 | **F9** | 以上入口共用远行进度，F12 可另存手动档 |
+| 北岸守城 | **Enter** 或 **F8** | Enter 进入剧情，F8 单开爽局。玩的时候按 F8 设置规则 |
 
-这是用 **Godot 4.8** 制作的单人离线 3D 生存与守城游戏。当前版本面向 Windows x86_64，使用 Forward+ 渲染。人物、动物和武器使用带贴图的模型，地形、聚落、森林、天空和动态交互在运行时构建。
+## 2.6 山海来信
+
+| 海萤渔港的落日 | 风铃牧谷的麦田 |
+| --- | --- |
+| ![渔港、渔船和水面反光](docs/port.png) | ![麦圃、钟楼与约瑟面包坊](docs/bakery.png) |
+| **海岸线的晚班车** | **面包坊里的石炉** |
+| ![车厢里的乘客](docs/passengers.png) | ![烤面包的约瑟](docs/oven.png) |
+
+**先去看看世界。** 35 个舆图地点，5 座机场，地图边界内约 25.64 平方公里，含水面。按 **M** 后反复按 **W**、**S** 或 **A** 依次选择西境、南境或区际机场，回车出发。想自己飞，先在舆图设定目的机场，按住 W 起飞，升空后按 G 由塔台引导降落。
+
+**骑摩托过河。** 到室外空地按 **8** 调车，**E** 上下车，**I** 整理 180 千克的货箱。第一人称骑行，燃油无限，遇水放下浮筒。Shift 加速，空格刹车，F 车灯，V 后视镜。雪地会多滑一段，满载时也要早点收油。
+
+| 第一人称驶上白鹿桥 | 山脊上的烬岭长垣 |
+| --- | --- |
+| ![摩托实机视角，后视镜里能看到来路](docs/bridge_ride.png) | ![城墙随山脊延伸](docs/ridge.png) |
+| **湖边等小水獭换气** | **林下跟着欧獾找菌子** |
+| ![水獭](docs/otters.png) | ![欧獾](docs/badger.png) |
+
+**把守城交给驻军。** 长垣沿地形延伸约 5.27 公里。主防段仍要提防冲门和攀爬，东西两关能自动开闭。城外按 **O** 管理自动守备，**Q** 切换随行无人机，**X** 架设野外哨戒炮。技能扩为 12 项，后期升级需要更多技能点。
+
+**进站就能歇脚。** 33 处有人值守的驿站与邮亭，各有两位居民。面向居民按 **E** 领物资或接信。按 **J** 打开驻站簿，交物资、点夜灯、装第二座哨机，或请人指路到附近的客房。带着家信可从舆图直接前往收信站。每送五封，多得一点技能。
+
+**在喜欢的地方住下来。** 14 处聚落有 30 间挂牌客房。开门进去，在火炉旁取暖、煮鱼汤、修理装备或过夜。进屋按 **J** 添置设备，架起天线后，在舆图按 **H** 回到登记的房间。对准床头相框按 **E**，在相册选中自己的照片按 **V** 换上。人物交流使用文字、表情与动作，没有角色语音。
+
+| 深夜的磨坊烤房 | 金麦屋的炉火 |
+| --- | --- |
+| ![点亮夜灯后的驿站](docs/mill_market.png) | ![可以修缮的旅舍](docs/castiron.png) |
+| **南门的陆岚** | **东街的松影照相馆** |
+| ![雪夜里的巡路员](docs/lan.png) | ![暗房与冲印台](docs/darkroom.png) |
+
+[查看 2.6 全境舆图](docs/atlas26.png)　·　[翻开驻站簿](docs/registry.png)　·　[登上西境缆车](docs/cable.png)　·　[去海萤商店街](docs/arcade.png)
+
+预告和图片来自 Godot 运行画面。部分镜头使用独立场景、预设机位、设定的动物出场位置和隐藏界面，预告另做了剪辑、字幕和声音混合。预告中的电车镜头拍摄于添加乘客之前，水獭镜头拍摄于加入甩毛动作之前。模型、姿势与室内结构有复用，挂牌客房和特定商店可以进入。
 
 ## 2.5 河对岸那盏灯
 
@@ -81,7 +120,7 @@
 
 - **O** 管理守军、回家、建设温室和灯道。长垣自动防守时可移交战斗，自由探索。北岸四门也有自动哨塔。
 - **Q** 在野外步行时切换无人机护卫模式。**X** 在缓坡或平台架设可随时转移的哨戒炮。
-- **M** 查看 25 个地点。在辉晶石门、雾泉谷、群星台分别按 E 互动可以升级守备。三处景点东南方向都有一只可以结缘的极光灵鹿。
+- **M** 查看 35 个地点。在辉晶石门、雾泉谷、群星台分别按 E 互动可以升级守备。三处景点东南方向都有一只可以结缘的极光灵鹿。
 - **F12** 手动存档。标题的 **F9** 从上次远行位置继续，**O** 回到同一远行档的雪松镇。剧情、生存、爽局也可以通过局内的 O 面板回家。
 
 ## 2.1 新玩法
@@ -95,7 +134,7 @@
 - **追踪与安抚**　步行按 N 观察蹄印或爪印。骑马停稳后按 H 轻拍马颈，恢复坐骑体力。
 - **风雨和营火**　M 查看目的地天气。剧情或远行模式下按 B 扎营，雨水会积存在营地。按 U 装取生水，按 I 用滤芯过滤。
 
-2.5 沿用前几个版本的本地存档。建议升级前手动保存进度，升级后避免用旧版覆盖同一档位。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
+2.6 沿用前几个版本的本地存档。建议升级前手动保存进度，升级后避免用旧版覆盖同一档位。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
 
 ## 游戏实机
 
@@ -117,7 +156,7 @@
 - **F8** 在标题开启爽局，局内可独立切换无敌、无限弹药、免费建造、一击必杀等规则。Q 快速布防，G 开始迎战。
 - 城外用 N 观察野生动物，在机场东侧用 E 喂马，P 召回。到栈桥按 E 驾帆船，F 寻找漂流箱。也可以留在码头，Y 抛竿钓鱼，按住空格收线。详见[中文玩法说明](玩法说明.txt)。
 
-![北岸全境地图](docs/worldmap.png)
+![2.6 北岸全境地图](docs/atlas26.png)
 
 ## 从源码运行
 
@@ -141,7 +180,7 @@ $godot = 'C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
 .\build.ps1 -Godot $godot
 ```
 
-脚本依次导入资源、执行城防、远野、雪松镇、商铺、河谷、摄影与屋舍七组回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
+脚本依次导入资源、执行十三组回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
 
 ```powershell
 New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
@@ -152,7 +191,7 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 
 ## 运行测试
 
-完成首次导入后，在项目根目录运行。七组测试只使用专门的验证存档与相册。完成标记中的 `failures 0` 表示全部通过。
+完成首次导入后，在项目根目录运行。十三组测试只使用专门的验证存档与相册。完成标记中的 `failures 0` 表示全部通过。
 
 ```powershell
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=tests
@@ -162,13 +201,19 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=rtests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ftests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=htests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ntests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=stests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=btests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ltests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=trtests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=atests
 ```
 
 ## 存档
 
 默认目录为 `%APPDATA%\Godot\app_userdata\余烬防线\`。剧情、生存、爽局和开放世界远行使用四个独立档位。F12 手动存档，Esc 菜单读取手动或自动记录。手动记录不会被自动存档覆盖。主记录损坏时会尝试上一份备份。守城、剧情外勤和遗迹战斗期间保留最近的安全进度。
 
-标题 **R** 与 **O** 都沿用远行档，分别从白鹿河谷和雪松镇继续游玩。要保留之前的落脚点，可在局内先用 F12 保存。野外相册在存档目录下的 `field_album`。原图、缩略图和拍摄记录由不同进度共用，墙上挂的照片和收集进度随档保存。备份或迁移时请连同相册一起复制。
+标题 **W、S、R、O** 都沿用远行档，依次前往风铃牧谷、日暮坂、白鹿河谷和雪松镇。要保留之前的落脚点，可在局内先用 F12 保存。野外相册在存档目录下的 `field_album`。原图、缩略图和拍摄记录由不同进度共用，墙上挂的照片和收集进度随档保存。备份或迁移时请连同相册一起复制。
 
 ## 项目结构
 
@@ -188,9 +233,14 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 | `fireside.gd`、`watchwall.gd` | 炉边休息、巡廊和自动哨位 |
 | `wayhouse.gd`、`lookout.gd`、`field_camera.gd` | 前哨、瞭望站和摄影 |
 | `atmosphere.gd`、`shoreline.gd`、`understory.gd` | 天空、波浪、潮间带与林下植被 |
+| `trailbike.gd`、`rainbird.gd`、`tireprint.gd` | 摩托、骑行和车辙 |
+| `airways.gd`、`ridgewall.gd`、`range_limits.gd` | 机场、长垣与世界边界 |
+| `relay_network.gd`、`relay_ledger.gd`、`wayfarer.gd` | 驿站居民、守备、委托与客房 |
+| `alpine.gd`、`southtown.gd`、`riverfolk.gd` | 西境山村、南岸电车与野生动物 |
+| `homecoming.gd`、`neighbors.gd`、`studio.gd` | 雪松镇人物、灯牌与暗房 |
 | `assets/` | 网格、动画、纹理、声效、配乐和地形数据 |
 
-表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。如需重建河谷，依次运行 `tools/watershed.py`、`tools/footchart.py`、`tools/crags.py` 和 `tools/hollow.py`。这些命令会覆盖派生资源，普通构建可以直接使用已提交的文件。
+表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。如需重建河谷，依次运行 `tools/watershed.py`、`tools/footchart.py`、`tools/crags.py` 和 `tools/hollow.py`。重建南境、西境和跑道还要依次运行 `tools/southern.py`、`tools/west.py`、`tools/airregion.py`。雨燕模型可由 `tools/trailbike.py` 生成，需要 NumPy 和 trimesh。这些命令会覆盖派生资源，普通构建可以直接使用已提交的文件。
 
 ## 素材和许可
 

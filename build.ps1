@@ -30,10 +30,10 @@ function Invoke-EmberwatchEngine {
 
 Invoke-EmberwatchEngine -Parameters @("--editor","--import") -Log "import.log"
 if (-not $SkipTests) {
-    foreach ($suite in "tests","wtests","ctests","ttests","rtests","ftests","htests") {
+    foreach ($suite in "tests","wtests","ctests","ttests","rtests","ftests","htests","ntests","stests","btests","ltests","trtests","atests") {
         Invoke-EmberwatchEngine -Parameters @("--fixed-fps","60","--quit-after","9000","--","--verify=$suite") -Log "$suite.log"
         $log = Join-Path $Output "$suite.log"
-        if (-not (Select-String -LiteralPath $log -Pattern '^(?:(?:WORLD|CEDAR|TRADE|RIVER|CAMERA|SHELTER)_)?TESTS_COMPLETE [1-9][0-9]* failures 0$' -Quiet)) {
+        if (-not (Select-String -LiteralPath $log -Pattern '^(?:(?:WORLD|CEDAR|TRADE|RIVER|CAMERA|SHELTER|NEIGHBOR|RELAY|BIKE|GUEST|SOUTH|AIRFIELD)_)?TESTS_COMPLETE [1-9][0-9]* failures 0$' -Quiet)) {
             throw "Test suite incomplete or failed. Check $log"
         }
     }

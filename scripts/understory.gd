@@ -2,10 +2,15 @@ extends RefCounted
 # Fine cover follows the rendered 4 m triangles. The local streams are
 # re-created from cell coordinates and never advance the world generator.
 const Kit=preload("res://scripts/understory_meshes.gd")
+const Alpine=preload("res://scripts/westalpine.gd")
 const SIZE=24
 const WIDTH=1537
 var land
 var kit
+var roots_mesh:int
+var mountain_species:int
+var passage
+var airfields=false
 var grid:PackedFloat32Array
 var roads:PackedByteArray
 var fine:PackedFloat32Array
@@ -28,14 +33,19 @@ func _init(survey,sources):
 	roads=land.roads
 	noise=land.noise
 	river=land.has_method("stream_at")
+	airfields=land.has_method("apron")
 	if land.has_method("stream_sample"):
 		fine=land.detail
 		sector=land.sector
 		columns=land.cells.x
 	fast=land.g.fast
 	kit=Kit.new(sources,fast)
+	roots_mesh=preload("res://scripts/riverbend_floor.gd").new().make(kit)
+	mountain_species=preload("res://scripts/westalpine_flowers.gd").new().make(kit,fast)
+	passage=preload("res://scripts/understory_passage.gd").new(kit)
 
 func walk(p:Vector3):
+	passage.sample(p,land,fast)
 	if traveler.distance_squared_to(p)<.0004:return
 	traveler=p
 	for m in kit.soft:m.set_shader_parameter("traveler",p)
@@ -49,6 +59,8 @@ func _clearings(center:Vector2,radius:float):
 				exclusions.append(r)
 
 func _reserved(x:float,z:float)->bool:
+	if absf(x)>3070. or absf(z)>3070.:return true
+	if airfields and land.apron(x,z):return true
 	if absf(x)<232. and absf(z)<232.:return true
 	if x>303. and x<357. and absf(z)<220.:return true
 	if absf(x)<585. and z< -1245. and z> -1582.:return true
@@ -66,6 +78,7 @@ func _outside(x:float,z:float)->bool:
 	return true
 
 func _surface(x:float,z:float)->Vector3:
+	if absf(x)>3070. or absf(z)>3070.:return Vector3(.0,-98.,.0)
 	# (dh/dx, y, dh/dz) for the matching triangle, including the 1 m river survey.
 	if sector.has_point(Vector2(x,z)):
 		return _triangle(fine,columns,x-sector.position.x,z-sector.position.y,1.)
@@ -83,8 +96,11 @@ func _triangle(samples:PackedFloat32Array,stride:int,a:float,b:float,unit:float)
 	var q=samples[i+stride+1]
 	return Vector3((q-v)*unit,q+(v-q)*(1.-a)+(u-q)*(1.-b),(q-u)*unit)
 
-func _snow(h:float,z:float)->float:
-	return maxf(smoothstep(84.,149.,h),smoothstep(876.,1293.,-z))
+func _snow(h:float,z:float,x:float)->float:
+	var old=maxf(smoothstep(84.,149.,h),smoothstep(876.,1293.,-z))
+	if x>=-1984.:return old
+	var alpine=maxf(smoothstep(278.,366.,h),smoothstep(1263.,1644.,-z))
+	return lerpf(old,alpine,smoothstep(1984.,2179.,-x)*(1.-smoothstep(1760.,1992.,z)))
 
 func _plant(id:int,x:float,z:float,t:Vector3,span:float,rise:float,tint:Color,sink:float=.012):
 	# Keep trunks upright but incline the feet of clumps, logs and rubble.
@@ -97,7 +113,7 @@ func _plant(id:int,x:float,z:float,t:Vector3,span:float,rise:float,tint:Color,si
 	if absf(x-lodge.x)<11. and absf(z-lodge.z)<11.:
 		var q=Vector3(x-lodge.x,0.,z-lodge.z).rotated(Vector3.UP,-lodge_heading)
 		var pad=span*.64
-		if id==Kit.LOG:pad=1.61*span
+		if id==Kit.LOG or id==roots_mesh:pad=1.61*span
 		elif id in [Kit.OAK,Kit.BIRCH,Kit.PINE]:pad=1.51*span
 		elif id==Kit.RUBBLE:pad=4.4*span
 		elif id==Kit.FERN:pad=1.47*span
@@ -110,12 +126,31 @@ func _plant(id:int,x:float,z:float,t:Vector3,span:float,rise:float,tint:Color,si
 	layer[0].append(tr)
 	layer[1].append(tint)
 
+func _root_collars(tile:Vector2i,roots:Array):
+	# This stream is consumed separately so the litter, grass, and
+	# collision positions are identical when the quality preset changes.
+	if fast:return
+	rng.seed=903663+tile.x*71963+tile.y*3739
+	for root in roots:
+		if root[2]:continue
+		var p:Vector3=root[0]
+		if _reserved(p.x,p.z) or land.trail(p.x,p.z)<5.8:continue
+		var t=_surface(p.x,p.z)
+		if t.x*t.x+t.z*t.z>.67:continue
+		var size=clampf(root[1],.43,1.36)
+		var winter=_snow(p.y,p.z,p.x)
+		var rain=land.noise.get_noise_2d(p.x*6.84,p.z*6.84)
+		var bloom=1. if rng.randf()<.23+rain*.47 and winter<.27 else .0
+		var dye=Color(rng.randf(),winter,bloom,rng.randf_range(.24,.94))
+		_plant(roots_mesh,p.x,p.z,t,size,size,dye,.008+.053*winter)
+
 func _debris(tile:Vector2i,roots:Array):
+	_root_collars(tile,roots)
 	rng.seed=1384101+tile.x*27839+tile.y*713579
 	for root in roots:
 		var p:Vector3=root[0]
 		var rock:bool=root[2]
-		var winter=_snow(p.y,p.z)
+		var winter=_snow(p.y,p.z,p.x)
 		var spruce=p.z< -581. or p.y>96.
 		var leaves=Kit.NEEDLES if spruce else Kit.LEAVES
 		var radius=clampf(root[1],.6,1.34)
@@ -143,15 +178,16 @@ func _debris(tile:Vector2i,roots:Array):
 func cover(tile:Vector2i,roots:Array,band:int,partial:Dictionary):
 	origin=Vector3(tile.x*SIZE+12.,0.,tile.y*SIZE+12.)
 	groups=partial
-	if absf(origin.x)>2300 or absf(origin.z)>2300:return groups
+	if origin.x>2300. or origin.z< -2300. or origin.x< -3088. or origin.z>3088.:return groups
 	if absf(origin.x)<220 and absf(origin.z)<220:return groups
 	if absf(origin.x-648.)<=30. and absf(origin.z+1560.)<=30.:return groups
 	if absf(origin.x)<572. and origin.z< -1257. and origin.z> -1570.:return groups
 	_clearings(Vector2(origin.x,origin.z),25.)
 	if band==0 and not roots.is_empty():_debris(tile,roots)
 	rng.seed=posmod(tile.x*71381+tile.y*37479,8932093)+band*462917
-	var ice=_snow(land.height(origin.x,origin.z),origin.z)
+	var ice=_snow(land.height(origin.x,origin.z),origin.z,origin.x)
 	var row=21 if fast else 30
+	if origin.x< -2052. and not fast and ice<.29:row=33
 	if ice>=1.:row=16 if fast else 22
 	var stride=24./row
 	for i in range(band,row*row,3):
@@ -159,7 +195,8 @@ func cover(tile:Vector2i,roots:Array,band:int,partial:Dictionary):
 		var z=origin.z-12.+(floori(float(i)/row)+rng.randf())*stride
 		if _reserved(x,z):continue
 		var t=_surface(x,z)
-		if t.y< -4.4 or t.y>271.:continue
+		if t.y< -4.4 or t.y>(396. if x< -1984. else 271.):continue
+		if x< -2528. and Alpine.water_bounds(x,z) and t.y<72.023:continue
 		var gradient=t.x*t.x+t.z*t.z
 		if gradient>.52:continue
 		var ix=x*.25+768.
@@ -170,7 +207,7 @@ func cover(tile:Vector2i,roots:Array,band:int,partial:Dictionary):
 		var trail=.25*lerpf(lerpf(roads[j],roads[j+1],a),lerpf(roads[j+WIDTH],roads[j+WIDTH+1],a),b)
 		if trail<4.2 or roads[roundi(iz)*WIDTH+roundi(ix)]<16:continue
 		var patch=noise.get_noise_2d(x*14.1,z*14.1)
-		var winter=_snow(t.y+patch*7.,z)
+		var winter=_snow(t.y+patch*7.,z,x)
 		var density=smoothstep(-.64,-.15,patch)*(1.-smoothstep(.06,.53,gradient))
 		density*=smoothstep(3.6,6.3,trail)*smoothstep(-4.4,-.72,t.y)
 		density*=1.-smoothstep(.13,.88,winter)*(.99-.25*smoothstep(.0,.43,patch))
@@ -178,14 +215,32 @@ func cover(tile:Vector2i,roots:Array,band:int,partial:Dictionary):
 		var rough=noise.get_noise_2d(z*4.9,x*4.9)
 		var shade=clampf(.28+noise.get_noise_2d(x,z)*1.4,0.,1.)
 		var dry=clampf(.14+.61*smoothstep(221.,662.,-x)+rough*.72-.27*shade+winter,.0,1.)
+		if x< -1984.:
+			dry=lerpf(dry,clampf(.18+rough*.71+.52*winter,.0,1.),smoothstep(1984.,2179.,-x))
 		var vigor=clampf(.91+.84*patch,.36,1.39)
 		var h=rng.randf_range(.74,1.39)*vigor*(1.-.24*shade)*(1.-.36*winter)
 		var width=rng.randf_range(.86,1.37)
 		var tone=Color(dry,winter,rng.randf(),1.-.14*shade)
 		var choice=rng.randf()
+		if x< -1984. and Alpine.meadow(x,z):
+			_plant(Kit.GRASS,x,z,t,width,.133,tone,.009)
+			continue
 		if x>357. and x<394. and z>57. and z<111.:
 			h*=.52
 			choice=1.
+		# The white avens and blue trumpets form neighbouring drifts on
+		# grazed slopes. Taller racemes favour the moister lower meadow.
+		if x< -2048. and winter<.28 and patch>-.211 and t.y>52. and t.y<278.:
+			var pollen=noise.get_noise_2d(x*9.28+687.,z*9.28)
+			var buds=.052+.17*smoothstep(-.133,.425,pollen)
+			if choice<buds:
+				var kind=0
+				if rough+tone.b*.196>.183:kind=1
+				elif rough<-.087 and shade<.63:kind=2
+				if tone.b<.137:kind=0
+				var scale=clampf(.76+.41*h,.76,1.41)
+				_plant(mountain_species+kind,x,z,t,width*.94,scale,tone,.01)
+				continue
 		if winter>.35:
 			if choice<.044:
 				_plant(Kit.STONE,x,z,t,width*.22,h*.14,tone,.06)
@@ -216,7 +271,7 @@ func fringe(cell:Vector2i,center:Vector3,stems:Array):
 	for id in 4:
 		for tr in stems[id]:
 			var p=tr.origin+origin
-			var winter=_snow(p.y,p.z)
+			var winter=_snow(p.y,p.z,p.x)
 			if rng.randf()<.21+.28*winter:continue
 			var q=p+Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)*rng.randf_range(1.4,6.5)
 			var count=rng.randi_range(2,5)
@@ -225,6 +280,7 @@ func fringe(cell:Vector2i,center:Vector3,stems:Array):
 				var z=q.z+rng.randf_range(-3.1,3.1)
 				var t=_surface(x,z)
 				if t.y< -4.4 or t.x*t.x+t.z*t.z>.47 or not _outside(x,z):continue
+				if x< -1984. and (Alpine.meadow(x,z) or (Alpine.water_bounds(x,z) and t.y<72.46)):continue
 				var species=Kit.PINE if id in [0,3] else (Kit.BIRCH if id==2 else Kit.OAK)
 				var spread=rng.randf_range(.36,1.1)
 				var rise=spread*rng.randf_range(.72,1.35)

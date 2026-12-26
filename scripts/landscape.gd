@@ -3,8 +3,8 @@ extends RefCounted
 const DIR="res://assets/north/"
 const SIDE=1537
 const WATER=-8.
-const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740),Vector2(648,-1560),Vector2(1296,-1832),Vector2(1024,-1192),Vector2(-680,-1740),Vector2(-1236,378),Vector2(-1368,104)]
-const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27,64,34,34,34,17,28]
+const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740),Vector2(648,-1560),Vector2(1296,-1832),Vector2(1024,-1192),Vector2(-680,-1740),Vector2(-1236,378),Vector2(-1368,104),Vector2(-536,2304),Vector2(136,2544),Vector2(748,2348),Vector2(-2456,252),Vector2(-2692,-760),Vector2(-2500,1020),Vector2(-1112,2504),Vector2(-2312,-1368),Vector2(-792,-1080),Vector2(1824,212)]
+const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27,64,34,34,34,17,28,70,59,61,78,52,61,57,57,57,57]
 var world
 var g
 var root
@@ -17,6 +17,7 @@ var basin_tex:ImageTexture
 var hollow_surface:PackedFloat32Array
 var detail:PackedFloat32Array
 var roads:PackedByteArray
+var historic:PackedByteArray
 var ht_tex:ImageTexture
 var road_tex:ImageTexture
 var ground:ShaderMaterial
@@ -54,14 +55,49 @@ func _init(w):
 				var i=(center.y+z)*SIDE+center.x+x
 				data[i]=lerpf(y,data[i],smoothstep(inside,radius,Vector2(x,z).length()))
 	survey=data.duplicate()
+	roads=FileAccess.get_file_as_bytes(DIR+"coast.trail")
+	historic=roads.duplicate()
+	_append_survey("res://assets/south/south.land",278,960,1003,577)
+	_append_survey("res://assets/west/west.land",0,0,273,1537)
+	_airports()
 	open_watershed()
 	raw=data.to_byte_array()
-	roads=FileAccess.get_file_as_bytes(DIR+"coast.trail")
 	ht_tex=ImageTexture.create_from_image(Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_RF,raw))
 	road_tex=ImageTexture.create_from_image(Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_R8,roads))
 	terrain()
 	sky()
 	
+# Overlay continuous strips onto the same vertical datum. Height, collision,
+# navigation and the displacement textures all receive exactly the same data.
+func _append_survey(path,x0,z0,width,depth):
+	var bytes=FileAccess.get_file_as_bytes(path)
+	if bytes.size()!=width*depth*5:
+		push_error("Invalid survey "+path)
+		return
+	var heights=bytes.slice(0,width*depth*4).to_float32_array()
+	for row in depth:
+		var out=(row+z0)*SIDE+x0
+		var src=row*width
+		for col in width:
+			data[out+col]=heights[src+col]
+			roads[out+col]=bytes[width*depth*4+src+col]
+
+func _airports():
+	var file=FileAccess.open("res://assets/south/airfields.land",FileAccess.READ)
+	for strip in 4:
+		var info=file.get_buffer(16).to_int32_array()
+		var patch=file.get_buffer(info[2]*info[3]*4).to_float32_array()
+		for z in info[3]:
+			var start=(info[1]+z)*SIDE+info[0]
+			for x in info[2]:data[start+x]=patch[z*info[2]+x]
+	file.close()
+
+func apron(x,z):
+	if z< -1180. and preload("res://scripts/ridgewall.gd").zone(x,z,4.):return true
+	return preload("res://scripts/airways.gd").reserved_area(x,z)
+func survey_trail(x:float,z:float)->float:
+	return historic[clampi(roundi(z*.25)+768,0,1536)*SIDE+clampi(roundi(x*.25)+768,0,1536)]*.25
+
 func open_watershed():
 	var raw=FileAccess.get_file_as_bytes("res://assets/canyon/whitehart.land")
 	var h=raw.slice(0,16).to_int32_array()

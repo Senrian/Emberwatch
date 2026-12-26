@@ -1,4 +1,5 @@
 extends RefCounted
+const Bounds=preload("res://scripts/range_limits.gd")
 # Independent roaming wildlife and predators on the open frontier.
 # Only the reachable neighbourhood is populated. The bastion has a separate assault group.
 const FILES=["red-deer-stag","arabian-horse","wild-boar","arctic-wolf","grizzly-bear","snow-leopard"]
@@ -21,12 +22,13 @@ const MEAT=[6,7,4,0,0,0]
 const REWARD=[0,0,0,16,46,25]
 const PATH="res://assets/wildlife/"
 const CACHE_POS=Vector3(0,84,-1392)
-const EDGE=2027.0
 const MAX_ROAMING=15
 const DANGER=Color("ff8667")
 const MINT=Color("8be4c7")
 
 var ecology
+var riverfolk
+var observed_distance=.0
 var guide_deer
 var rider_ctrl
 var riding:bool:
@@ -68,6 +70,7 @@ func _init(game,frontier):
 	_prepare_materials()
 	ecology=preload("res://scripts/ecology.gd").new(g,world)
 	world.root.add_child(ecology)
+	riverfolk=preload("res://scripts/riverfolk.gd").new(self)
 	voices=Node3D.new()
 	world.root.add_child(voices)
 	rider_ctrl=preload("res://scripts/rider.gd").new(self)
@@ -77,6 +80,8 @@ func reset():
 	rider_ctrl.reset()
 	guide_deer.reset()
 	ecology.reset()
+	riverfolk.reset()
+	observed_distance=.0
 	for s in voices.get_children():
 		s.stop()
 		s.queue_free()
@@ -407,6 +412,14 @@ func _pose(z,dt):
 		if z.kind==WOLF or z.kind==BOAR:z.tail_pos-=f*.12
 
 func _protected(p,margin=0.):
+	if world.get("relay") and world.relay.safe(p,margin):return true
+	if p.z< -1190. and preload("res://scripts/ridgewall.gd").zone(p.x,p.z,margin):return true
+	if p.x< -2200. and world.get("westalpine") and world.westalpine.wet_level(p)>p.y:return true
+	if preload("res://scripts/airways.gd").reserved_area(p.x,p.z,margin):return true
+	if p.z>=2080. or p.x< -2150.:
+		for i in range(25,31):
+			var s=world.land.SITES[i]
+			if s.distance_squared_to(Vector2(p.x,p.z))<pow(world.land.RADII[i]+margin,2):return true
 	var shelter=world.get("wayhouse")
 	if shelter and shelter.inside(p):return true
 	# The courtyard must remain safe before the settlement has finished loading too.
@@ -418,7 +431,7 @@ func _protected(p,margin=0.):
 	return hearth!=null and (hearth.protected(p,margin) or hearth.inside(p))
 
 func _habitat(p):
-	return not _protected(p,1.72) and abs(p.x)<EDGE and abs(p.z)<EDGE and maxf(abs(p.x),abs(p.z))>246. and not (p.x>=294. and p.x<=366. and abs(p.z)<220.) and p.y> -7.6 and not (abs(p.x)<576. and abs(p.z+1420.)<61.)
+	return not _protected(p,1.72) and Bounds.contains(p,5.) and maxf(abs(p.x),abs(p.z))>246. and not (p.x>=294. and p.x<=366. and abs(p.z)<220.) and p.y> -7.6 and not (abs(p.x)<576. and abs(p.z+1420.)<61.)
 
 func _site(p):
 	p.y=world.height(p.x,p.z)
@@ -436,6 +449,8 @@ func _choose(p,predator):
 			return CAT if roll<.37 else (BEAR if roll<.59 else WOLF)
 		if p.y>80. and rng.randf()<.54:return CAT
 		return BEAR if rng.randf()<.43 else WOLF
+	if p.x< -2140.:return HORSE if rng.randf()<.55 else STAG
+	if p.z>2120.:return STAG if rng.randf()<.76 else BOAR
 	if p.z< -930.:return STAG if rng.randf()<.79 else HORSE
 	if p.z>660. or p.x>600.:return BOAR if rng.randf()<.58 else STAG
 	if p.x< -623.:return HORSE if rng.randf()<.61 else STAG
@@ -445,7 +460,7 @@ func _populate():
 	var p=g.player.position
 	if spawn_cd>0.0:return
 	spawn_cd=1.68
-	if _protected(p) or maxf(abs(p.x),abs(p.z))<178. or abs(p.x)>EDGE or abs(p.z)>EDGE or (world.flight.active and world.flight.agl>82.):return
+	if _protected(p) or maxf(abs(p.x),abs(p.z))<178. or not Bounds.contains(p,5.) or (world.flight.active and world.flight.agl>82.):return
 	var local=0
 	var hostiles=0
 	for z in targets:
@@ -544,7 +559,7 @@ func _flat(v):
 func _permitted(z,p):
 	if z.group<0 and z.kind==HORSE:
 		var edge=maxf(absf(p.x),absf(p.z))
-		return edge>=93. and edge<EDGE and p.y>=-7.4
+		return edge>=93. and Bounds.contains(p,5.) and p.y>=-7.4
 	if _protected(p,1.72):return false
 	if z.raid:
 		return absf(p.x)<28. and absf(p.z+1392.)<12.
@@ -646,6 +661,7 @@ func _alert(z,source,t):
 
 func noise(pos:Vector3):
 	ecology.scatter(pos)
+	riverfolk.noise(pos)
 	for z in targets:
 		var dist=pos.distance_to(z.pos)
 		if z.mutant:
@@ -653,11 +669,12 @@ func noise(pos:Vector3):
 		elif dist<118.:_fear(z,pos,rng.randf_range(6.,10.))
 
 func _herd(z,dt,p,distance):
-	if z.kind==HORSE and z.aware<=0. and not world.flight.active and not rider_ctrl.bonded and distance<25. and g.player.velocity.length()<6.3:
+	if z.kind==HORSE and z.aware<=0. and not world.flight.active and not rider_ctrl.bonded and distance<25. and g.player.velocity.length()<6.3 and riverfolk.approach_range<11.:
 		_aim_at(z,p,dt*.14)
 		_anim(z,"idle",z.cadence)
 		return
 	var scare=15. if g.player.velocity.length()<2.1 else (25. if g.player.velocity.length()<7. else 36.)
+	scare=maxf(scare,riverfolk.approach_range)
 	if world.flight.active:scare=75.
 	elif rider_ctrl.riding and rider_ctrl.calm_left>0. and absf(rider_ctrl.speed)<=11.:scare*=.72
 	if distance<scare and z.aware<3.5:
@@ -938,7 +955,7 @@ func interact():
 	if rider_ctrl.interact():return true
 	if guide_deer.interact():return true
 	var z=_loot()
-	if not z:return false
+	if not z:return riverfolk.interact()
 	var message
 	if z.mutant:
 		g.scrap+=REWARD[z.kind]
@@ -958,6 +975,15 @@ func interact():
 	_remove(z)
 	return true
 
+func observed(camera)->String:
+	var creature=riverfolk.focus(camera)
+	observed_distance=riverfolk.observed_distance
+	return _name_for(creature.kind) if creature else ""
+
+func _name_for(kind:int)->String:
+	if kind<riverfolk.OTTER:return NAMES[kind]
+	return riverfolk.NAMES[kind-riverfolk.OTTER]
+
 func _survey(dt):
 	if not world.binoculars or world.flight.active:
 		track=null
@@ -976,6 +1002,9 @@ func _survey(dt):
 		if score>best and _can_reach(eye,z.body_pos):
 			best=score
 			choice=z
+	var gallery=riverfolk.focus(g.cam)
+	if gallery and (not choice or gallery.body_pos.distance_squared_to(eye)<choice.body_pos.distance_squared_to(eye)):
+		choice=gallery
 	if not choice:
 		track=null
 		sign_clock-=dt
@@ -991,7 +1020,7 @@ func _survey(dt):
 	track.focus=minf(.65,track.focus+dt)
 	if not track.seen and track.focus>=.65:
 		track.seen=true
-		world.journal_animal(NAMES[track.kind],track.mutant,false)
+		if track.kind<riverfolk.OTTER:world.journal_animal(NAMES[track.kind],track.mutant,false)
 
 func draw(ui):
 	if world.flight.active:return
@@ -1006,20 +1035,25 @@ func draw(ui):
 				if track.state in ["pounce","coil","maul"]:info="准备扑击"
 				if track.state=="stalk":info="追逐猎物"
 				if track.state=="feed":info="进食中"
+			if track.kind>=riverfolk.OTTER:
+				info=riverfolk.ACTIONS.get(track.state,"觅食")
+				if track.carry:info="叼鱼上岸"
+				if track.young:info="幼崽 · "+info
 			ui.box(918,319,349,89,ui.BG)
 			ui.box(918,319,4,89,col)
-			ui.txt(NAMES[track.kind],938,353,23,col)
+			ui.txt(_name_for(track.kind),938,353,23,col)
 			ui.txt("%d m"%track.pos.distance_to(g.player.position),1245,353,18,ui.WHITE,ui.cn,2)
 			ui.txt(("变异兽" if track.mutant else "野生动物")+"    ·    "+info,938,384,17,ui.ASH)
-			ui.txt("已记录" if track.seen else "观察中",1245,384,17,col,ui.cn,2)
+			var known="已观察" if track.kind>=riverfolk.OTTER else "已记录"
+			ui.txt(known if track.seen else "观察中",1245,384,17,col,ui.cn,2)
 			ui.bar(937,395,309,3,track.focus/.65,col)
 		elif sign_mark!=null:
-			var col=DANGER if sign_mark.kind>=WOLF else MINT
+			var col=DANGER if sign_mark.kind>=WOLF and sign_mark.kind<=CAT else MINT
 			var age=ecology.elapsed-sign_mark.time
 			var f=sign_mark.forward
 			var direction=["北","东北","东","东南","南","西南","西","西北"][posmod(roundi(atan2(f.x,-f.z)*4./PI),8)]
 			var label="刚刚经过" if age<7. else ("足印尚新" if age<18. else "即将消散")
-			var name=NAMES[sign_mark.kind]+("爪印" if sign_mark.kind>=WOLF else "蹄印")
+			var name=_name_for(sign_mark.kind)+("爪印" if sign_mark.kind>=WOLF else "蹄印")
 			ui.box(918,319,349,89,ui.BG)
 			ui.box(918,319,4,89,col)
 			ui.txt(name,938,353,22,col)
@@ -1033,6 +1067,9 @@ func draw(ui):
 		var label="E    "+("提取结晶" if loot.mutant else "处理猎物")+"    /    "+NAMES[loot.kind]
 		ui.box(635,551,330,44,ui.BG)
 		ui.txt(label,800,581,18,MINT,ui.cn,1)
+	elif riverfolk.can_take:
+		ui.box(601,551,398,43,ui.BG)
+		ui.txt("E    采集欧獾翻出的牛肝菌",800,581,18,MINT,ui.cn,1)
 	elif warning_time>0.:
 		ui.box(602,551,396,43,ui.BG)
 		ui.txt(warning,800,581,18,DANGER,ui.cn,1)
@@ -1064,6 +1101,7 @@ func step(dt):
 	spawn_cd-=dt
 	rider_ctrl.step(dt)
 	ecology.step(dt)
+	riverfolk.step(dt)
 	guide_deer.step(dt)
 	_incoming(dt)
 	_populate()
@@ -1085,10 +1123,12 @@ func blessed():
 func save_state():
 	var data=rider_ctrl.save_state()
 	data["aurora"]=guide_deer.save_state()
+	data["forage_rest"]=riverfolk.forage_rest
 	return data
 func load_state(data):
 	rider_ctrl.load_state(data)
 	guide_deer.load_state(data.get("aurora",{}))
+	riverfolk.forage_rest=clampf(float(data.get("forage_rest",.0)),.0,288.)
 # Hunters pursue nearby prey only while the player remains undetected.
 # Sight and gunfire can interrupt the hunt, including a pack feeding on a carcass.
 func _quarry(z,dt):

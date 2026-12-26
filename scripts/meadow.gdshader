@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, specular_disabled;
 #include "res://scripts/understory_wind.gdshaderinc"
+#include "res://scripts/understory_passage.gdshaderinc"
 uniform float reach = 47.;
 uniform vec3 traveler = vec3(10000.);
 varying vec3 pigment;
@@ -25,6 +26,7 @@ void vertex(){
 		float push = (1.-smoothstep(.075,.49,dot(delta,delta)))*bend;
 		VERTEX.xz += delta.xz*(.64*push);
 		VERTEX.y -= max(0.,stalk.y)*.71*push;
+		VERTEX=settle_stem(VERTEX,base);
 		VERTEX = mix(base,VERTEX,vec3(.48+.52*fullness,fullness,.48+.52*fullness));
 		float dry = clamp(patch.x+COLOR.g*.28-.14,0.,1.);
 		float husk = COLOR.b;

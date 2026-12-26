@@ -163,7 +163,7 @@ func make_groves():
 	for index in 119000:
 		var x=rng.randf_range(-2250,2250)
 		var z=rng.randf_range(-2230,2140)
-		if forbidden(x,z) or env.trail(x,z)<8.3:continue
+		if forbidden(x,z) or env.survey_trail(x,z)<8.3:continue
 		var h=survey.call(x,z)
 		if h< -7.75 or h>382:continue
 		var forest=env.noise.get_noise_2d(x,z)
@@ -197,12 +197,16 @@ func make_groves():
 		var o=env.SITES[j]
 		for i in range(31):
 			var q=o+Vector2.RIGHT.rotated(i*.47)*rng.randf_range(.75,1.44)*env.RADII[j]
-			if env.trail(q.x,q.y)<7:continue
+			if env.survey_trail(q.x,q.y)<7:continue
 			var h=survey.call(q.x,q.y)
 			if h< -1:continue
 			var id=0 if q.y< -645 else (2 if q.x< -470 else 1)
 			add(4 if i%5==0 else id,Vector3(q.x,h,q.y),rng.randf_range(.54,1.03))
 
+	# Additional stands have their own surveys. Keep both after the last
+	# historic draw, before assembling near and distant representations.
+	preload("res://scripts/westalpine.gd").seed_hills(self)
+	preload("res://scripts/south_woods.gd").seed_hills(self)
 	# Tall and low tree representations are binned separately. Only the
 	# handful of 64 m patches around the player need actual branches.
 	for key in batches:
@@ -218,11 +222,28 @@ func make_groves():
 func _origin(key,span)->Vector3:
 	return Vector3((key.x+.5)*span,0.,(key.y+.5)*span)
 
-func add(id,pos,s):
+func add(id,pos,s,extension:bool=false):
 	var stretch=Vector3.ONE*s
 	if id<4:stretch.y*=rng.randf_range(.87,1.2)
+	if extension and id<4 and pos.x< -1984. and pos.z<1720.:
+		# The same shape transform goes to both representations of each
+		# tree. Sample a private stream, keeping the world sequence intact.
+		var sample=hash(Vector2(pos.x,pos.z))
+		var branch=(sample&1023)/1023.
+		var height=((sample>>10)&1023)/1023.
+		var form=((sample>>20)&1023)/1023.
+		var basin=clampf((pos.z-361.)/467.,.0,1.)
+		if id==0:
+			if form<.086+.159*basin:id=1
+			elif form<.401+.173*basin:id=3
+		var fir=id==0 or id==3
+		var spread=lerpf(.78 if fir else .84,1.47 if fir else 1.29,branch)
+		var rise=lerpf(.62 if fir else .73,1.15,height)
+		stretch*=Vector3(spread,rise,spread)
 	var b=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled_local(stretch)
 	# The survey can reserve new water without re-rolling unrelated groves.
+	if not extension and (pos.x< -1984. or pos.z>=2032.):return
+	if env.has_method("apron") and env.apron(pos.x,pos.z):return
 	if river and env.stream_at(pos.x,pos.z):return
 	if pos.x>=-1100. and pos.x<=-1068. and pos.z>=320. and pos.z<=365.:return
 	for j in range(23,env.SITES.size()):

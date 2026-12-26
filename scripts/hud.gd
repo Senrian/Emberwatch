@@ -17,6 +17,37 @@ var origin=Vector2.ZERO
 var mouse=Vector2.ZERO
 var logo=preload("res://mark.svg")
 var shade
+const FORECAST=[
+	["雪松镇    /    南门","木墙挡住风雪，灯下有人等一块刚烤好的面包。"],
+	["白鹿河谷    /    双瀑潭","读完桥头的信，沿河去找最后一座邮亭。"],
+	["南境    /    海萤渔港","在站台搭上晚班车，下车沿樱花道去海边。"],
+	["西境    /    风铃牧谷","在牧场挤一罐牛奶，搭缆车去雪线上喝茶。"],
+	["北岸全境    /    远行","按 M 打开舆图。驿站里有热饭、信件和床铺。"]
+]
+var vignette=-1
+var curtain=null
+var cover_opacity=.0
+var previous_tick=0.
+var trail_guide=false
+
+func postcard():
+	var chosen=-1
+	if chosen<0 and mouse.y>=726. and mouse.y<836.:
+		var x=0 if mouse.x>=103. and mouse.x<=294. else (1 if mouse.x>=306. and mouse.x<=500. else -1)
+		if x>=0 and (mouse.y<779. or mouse.y>=789.):chosen=x+(2 if mouse.y>=789. else 0)
+	if chosen<0 and Rect2(103,661,397,55).has_point(mouse):chosen=4
+	var now=float(Time.get_ticks_msec())*.001
+	var delta=minf(.083,now-previous_tick)
+	previous_tick=now
+	if chosen>=0 and chosen!=vignette:
+		vignette=chosen
+		curtain=load("res://assets/prints/journey"+str(vignette)+".jpg")
+		cover_opacity=minf(cover_opacity,.59)
+	cover_opacity=move_toward(cover_opacity,1. if chosen>=0 else 0.,delta*5.17)
+	if cover_opacity<=0. or not curtain:return
+	var extent=curtain.get_size()
+	extent*=maxf(size.x/extent.x,size.y/extent.y)
+	draw_texture_rect(curtain,Rect2((size-extent)*.5-origin,extent),false,Color(1,1,1,cover_opacity))
 
 func init(game):
 	g=game
@@ -92,6 +123,9 @@ func _draw():
 	if g.page=="" and g.frontier and g.frontier.enabled and g.frontier.hearth.tea.seated:
 		g.frontier.hearth.tea.draw(self)
 		return
+	if g.page=="neighbor":
+		g.frontier.road.dialogue(self)
+		return
 	if g.page=="home":home()
 	elif g.page=="journey":
 		box(-origin.x,-origin.y,size.x,size.y,Color("0a191f"))
@@ -101,8 +135,13 @@ func _draw():
 		txt("北 岸  联 合 守 备 队    /    远 行",222,347,20,AMBER)
 		txt("正在展开北岸全境",117,462,52,WHITE)
 		txt("穿过林海，越过雪线。还有人在长垣守望。",121,522,21,ASH)
-		box(121,583,485,2,AMBER)
-		txt("首次进入需要装载地形、森林和聚落，请稍候。",121,633,17,ASH)
+		var next=g.frontier.section
+		var steps=g.frontier.LOAD_STEPS
+		bar(121,583,492,4,float(next)/steps.size(),AMBER)
+		var task=steps[next] if next<steps.size() else "各站就绪，准备出发"
+		txt(task,121,630,19,WHITE)
+		txt("%02d  /  %02d"%[next,steps.size()],613,630,18,AMBER,nums,2)
+		txt("首次进入要装载地形与聚落，稍后可直接切换地区。",121,681,17,ASH)
 	elif g.page=="restart":
 		box(-origin.x,-origin.y,size.x,size.y,Color("041016c8"))
 		box(490,312,620,276,BG)
@@ -118,6 +157,8 @@ func _draw():
 			"war","pack","fieldmap":g.camp.room.draw(self)
 			"map":map_panel()
 			"atlas":g.frontier.map_panel(self)
+			"lodging":g.frontier.stays.panel(self)
+			"ledger":g.frontier.relay.ledger.panel(self)
 			"dial":g.frontier.hollow.draw_radio(self)
 			"watch":g.frontier.outpost.draw(self)
 			"carpentry":g.frontier.hearth.trades.panel(self)
@@ -144,6 +185,7 @@ func _draw():
 		txt(g.feedback,800,y+27,19,WHITE,cn,1)
 
 func home():
+	postcard()
 	draw_texture_rect(shade,Rect2(-origin,size),false)
 	box(0,0,1600,4,Color("ffaf4cb5"))
 	draw_texture_rect(logo,Rect2(95,84,54,54),false)
@@ -153,7 +195,7 @@ func home():
 	txt("E  M  B  E  R  W  A  T  C  H",101,326,27,AMBER,latin)
 	stripes(484,307,6,AMBER)
 	txt("城门还在，城里就有明天。",102,385,23,WHITE)
-	txt("住进雪松镇，穿越北境。将守城交给哨塔和驻军。",102,423,17,ASH)
+	txt("把守城交给哨塔和驻军，按 8 骑摩托远行。",102,423,17,ASH)
 	var has=g.slot_exists(g.story_path())
 	btn("story_load" if has else "story","继续北岸纪事" if has else "长期剧情  ·  北岸纪事",103,455,277 if has else 397,64,true,"ENTER",22)
 	if has:btn("restart","新剧情",391,455,109,64,false,"",19)
@@ -162,13 +204,21 @@ func home():
 		btn("new" if i==0 else "fun","标准生存" if i==0 else "爽局模式",103,y,241 if g.have_save(i) else 397,55,false,"NEW" if i==0 else "F8",21)
 		if g.have_save(i):btn("resume_new" if i==0 else "resume_fun","继续",355,y,145,55,false,">",20)
 	btn("wild_start","继续远行  ·  北岸全境" if g.slot_exists(g.frontier.slot()) else "开放世界  ·  飞行与远行",103,661,397,55,false,"F9",21)
-	btn("wild_cabin","雪松镇新家",103,726,191,53,false,"O",19)
+	btn("wild_cabin","雪松镇归途",103,726,191,53,false,"O",19)
 	btn("wild_river","白鹿河谷",306,726,194,53,false,"R",19)
-	btn("help","操作指南",103,790,191,44,false,"?",18)
-	btn("exit","退出游戏",306,790,194,44,false,"×",18)
-	txt("SECTOR   01    /    BEI'AN       +       36° 04' N     120° 19' E",103,853,16,ASH,nums)
-	txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
-	txt("GODOT   4.8     ·     V2.5",1492,842,16,WHITE,nums,2,true)
+	btn("wild_south","南境电车",103,789,191,47,false,"S",19)
+	btn("wild_west","西境牧谷",306,789,194,47,false,"W",19)
+	btn("help","操作指南",103,845,191,41,false,"?",18)
+	btn("exit","退出游戏",306,845,194,41,false,"×",18)
+	if vignette>=0 and cover_opacity>.62:
+		var desc=FORECAST[vignette]
+		box(907,745,606,108,Color("06141bcf"))
+		box(1509,745,4,108,AMBER)
+		txt(desc[0],1481,789,23,WHITE,cn,2)
+		txt(desc[1],1481,826,18,ASH,cn,2)
+	else:
+		txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
+		txt("山 海 来 信     ·     V2.6",1492,842,16,AMBER,cn,2,true)
 
 func settlement():
 	box(36,38,332,76,BG)
@@ -400,15 +450,26 @@ func map_panel():
 
 func talents():
 	panel("守军成长","Lv.%02d     /     技能点   %d     /     经验  %d / %d"%[g.level,g.skill_pts,g.xp,g.threshold()])
-	for i in 4:
-		var y=219+i*108
-		box(240,y,1118,94,MUTED)
-		txt(["枪械精通","体能训练","自动工事","城防工业"][i],264,y+42,24,WHITE)
-		for j in 5:box(264+j*33,y+63,27,7,AMBER if j<g.skills[i] else LINE)
-		txt(["武器伤害 +19%    ·    换弹速度 +8%","生命上限 +25    ·    冲刺速度提高","炮塔伤害 +6    ·    射速 +13%    ·    地刺强化","城门耐久 +200    ·    每波步枪补给 +30"][i],491,y+54,20,ASH)
-		btn("skill_"+str(i),"升级" if g.skills[i]<5 else "已满",1140,y+19,196,55,g.skill_pts>0 and g.skills[i]<5,"%d / 5"%g.skills[i])
-	txt("避难所人口   %d     /     工坊每波产出   %d 零件     /     总击杀   %d     /     爆头   %d"%[g.rescued,80+g.rescued*2,g.frags,g.heads],244,711,21,GREEN)
-	txt("击杀感染者、搜集补给、完成防守均能积累经验。每次晋升获得 1 个技能点。",244,760,18,ASH)
+	var total=0
+	for i in g.TRAITS.size():
+		var col=i%3
+		var x=235+381*col
+		var y=201+124*floori(i/3.)
+		var cap=g.skill_cap(i)
+		var rank=g.skills[i]
+		var pts=g.skill_price(i)
+		total+=rank
+		var tone=GREEN if rank==cap else AMBER
+		box(x,y,365,113,MUTED)
+		txt(g.TRAITS[i],x+17,y+34,22,WHITE)
+		txt("%d / %d"%[rank,cap],x+213,y+32,17,tone,nums,2)
+		txt(g.EFFECTS[i],x+17,y+67,16,ASH)
+		for j in cap:
+			var span=331./cap
+			box(x+17+span*j,y+89,span-4,6,tone if j<rank else LINE)
+		btn("skill_"+str(i),"已精通" if rank==cap else "升级   %d 点"%pts,x+232,y+14,119,45,g.skill_pts>=pts and rank<cap,"",16)
+	txt("专长进度   %d / 100     ·     上方为每级效果。后八项专长升至第 5 级起每次花 2 点，第 8 级起花 3 点。"%total,239,725,17,GREEN)
+	txt("探索、航邮、完成委托和防守都能积累经验。每次晋升获得 1 个技能点。",239,768,17,ASH)
 
 func cheats():
 	panel("爽局控制台","F8    /    随时切换，可单独开启")
@@ -441,7 +502,8 @@ func pause_panel():
 	if not g.camp.field.active:btn("post_open","北境家园与自动守备",242,754,1113,48,false,"O",20)
 
 func help_panel():
-	panel("操作指南","F9  松风机场    F10  长垣守夜    M  城外舆图与旅行手册    N  望远镜    P  唤马    B  营火")
+	panel("远行指南" if trail_guide else "守城指南","F12 手动保存    ·    F11 全屏    ·    F7 隐藏界面")
+	btn("help_change","看守城" if trail_guide else "看远行",1034,112,176,48,true,"Tab",18)
 	var rows=[
 		["WASD  /  Shift  /  空格","移动、冲刺和跳跃，沿楼梯下城","M  /  F1 – F4","打开全城地图或直达北东南西门"],
 		["左键  /  右键","射击、瞄准，爆头造成额外伤害","Q","当前城门一键铺设整套防线，最多 170 零件"],
@@ -449,6 +511,14 @@ func help_panel():
 		["Z  /  H  /  F  /  C","手雷、医疗包、手电筒、炮兵营火力支援","建造时左键  /  右键","瞄准门外部署或修理设施，右键退出"],
 		["E","启用城区设施、修门、搜补给、维修或治疗","TAB  /  F8","技能升级与作弊开关"],
 		["G","开战！每次开战前自动存档","Esc  /  F11","暂停和设置、切换全屏"]]
+	if trail_guide:
+		rows=[
+			["主菜单   W / S / O / R","西境牧谷、南境电车、雪松镇、白鹿河谷。","主菜单   F9 / F8","继续上次远行，或单开一个爽局。"],
+			["舆图   M → S / W / A","切换南境、西境和机场，选好按回车前往。","舆图   M → R / H","白鹿河邮路，或回到登记过的客房。"],
+			["8  召回摩托     E  骑行     I  货箱","室外调车，Shift 加速，按住空格停稳后下车。","骑行   F / V / 8","车灯、实时后视镜、视线回正。遇水自动浮渡。"],
+			["驿站   E / J","和居民见面、捎件，翻驻站簿点亮夜灯、加哨机。","客房   E / J","对着床休息，工作台有当地手艺。架天线登记住处。"],
+			["T  相机     Tab  相册     V  挂相片","按左键拍照。对着客房的相框按 E，再选照片。","N  望远镜     Y  甩竿     P  唤马","留意林下的欧獾和湖边的水獭，慢慢靠近。"],
+			["Q  护卫     X  架炮     O  自动守备","哨机可帮你守住家园。F10 去长垣亲自防守。","G  林间前哨     B  营火     U  接水","空地上建前哨，故事或远行模式可扎营集水。"]]
 	for i in rows.size():
 		for j in 2:
 			var x=240+j*568
@@ -456,7 +526,7 @@ func help_panel():
 			txt(rows[i][2*j],x,y+23,20,AMBER)
 			txt(rows[i][2*j+1],x,y+53,18,WHITE)
 			box(x,y+69,530,1,LINE)
-	txt("北岸纪事     T  指挥台     I  背包     F5  社区     F6  北墙     E  架设拦阻网     F7  隐藏界面",241,749,20,GREEN)
+	txt("飞行   F9 到松风机场，E 登机，W 起飞。用 M 标记机场，升空后按 G 自动降落。" if trail_guide else "北岸纪事     T  指挥台     I  背包     F5  社区     F6  北墙     E  架设拦阻网",241,749,20,GREEN)
 
 func result():
 	var won=g.page=="won"

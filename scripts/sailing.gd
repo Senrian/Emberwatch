@@ -1,10 +1,10 @@
 extends RefCounted
+const Bounds=preload("res://scripts/range_limits.gd")
 
 # Mistral 17. The five berths share a hull and rig. Each voyage starts over
 # a navigable sounding with a gangway five metres west of the vessel.
 const DIR="res://assets/aviation/"
 const WATER=-8.0
-const BORDER=2028.
 const BERTHS={
 	4:Vector3(1285,-8,209),
 	7:Vector3(-535,-8,1251),
@@ -500,7 +500,7 @@ func load_state(data):
 	_refresh_salvage(0.0)
 	if data.get("active",false):
 		var p=data.get("position",pos)
-		if not p is Vector3 or not p.is_finite() or maxf(absf(p.x),absf(p.z))>BORDER or _depth(p)<DRAFT:
+		if not p is Vector3 or not p.is_finite() or not Bounds.contains(p,4.) or _depth(p)<DRAFT:
 			p=BERTHS[port]
 		pos=Vector3(p.x,WATER,p.z)
 		yaw=wrapf(float(data.get("yaw",PI)),-PI,PI)
@@ -543,7 +543,7 @@ func _clear_course():
 	returning=false
 
 func _charted(p):
-	if absf(p.x)>BORDER-6 or absf(p.z)>BORDER-6:return false
+	if not Bounds.contains(p,10.):return false
 	if _depth(p)<2.35:return false
 	for n in BERTHS:
 		var v=p-BERTHS[n]
@@ -687,7 +687,7 @@ func _piloting(dt):
 	return Vector2(clampf((delta-.21*_turn)*2.15,-1,1),wish)
 
 func _hull_clear(p,heading):
-	if maxf(absf(p.x),absf(p.z))>BORDER-5:return false
+	if not Bounds.contains(p,9.):return false
 	var f=_forward(heading)
 	var right=Vector3(-f.z,0,f.x)
 	for q in [p,p+f*4.31,p-f*3.89,p+right*1.34,p-right*1.34]:
@@ -779,7 +779,7 @@ func _sail(dt):
 		speed=0.
 		reef=0.
 		_lockout=.77
-		if maxf(absf(pos.x),absf(pos.z))>BORDER-7:_warning_hint("航区边界    /    调转船头或按 G 返港")
+		if not Bounds.contains(pos,11.):_warning_hint("航区边界    /    调转船头或按 G 返港")
 		else:_warning_hint("浅滩或障碍    /    A 或 D 转向    Ctrl + S 倒车")
 	else:
 		pos=new_pos

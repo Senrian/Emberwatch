@@ -211,10 +211,13 @@ func bag():
 	if j in [0,5] and not c.field.active:b("give","上交社区",1121,443,274,54)
 	elif p.source=="store":b("stow","寄存多余弹药",1121,443,274,54)
 	band(803,554,635,240)
-	t("身体状态",830,600,22)
+	t(("雨燕货箱     %.1f / 180 kg"%g.frontier.bike.weight()) if p.source=="bike" else "身体状态",830,600,22)
 	t(("流血，尽快包扎" if d.bleed else "无出血")+"    ·    "+("负伤 %d 天"%d.injury if d.injury>0 else "行动正常"),830,646,20,RED if d.bleed else MINT)
 	t(g.GUNS[g.weapon]+"    状态 %d%%"%c.wear(),830,691,20)
-	if p.source=="store":
+	if p.source=="bike":
+		b("unload","尽量取出这类物品",830,717,270,48)
+		b("load","整组存入",1121,717,274,48)
+	elif p.source=="store":
 		b("draw_0","取医疗包  ×%d"%d.armory[0],830,717,270,48)
 		b("draw_1","取手雷  ×%d"%d.armory[1],1121,717,274,48)
 	else:paragraph("超重会降低移速。使用物品时无法射击，被击中会中断。重返社区可把不常用的物资存进军需库。",830,734,569,17)

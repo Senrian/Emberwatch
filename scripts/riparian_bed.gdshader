@@ -12,9 +12,11 @@ varying float shade;
 varying float dry;
 varying float wear;
 varying vec3 normal_world;
+varying vec3 unbent;
 void vertex(){
 	vec3 base=MODEL_MATRIX[3].xyz;
 	vec3 delta=VERTEX-base;
+	unbent=delta;
 	float dist=distance(base,CAMERA_POSITION_WORLD);
 	float seed=seed_at(base.zx);
 	float limit=tree_range*(drift?.41+.13*seed:.73+.37*seed);
@@ -34,7 +36,9 @@ void vertex(){
 		float wind=gust(VERTEX.xz,TIME);
 		float ripple=sin(VERTEX.x*2.63+VERTEX.z*1.37-TIME*3.07+seed);
 		VERTEX.xz+=vec2(.119,.055)*bend*wind;
-		VERTEX.xz+=vec2(.019,-.024)*ripple*bend*UV.y;
+		// The stem and the rounded seed head are separate sections with
+		// independent UVs. Flex their shared rings by physical height.
+		VERTEX.xz+=vec2(.019,-.024)*ripple*bend*smoothstep(.02,.48,delta.y);
 		shade=mix(.41,1.14,smoothstep(-.02,.31,delta.y))*(.74+.37*seed);
 		dry=.63*smoothstep(.19,.91,seed)+.26*wear;
 	}
@@ -74,6 +78,17 @@ void fragment(){
 	float side=1.-smoothstep(.026,.094+fwidth(rib),abs(fract(rib)-.5));
 	float silk=(.047*sin(UV.y*27.-6.3*u)+.137*side)*fine+.26*vein;
 	float fringe=.71+.29*smoothstep(.0,.77,UV.y);
+	// Madder brown cattail seeds catch the light on the outside of
+	// the cylindrical spike. Keep the changing nap below pixel scale.
+	if(!drift && c.r>c.g*1.78 && c.g>c.b*1.33){
+		vec2 fuzz=vec2(unbent.x+.796*unbent.z,unbent.y)*462.;
+		float visibility=1.-smoothstep(.39,2.87,length(fwidth(fuzz)));
+		float hair=seed_at(floor(fuzz));
+		c=mix(c,vec3(.091,.048,.025),.53);
+		c*=1.+visibility*(.82*hair-.41);
+		fringe=.95;
+		silk=.0;
+	}
 	float intensity=dot(c,vec3(.51,.41,.08));
 	float green=smoothstep(-.01,.12,c.g-c.r);
 	vec3 straw=intensity*vec3(1.28,.813,.41);

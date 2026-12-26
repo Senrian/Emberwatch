@@ -28,6 +28,7 @@ var wind=[]
 var bed=[]
 var stands=PackedInt32Array([0,0,0,0,0,0,0,0])
 var cheap=false
+var bend
 var stop_check=.0
 var hidden=false
 var last_touch=Vector3.INF
@@ -65,6 +66,7 @@ func _init(world):
 	_stones()
 	_fringe()
 	_flush()
+	bend=preload("res://scripts/riverbend.gd").new(self)
 	obstacles.clear()
 	route.clear()
 	patches.clear()
@@ -391,6 +393,7 @@ func _flush():
 var clearing=Vector4.INF
 
 func _push(point:Vector3,drag:Vector3):
+	bend.catalog[bend.SWARM].surface_get_material(0).set_shader_parameter("brush",Vector4(point.x,point.y,point.z,pressure))
 	for i in 4:
 		wind[i].set_shader_parameter("brush",Vector4(point.x,point.y,point.z,pressure))
 		wind[i].set_shader_parameter("trailing",Vector2(drag.x,drag.z))
@@ -425,11 +428,13 @@ func step(dt:float):
 	stop_check-=dt
 	if stop_check>.0:return
 	stop_check=.38
+	bend.catalog[bend.SWARM].surface_get_material(0).set_shader_parameter("daylight",smoothstep(6.28,8.27,w.hour)*(1.-smoothstep(16.97,18.79,w.hour)))
 	if hidden:
 		hidden=false
 		root.visible=true
 	if cheap!=w.g.fast:
 		cheap=w.g.fast
+		bend.apply_quality(cheap)
 		for entry in bed:
 			entry[0].visible=not cheap or entry[1] not in [DRIFT,SHINGLE]
 	var house=w.get("wayhouse")
@@ -438,6 +443,7 @@ func step(dt:float):
 		center=Vector4(house.origin.x,house.origin.z,cos(house.heading),sin(house.heading))
 	if center!=clearing:
 		clearing=center
+		bend.clear_lodge(center)
 		wind[2].set_shader_parameter("clearing",center)
 		wind[3].set_shader_parameter("clearing",center)
 

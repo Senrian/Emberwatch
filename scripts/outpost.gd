@@ -269,7 +269,8 @@ func fire(a,mode):
 	var dmg=(31. if mode==0 else 36.)+tier*5.
 	target.hit(best,dmg,false,true)
 	if best.hp<=0:
-		if mode==3:sentry_kills+=1
+		if mode==4:w.relay.kills+=1
+		elif mode==3:sentry_kills+=1
 		else:kills[mode]+=1
 	if mode==2:
 		charge=maxf(0.,charge-.042)
@@ -297,7 +298,7 @@ func city_step(d):
 func step(d):
 	time+=d
 	quiet=maxf(0.,quiet-d)
-	if quiet<=0.:charge=minf(1.,charge+d*(.356 if built[1] else .246)*(1.35 if w.hollow.reported else 1.))
+	if quiet<=0.:charge=minf(1.,charge+d*(.356 if built[1] else .246)*(1.+.05*g.skills[9])*(1.35 if w.hollow.reported else 1.))
 	var p=g.player.position
 	if sentry_at!=null and p.distance_squared_to(sentry_at)<174.*174.:
 		scan(fieldgun,d,3,true)

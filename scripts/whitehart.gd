@@ -17,6 +17,7 @@ var course=PackedVector2Array()
 var ripples=PackedVector4Array()
 var ripple=0
 var last_rain=-1.
+var economy=false
 var foot=0
 var swim_timer=0.
 var depth=0.
@@ -40,7 +41,11 @@ func _init(world):
 		course.append(Vector2(spine[index],spine[index+1]))
 	flow=ShaderMaterial.new()
 	flow.shader=load("res://scripts/current.gdshader")
-	flow.set_shader_parameter("eddies",load("res://assets/shoreline/eddies.res"))
+	var turbulence=load("res://assets/shoreline/eddies.res")
+	flow.set_shader_parameter("eddies",turbulence)
+	land.ground.set_shader_parameter("shoal",turbulence)
+	economy=g.fast
+	flow.set_shader_parameter("economy",economy)
 	for j in 6:ripples.append(Vector4(0.,0.,-1.,0.))
 	flow.set_shader_parameter("wakes",ripples)
 	for section in range(0,int(spine.size()/ROW)-1,104):
@@ -324,6 +329,9 @@ func stop():
 
 func step(dt):
 	var cam=g.cam.global_position
+	if economy!=g.fast:
+		economy=g.fast
+		flow.set_shader_parameter("economy",economy)
 	var rain=w.weather.level*(1.-w.weather.frost)
 	if absf(last_rain-rain)>.015:
 		flow.set_shader_parameter("weather",rain)

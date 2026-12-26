@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, specular_disabled;
 #include "res://scripts/understory_wind.gdshaderinc"
+#include "res://scripts/understory_passage.gdshaderinc"
 uniform sampler2D sedge : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float reach = 34.;
 uniform vec3 traveler = vec3(10000.);
@@ -23,6 +24,7 @@ void vertex(){
 	float push = (1.-smoothstep(.075,.49,dot(delta,delta)))*bend;
 	VERTEX.xz += delta.xz*(.61*push);
 	VERTEX.y -= max(0.,VERTEX.y-center.y)*.72*push;
+	VERTEX=settle_stem(VERTEX,center);
 	VERTEX=mix(center,VERTEX,fade);
 	vec4 patch=INSTANCE_CUSTOM;
 	vec3 live = mix(vec3(.118,.171,.043),vec3(.235,.152,.053),patch.r);

@@ -1,6 +1,9 @@
 extends RefCounted
+const Bounds=preload("res://scripts/range_limits.gd")
 const Terrain=preload("res://scripts/landscape.gd")
-const NAMES=["北岸社区","松风机场","金穗风车原","星陨观测站","静水湖港","潮汐灯塔","南湾旧镇","白帆海角","红叶谷","西岭遗迹","杉林伐木营","雪线行栈","烬岭长垣","极光塔","北境裂谷","长夜墓地","外海遗堡","湖心岛","飞鸟礁","雪松镇","辉晶石门","雾泉谷","群星台","白鹿河谷","林火瞭望站"]
+const NAMES=["北岸社区","松风机场","金穗风车原","星陨观测站","静水湖港","潮汐灯塔","南湾旧镇","白帆海角","红叶谷","西岭遗迹","杉林伐木营","雪线行栈","烬岭长垣","极光塔","北境裂谷","长夜墓地","外海遗堡","湖心岛","飞鸟礁","雪松镇","辉晶石门","雾泉谷","群星台","白鹿河谷","林火瞭望站","日暮坂","海萤站","雾津神社","风铃牧谷","白岩山口","夏牧湖","潮风机场","云岭机场","雪原机场","东湾机场"]
+# Separate marker and text hit areas leave closely spaced places selectable.
+const LABELS=[Vector2(0,-25),Vector2(19,25),Vector2(0,25),Vector2(0,25),Vector2(0,25),Vector2(0,25),Vector2(0,-25),Vector2(0,-25),Vector2(0,25),Vector2(0,-25),Vector2(0,25),Vector2(0,25),Vector2(0,25),Vector2(-6,-23),Vector2(0,25),Vector2(0,-25),Vector2(0,-25),Vector2(0,25),Vector2(0,-25),Vector2(-6,23),Vector2(-35,25),Vector2(14,-25),Vector2(0,25),Vector2(60,7),Vector2(-61,5),Vector2(0,-25),Vector2(0,25),Vector2(0,-25),Vector2(0,25),Vector2(3,-24),Vector2(0,-25),Vector2(0,25),Vector2(0,25),Vector2(0,-25),Vector2(-14,-25)]
 const ANIMALS=["马鹿","野马","野猪","霜牙狼","冻脊熊","幽脊雪豹"]
 const LORE=[
 "城里有一条不成文的规矩。无论多晚，\n都要给值夜班的人留一盏灯，一碗热汤。",
@@ -27,7 +30,17 @@ const LORE=[
 "雪落在泉眼上，眨眼就消失了。\n母亲说山腹还藏着一个夏天。",
 "守夜人把失去的家乡刻进星盘背面。\n我们头上的星光，和故乡看到的一样。",
 "山洪那年，桥头的石头被冲了个干净。\n父亲牵着马在对岸等我，手里提着一盏灯。",
-"我原以为守林人每天都在数树。后来才知道，\n他从早坐到晚，只为找到第一缕青烟。"]
+"我原以为守林人每天都在数树。后来才知道，\n他从早坐到晚，只为找到第一缕青烟。",
+"木窗里的风铃被海风吹醒了。\n上坡的路有点长，等下一班电车吧。",
+"都说那片海在夜里会亮。\n我在站台等到灯灭，才看见浪尖的微光。",
+"风吹过山门，吹动了许愿的木牌。\n有一块上面写着，想在明年陪你再来。",
+"顺着铃声找到山脚下的村落。\n抬头望，缆车要越过第一道山梁了。",
+"白色的岩壁像城墙，把山谷围了起来。\n每到黄昏，整面岩壁都泛着玫瑰色。",
+"夏天，牧人会赶着牛群来湖边。\n到秋风一起，铃声就会顺着山道远去。",
+"风向袋指着海峡。电车开过日暮坂时，\n驾驶员总会给天上的朋友鸣两声笛。",
+"跑道藏在海拔三百二十八米的山脊上。\n起飞后朝南走，就能看见牧场和夏牧湖。",
+"第一批邮件只有六封。北面的烽火营\n回了整整三袋，还多带两箱药。",
+"东湾塔台说看见了白帆。等飞机降落，\n就托他们带几张海岸线的照片回镇上。"]
 var g
 var root
 var land
@@ -38,6 +51,18 @@ var avians
 var mail
 var hollow
 var watchwall
+var neighbors
+var studio
+var road
+var airways
+var ridge
+var stays
+var relay
+var bike
+var alpine
+var southtown
+var westalpine
+const Air=preload("res://scripts/airways.gd")
 var atmosphere
 var photo
 var wayhouse
@@ -79,7 +104,7 @@ var tent_pos=null
 var melee_cd=0.
 var cold=0.
 var in_water=false
-var atlas=preload("res://assets/north/atlas.png")
+var atlas=preload("res://assets/south/fullchart.png")
 var logtab=false
 var fish_log=false
 
@@ -95,48 +120,100 @@ func point(i):
 	var pos=Terrain.SITES[i]
 	return Vector3(pos.x,height(pos.x,pos.y)+.18,pos.y)
 func xy(p):return Vector2(p.x,p.z)
-func riding():return enabled and (flight.active or wildlife.riding or boat.active or fish.active)
+func riding():return enabled and (flight.active or wildlife.riding or boat.active or fish.active or (bike and bike.active) or transit())
+func transit():return (alpine and alpine.active) or (southtown and southtown.active)
+func indoor():return enabled and ((stays and stays.inside) or (relay and relay.visiting) or (alpine and alpine.inside(g.player.position)) or (southtown and southtown.inside(g.player.position)) or hearth.protected(g.player.position))
 func in_battle():return enabled and (bastion.in_battle() if bastion.has_method("in_battle") else bastion.active)
+
+# Normal play yields between construction steps so Windows keeps pumping
+# input and showing actual progress. Headless checks use the same builders.
+const LOAD_STEPS=["测绘山脊与河床", "铺开林海与草甸", "校准航路与泊位", "记录野外足迹", "修整聚落与路标", "点亮雪松镇", "计算潮汐与云层", "接通白鹿河水道", "布置瞭望塔与邮亭", "召集南门守夜人", "连接四境机场与长垣", "安排驻站值班", "备好炉火和床铺", "启用西境牧场和缆车", "检查南岸电车与渔港"]
+var section=0
+var load_start=0
 
 func build():
 	if root:return
-	var before=Time.get_ticks_msec()
-	root=Node3D.new()
-	root.name="NorthernRange"
-	g.add_child(root)
-	land=Terrain.new(self)
-	trees=preload("res://scripts/woodland.gd").new(land)
-	flight=preload("res://scripts/flight.gd").new(g,self)
-	boat=preload("res://scripts/sailing.gd").new(g,self)
-	fish=preload("res://scripts/angling.gd").new(self)
-	wildlife=preload("res://scripts/wildlife.gd").new(g,self)
-	bastion=preload("res://scripts/bastion.gd").new(g,self)
-	places=preload("res://scripts/places.gd").new(self)
-	weather.build()
-	hearth=preload("res://scripts/hearth.gd").new(self)
-	pilgrimage=preload("res://scripts/pilgrimage.gd").new(self)
-	outpost.build()
-	shoreline=preload("res://scripts/shoreline.gd").new(self)
-	atmosphere=preload("res://scripts/atmosphere.gd").new(self)
-	rivers=preload("res://scripts/whitehart.gd").new(self)
-	riparian=preload("res://scripts/riparian.gd").new(self)
-	avians=preload("res://scripts/avian.gd").new(self)
-	lookout=preload("res://scripts/lookout.gd").new(self)
-	wayhouse=preload("res://scripts/wayhouse.gd").new(self)
-	watchwall=preload("res://scripts/watchwall.gd").new(self)
-	mail=preload("res://scripts/river_mail.gd").new(self)
-	hollow=preload("res://scripts/hollow.gd").new(self)
-	ferry=preload("res://scripts/river_ferry.gd").new(self)
-	photo=preload("res://scripts/field_camera.gd").new(self)
-	skyray=preload("res://scripts/skyray.gd").new(self)
-	for id in ["valley","storm"]:
-		var s=AudioStreamPlayer.new()
-		s.stream=load("res://assets/north/"+id+".ogg")
-		s.stream.loop=true
-		s.volume_db=-60
-		g.add_child(s)
-		music.append(s)
-	print("NORTH LOADED ",Time.get_ticks_msec()-before," ms")
+	for id in LOAD_STEPS.size():_build_section(id)
+
+func present():
+	if root:return
+	for id in LOAD_STEPS.size():
+		section=id
+		g.hud.queue_redraw()
+		await RenderingServer.frame_post_draw
+		await g.get_tree().process_frame
+		_build_section(id)
+	section=LOAD_STEPS.size()
+	g.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await g.get_tree().process_frame
+
+func _build_section(phase):
+	if phase==0:load_start=Time.get_ticks_msec()
+	match phase:
+		0:
+			root=Node3D.new()
+			root.name="NorthernRange"
+			root.visible=false
+			g.add_child(root)
+			land=Terrain.new(self)
+		1:
+			trees=preload("res://scripts/woodland.gd").new(land)
+		2:
+			flight=preload("res://scripts/flight.gd").new(g,self)
+			boat=preload("res://scripts/sailing.gd").new(g,self)
+			fish=preload("res://scripts/angling.gd").new(self)
+		3:
+			wildlife=preload("res://scripts/wildlife.gd").new(g,self)
+			bastion=preload("res://scripts/bastion.gd").new(g,self)
+		4:
+			places=preload("res://scripts/places.gd").new(self)
+			weather.build()
+		5:
+			hearth=preload("res://scripts/hearth.gd").new(self)
+			pilgrimage=preload("res://scripts/pilgrimage.gd").new(self)
+			outpost.build()
+		6:
+			shoreline=preload("res://scripts/shoreline.gd").new(self)
+			atmosphere=preload("res://scripts/atmosphere.gd").new(self)
+		7:
+			rivers=preload("res://scripts/whitehart.gd").new(self)
+			riparian=preload("res://scripts/riparian.gd").new(self)
+			avians=preload("res://scripts/avian.gd").new(self)
+		8:
+			lookout=preload("res://scripts/lookout.gd").new(self)
+			wayhouse=preload("res://scripts/wayhouse.gd").new(self)
+			watchwall=preload("res://scripts/watchwall.gd").new(self)
+			mail=preload("res://scripts/river_mail.gd").new(self)
+			hollow=preload("res://scripts/hollow.gd").new(self)
+			ferry=preload("res://scripts/river_ferry.gd").new(self)
+			photo=preload("res://scripts/field_camera.gd").new(self)
+			skyray=preload("res://scripts/skyray.gd").new(self)
+		9:
+			neighbors=preload("res://scripts/neighbors.gd").new(self)
+			studio=preload("res://scripts/studio.gd").new(self)
+			road=preload("res://scripts/homecoming.gd").new(self)
+		10:
+			airways=Air.new(self)
+			ridge=preload("res://scripts/ridgewall.gd").new(self)
+			westalpine=preload("res://scripts/westalpine.gd").new(self)
+			bike=preload("res://scripts/trailbike.gd").new(self)
+		11:
+			relay=preload("res://scripts/relay_network.gd").new(self)
+		12:
+			stays=preload("res://scripts/wayfarer.gd").new(self)
+		13:
+			alpine=preload("res://scripts/alpine.gd").new(self)
+		14:
+			southtown=preload("res://scripts/southtown.gd").new(self)
+			for id in ["valley","storm"]:
+				var s=AudioStreamPlayer.new()
+				s.stream=load("res://assets/north/"+id+".ogg")
+				s.stream.loop=true
+				s.volume_db=-60
+				g.add_child(s)
+				music.append(s)
+			print("NORTH LOADED ",Time.get_ticks_msec()-load_start," ms")
 
 func music_step(d):
 	for i in 2:
@@ -154,6 +231,14 @@ func state():
 		cabinet["pilgrimage"]=pilgrimage.save_state()
 		cabinet["trades"]=hearth.trades.state()
 		cabinet["film"]=photo.state()
+		cabinet["studio"]=studio.state()
+		cabinet["road"]=road.state()
+		cabinet["airways"]=airways.state()
+		cabinet["bike"]=bike.state()
+		cabinet["relay"]=relay.state()
+		cabinet["guest"]=stays.state()
+		cabinet["alpine"]=alpine.state()
+		if southtown:cabinet["southtown"]=southtown.state()
 		cabinet["mail"]=mail.state()
 		cabinet["hollow"]=hollow.state()
 		cabinet["ferry"]=ferry.state()
@@ -232,6 +317,8 @@ func enter():
 	hearth.tea.restore(cabinet.get("firelight",{}))
 	hearth.trades.restore(cabinet.get("trades",{}))
 	photo.restore(cabinet.get("film",{}))
+	studio.restore(cabinet.get("studio",{}))
+	road.restore(cabinet.get("road",{}))
 	mail.restore(cabinet.get("mail",{}))
 	hollow.restore(cabinet.get("hollow",{}))
 	ferry.restore(cabinet.get("ferry",{}))
@@ -244,6 +331,12 @@ func enter():
 	fish.load_state(cabinet.get("fishing",{}))
 	boat.load_state(cabinet.get("boat",{}))
 	flight.load_state(cabinet.get("air",{}))
+	airways.restore(cabinet.get("airways",{}))
+	bike.restore(cabinet.get("bike",{}))
+	relay.restore(cabinet.get("relay",{}))
+	stays.restore(cabinet.get("guest",{}))
+	alpine.restore(cabinet.get("alpine",{}))
+	if southtown:southtown.restore(cabinet.get("southtown",{}))
 	if tent_pos!=null and not is_instance_valid(tent):
 		tent=places.campfire(tent_pos)
 		weather.basin()
@@ -261,6 +354,17 @@ func leave():
 	mail.cancel()
 	hollow.stop()
 	watchwall.stop()
+	road.stop()
+	alpine.stop()
+	if southtown:southtown.stop()
+	stays.stop()
+	relay.stop()
+	bike.stop()
+	airways.stop()
+	ridge.stop()
+	westalpine.stop()
+	neighbors.stop()
+	studio.stop()
 	lookout.stop()
 	wayhouse.stop()
 	gate(-1)
@@ -307,6 +411,7 @@ func stop_sailing():
 		boat.load_state(snapshot)
 
 func travel(i):
+	if i==-4 and (not enabled or not stays.valid_home()):return
 	if i==-2 and (not enabled or not wayhouse.built):return
 	if i==-3 and (not enabled or not mail.visited(mail.current)):return
 	if g.fighting or g.camp.field.active:
@@ -327,6 +432,17 @@ func travel(i):
 	mail.cancel()
 	hollow.stop()
 	watchwall.stop()
+	road.stop()
+	alpine.stop()
+	if southtown:southtown.stop()
+	stays.stop()
+	relay.stop()
+	bike.stop()
+	airways.stop()
+	ridge.stop()
+	westalpine.stop()
+	neighbors.stop()
+	studio.stop()
 	lookout.stop()
 	wayhouse.cancel()
 	rivers.depth=0.
@@ -348,7 +464,14 @@ func travel(i):
 	g.pitch=-.045
 	g.yaw=0
 	if i>=0:g.player.position=point(i)+Vector3(0,0,8)
-	if i==-3:
+	if i==-4:
+		var arrival=stays.arrival()
+		g.player.position=arrival.pos
+		g.yaw=arrival.yaw
+		g.pitch=arrival.pitch
+		cold=.0
+		g.notice("回到 "+stays.rooms[stays.lodged].title+"    /    J 修缮    ·    E 开门",3.71)
+	elif i==-3:
 		var arrival=mail.arrival()
 		g.player.position=arrival.pos
 		g.yaw=arrival.yaw
@@ -375,7 +498,27 @@ func travel(i):
 		g.player.position=hearth.center+Vector3(0,.23,5.8)
 		g.pitch=.029
 		cold=0.
-		g.notice("雪松镇    /    北面松火小屋    ·    两侧六家店可进    ·    E 开门    B 建设",5.)
+		g.notice("雪松镇    /    身后南门找陆岚    ·    东街照相馆    ·    E 互动    J 路标",5.)
+	elif i in [28,29,30] or (southtown and i in [25,26,27]):
+		var region=alpine if i>=28 else southtown
+		var arrival=region.arrival(i)
+		g.player.position=arrival.pos
+		g.yaw=arrival.yaw
+		g.pitch=arrival.pitch
+		cold=0.
+		var guide=["日暮坂   /   E 乘坐沿海电车，进店找掌柜","海萤站   /   按 E 与站员打招呼，沿海边散步","雾津神社   /   上坡走到山门，留意木牌","风铃牧谷   /   北边乘缆车，西边制酪，东边割麦烤面包","白岩山口   /   上观景台看山，找米娅喝一杯茶","夏牧湖   /   E 取草、喂牛、挤奶，加工鲜奶"]
+		g.notice(guide[i-25]+"   ·   8 摩托   M 舆图",5.)
+	elif Air.entry(i):
+		var landing=airways.arrival(i-Air.FIRST)
+		g.player.position=landing.pos
+		g.yaw=landing.yaw
+		g.pitch=landing.pitch
+	elif i in [14,15] or (i in relay.desks and i<23):
+		var entry=relay.arrival(i)
+		g.player.position=entry.pos
+		g.yaw=entry.yaw
+		g.pitch=entry.pitch
+		g.notice(relay.LOCAL[i][2]+"   /   E 找居民补给或接信    ·    J 驻站簿",4.)
 	elif i==23:
 		g.player.position=point(23)
 		g.yaw=-2.769
@@ -425,7 +568,7 @@ func interact():
 		g.notice(g.N[i]+"已开启    越过防线后门将自动落锁")
 		return true
 	if not enabled:return false
-	if not riding() and (wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
+	if not riding() and (road.interact() or (neighbors.interact()) or studio.interact() or stays.interact() or alpine.interact() or (southtown and southtown.interact()) or relay.interact() or airways.interact() or wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
 		binoculars=false
 		return true
 	if flight.interact() or boat.interact() or wildlife.interact() or bastion.interact():
@@ -447,22 +590,23 @@ func action(s):
 		mail.action(s)
 		return
 	match s:
-		"wild_cabin","wild_river":
+		"wild_cabin","wild_river","wild_south","wild_west":
 			if g.page in ["home","journey"] and not g.playing:
 				var resume=g.slot_exists(slot())
 				await g.reset_game("range_load" if resume else "range")
-				if not resume:hour=16.14 if s=="wild_river" else 17.93
-			travel(23 if s=="wild_river" else 19)
+				if not resume:hour={"wild_river":16.14,"wild_west":15.38,"wild_south":16.85}.get(s,17.93)
+			travel({"wild_river":23,"wild_west":28,"wild_south":25}.get(s,19))
 		"wild_start":
 			g.reset_game("range_load" if g.slot_exists(slot()) else "range")
 			if not enabled:travel(1)
 		"wild_open":open_map()
 		"wild_home":travel(0)
 		"wild_house":travel(-2)
+		"wild_guest":travel(-4)
 		"wild_plane":travel(1)
 		"wild_wall":travel(12)
 		"wild_warp":
-			if viewed in found or viewed in [23,24] or g.cheats[2]:travel(viewed)
+			if fast_link(viewed) or g.cheats[2]:travel(viewed)
 		"wild_set":
 			selected=-1 if selected==viewed else viewed
 			if enabled:mail.guide=-1
@@ -478,8 +622,8 @@ func action(s):
 			g.menu("")
 			rest()
 		_:
-			if s.begins_with("wild_select_"):
-				viewed=int(s.trim_prefix("wild_select_"))
+			if s.begins_with("wild_select_") or s.begins_with("wild_dot_"):
+				viewed=int(s.get_slice("_",2))
 				logtab=false
 
 func override_action(s):
@@ -505,6 +649,12 @@ func override_action(s):
 	return false
 
 func motion(rel):
+	if southtown and southtown.active:
+		southtown.mouse(rel)
+		return true
+	if bike.active:
+		bike.mouse(rel)
+		return true
 	if fish.active:return true
 	if boat.active:
 		boat.mouse(rel)
@@ -527,6 +677,19 @@ func key(code):
 		g.action("wild_plane" if code==KEY_F9 else "wild_wall")
 		return true
 	if g.page=="atlas" and enabled:
+		if code==KEY_H and stays.valid_home():
+			travel(-4)
+			return true
+		if code in [KEY_S,KEY_W,KEY_A]:
+			mail.chart_open=false
+			logtab=false
+			if code==KEY_S:viewed=viewed+1 if 25<=viewed and viewed<27 else 25
+			if code==KEY_W:viewed=viewed+1 if 28<=viewed and viewed<30 else 28
+			if code==KEY_A:viewed=viewed+1 if 31<=viewed and viewed<34 else 31
+			return true
+		if code==KEY_ENTER:
+			action("wild_warp")
+			return true
 		if code==KEY_R:
 			action("wild_chart_out" if mail.chart_open else "wild_chart")
 			return true
@@ -553,7 +716,18 @@ func key(code):
 		return true
 	if code in [KEY_F8,KEY_TAB]:return false
 	if g.page!="":return false
+	if transit():
+		if code==KEY_E:
+			if alpine.active:alpine.interact()
+			else:southtown.interact()
+		return true
 	if hearth.tea.key(code):return true
+	if (bike.active or not riding()) and bike.key(code):return true
+	if code==KEY_J and not riding() and stays.inside:return stays.plans()
+	if code==KEY_J and not riding() and relay.ledger.offer():return true
+	if code==KEY_J and not riding() and hearth.protected(g.player.position):
+		road.toggle()
+		return true
 	if flight.active:
 		if code==KEY_E:flight.interact()
 		else:flight.key(code)
@@ -595,7 +769,7 @@ func key(code):
 	if code==KEY_Q and not in_battle():
 		outpost.toggle_escort()
 		return true
-	if hearth.protected(g.player.position) and code in [KEY_Z,KEY_C,KEY_V]:
+	if indoor() and code in [KEY_Z,KEY_C,KEY_V]:
 		g.notice("镇内已收起武器")
 		return true
 	if bastion.key(code):
@@ -620,6 +794,11 @@ func key(code):
 			melee()
 			return true
 	return false
+
+func fast_link(index):
+	# Staffed entry points and an addressed letter give first-time passage.
+	# Discovery XP still belongs to an actual arrival or a flyover.
+	return index in found or index in [2,19] or index>=23 or (enabled and relay and relay.parcel==index)
 
 func open_map():
 	if enabled:
@@ -681,12 +860,12 @@ func make_camp():
 	if near_fire():
 		camp_action()
 		return
-	if in_battle() or in_water or rivers.depth>.01 or rivers.standing_on_bridge(g.player.position) or not g.player.is_on_floor() or edge()<223.:
+	if land.apron(g.player.position.x,g.player.position.z) or in_battle() or in_water or rivers.depth>.01 or rivers.standing_on_bridge(g.player.position) or not g.player.is_on_floor() or edge()<223.:
 		g.notice("请在远离战场的平地上扎营")
 		return
 	var p=g.player.position+Vector3.FORWARD.rotated(Vector3.UP,g.yaw)*2.65
 	p.y=height(p.x,p.z)
-	if hollow.zone(p) or p.y< -7. or rivers.wet_level(p)>p.y-.09 or wayhouse.on_deck(p) or abs(p.y-g.player.position.y)>.46 or land.slope(p.x,p.z).y<.945 or g.ray(g.player.position+Vector3.UP,(p-g.player.position).normalized(),3.9):
+	if hollow.zone(p) or p.y< -7. or maxf(rivers.wet_level(p),westalpine.wet_level(p))>p.y-.09 or wayhouse.on_deck(p) or abs(p.y-g.player.position.y)>.46 or land.slope(p.x,p.z).y<.945 or g.ray(g.player.position+Vector3.UP,(p-g.player.position).normalized(),3.9):
 		g.notice("前方坡度太陡或有遮挡")
 		return
 	if not g.spend(25):return
@@ -786,10 +965,9 @@ func splash(pos,r,power):
 			if distance_m<=r:system.hit(z,power*(1-.62*distance_m/r),false,true)
 
 func constrain():
-	g.player.position.x=clampf(g.player.position.x,-2032.,2032.)
-	g.player.position.z=clampf(g.player.position.z,-2032.,2032.)
+	g.player.position=Bounds.clamp_position(g.player.position)
 	var p=g.player.position
-	var surface=rivers.wet_level(p)
+	var surface=maxf(rivers.wet_level(p),westalpine.wet_level(p))
 	var entering=rivers.depth<.11
 	rivers.depth=maxf(0.,surface-p.y)
 	if rivers.depth>=.11 and entering:rivers.wake(p,1.55)
@@ -834,10 +1012,12 @@ func spawn_pack(n,forced=false):
 	var p=g.player.position
 	var dir=-g.cam.global_basis.z
 	if edge()<104. and not forced:return
-	for i in mini(n,35-g.swarm.live.size()):
-		var q=p+Vector3(dir.x,0,dir.z).normalized().rotated(Vector3.UP,randf_range(-.92,.92) if forced else randf()*TAU)*randf_range(21.,38.)
+	var guarded=forced and relay.safe(p)
+	var start=g.swarm.live.size()
+	for i in mini(n,35-start):
+		var q=p+Vector3(dir.x,0,dir.z).normalized().rotated(Vector3.UP,randf_range(-.92,.92) if forced else randf()*TAU)*(randf_range(53.,84.) if guarded else randf_range(21.,38.))
 		q.y=height(q.x,q.z)
-		if q.y< -6.5 or land.slope(q.x,q.z).y<.84 or maxf(abs(q.x),abs(q.z))<94. or hearth.protected(q,1.2) or wayhouse.inside(q) or hollow.zone(q):continue
+		if relay.safe(q,5.) or land.apron(q.x,q.z) or q.y< -6.5 or land.slope(q.x,q.z).y<.84 or maxf(abs(q.x),abs(q.z))<94. or hearth.protected(q,1.2) or wayhouse.inside(q) or hollow.zone(q):continue
 		if g.ray(q+Vector3.UP*5.,Vector3.DOWN,4.5):continue
 		g.swarm.spawn(0,2 if i%11==9 else (1 if i%5==3 else 0),10.,0.)
 		var z=g.swarm.live.back()
@@ -846,21 +1026,24 @@ func spawn_pack(n,forced=false):
 		z.check=0.
 		z.route=Vector3.ZERO
 		z.alert=forced
-	if forced:g.warning("紧急接敌    /    感染者正在靠近")
+	if forced:
+		if g.swarm.live.size()==start:g.notice("此处没有可供尸群集结的空地")
+		elif guarded:g.warning("外围接敌    /    感染者逼近驿站，哨机已开火")
+		else:g.warning("紧急接敌    /    感染者正在靠近")
 
 func walkers(d):
 	spawn_cd-=d
 	var p=g.player.position
 	if spawn_cd<0.:
 		spawn_cd=8.6
-		if not riding() and g.swarm.live.is_empty() and not in_battle() and edge()>112. and not in_water:
+		if not riding() and not relay.safe(p) and g.swarm.live.is_empty() and not in_battle() and edge()>112. and not in_water:
 			if nearest in [1,11,12,14,15] and distance<230:return
 			var hotspot=nearest in [3,6,9,16] and distance<95.
 			if hotspot or (land.night>.36 and randf()<.34) or (edge()<202. and randf()<.68):
 				spawn_pack(7 if hotspot else 4)
 	var growl=false
 	for z in g.swarm.live.duplicate():
-		if z.pos.distance_squared_to(p)>145.*145. or hearth.protected(z.pos):
+		if z.pos.distance_squared_to(p)>145.*145. or hearth.protected(z.pos) or relay.safe(z.pos):
 			g.swarm.live.erase(z)
 			z.node.queue_free()
 			continue
@@ -889,7 +1072,7 @@ func walkers(d):
 			z.anim.play("Zombie Attack" if strike else "Zombie Shamble",.18)
 		if strike and z.attack<=0:
 			z.attack=.95
-			if not flight.active and not hollow.inside_now and not wayhouse.safe(p) and not g.ray(z.pos+Vector3.UP,delta.normalized(),maxf(.1,dist-.27)):g.wound([12,8,31][z.type])
+			if not flight.active and not relay.safe(p) and not hollow.inside_now and not wayhouse.safe(p) and not g.ray(z.pos+Vector3.UP,delta.normalized(),maxf(.1,dist-.27)):g.wound([12,8,31][z.type])
 		if z.stun>0 or strike:continue
 		z.check-=d
 		if z.check<=0:
@@ -899,7 +1082,7 @@ func walkers(d):
 				var next=aim.rotated(Vector3.UP,a)
 				var pt=z.pos+next*1.45
 				var y=height(pt.x,pt.z)
-				if y< -8. or absf(y-z.pos.y)>1.36 or maxf(absf(pt.x),absf(pt.z))<83. or hearth.protected(pt,.55) or wayhouse.safe(pt) or hollow.zone(pt):continue
+				if relay.safe(pt,2.) or ridge.zone(pt.x,pt.z) or land.apron(pt.x,pt.z) or y< -8. or absf(y-z.pos.y)>1.36 or maxf(absf(pt.x),absf(pt.z))<83. or hearth.protected(pt,.55) or wayhouse.safe(pt) or hollow.zone(pt):continue
 				if g.ray(z.pos+Vector3.UP*.83,next,1.72):continue
 				z.route=next
 				break
@@ -916,10 +1099,18 @@ func step(d):
 	radio_t-=d
 	melee_cd-=d
 	flight.step(d)
+	airways.step(d)
+	ridge.step(d)
+	bike.tracks.tick(d)
+	westalpine.step(d)
+	alpine.step(d)
+	if southtown:southtown.step(d)
 	boat.step(d)
 	ferry.step(d)
 	if not flight.active and not boat.active:
-		if fish.active:fish.step(d)
+		if transit():pass
+		elif bike.active:bike.step(d)
+		elif fish.active:fish.step(d)
 		elif wildlife.riding:wildlife.ride_step(d)
 		elif not hearth.tea.seated:g.move_player(d)
 	if not riding() and open_gate>=0:
@@ -933,7 +1124,7 @@ func step(d):
 	var p=g.player.position
 	if g.cheats[0]:g.health=g.maxhp()
 	g.districts.tick(d)
-	if g.camp.enabled:g.camp.packs.step(d)
+	if g.camp.enabled or g.camp.packs.timer>0.:g.camp.packs.step(d)
 	locate()
 	trees.step(p,flight.active and flight.agl>36.)
 	wildlife.step(d)
@@ -941,15 +1132,20 @@ func step(d):
 	places.step(d)
 	wayhouse.step(d)
 	lookout.step(d)
+	relay.step(d)
+	stays.step(d)
 	walkers(d)
 	hearth.step(d)
 	watchwall.step(d)
+	studio.step(d)
+	neighbors.step(d)
+	road.step(d)
 	skyray.tick(d)
 	pilgrimage.step(d)
 	outpost.step(d)
 	music_step(d)
-	var freezing=hearth.trades.heat<=0. and p.z< -1490. and not near_fire() and not close_beacon() and not riding() and not hearth.protected(p) and not wayhouse.inside(p) and not lookout.sheltered() and not wildlife.blessed() and not pilgrimage.warm()
-	cold=clampf(cold+d*(.72 if freezing else -4.3),0.,100.)
+	var freezing=hearth.trades.heat<=0. and p.z< -1490. and not near_fire() and not close_beacon() and not riding() and not hearth.protected(p) and not relay.safe(p) and not wayhouse.inside(p) and not lookout.sheltered() and not wildlife.blessed() and not pilgrimage.warm()
+	cold=clampf(cold+d*(.72*(1.-.05*g.skills[10]) if freezing else -4.3),0.,100.)
 	if cold>=100 and g.health>20:g.wound(1)
 	land.light(hour,p.x,p.z,p.y,bastion.active)
 	weather.tick(d)
@@ -973,6 +1169,7 @@ func step(d):
 func draw(u):
 	var dark=Color("08161dd9")
 	var here=g.player.position
+	if bike.active:bike.draw(u)
 	if flight.active:flight.draw(u)
 	if boat.active:boat.draw(u)
 	if lookout.scanning:
@@ -984,6 +1181,9 @@ func draw(u):
 		for i in range(-12,13):
 			u.box(800+15*i,450,1.3,11 if i%4==0 else 5,Color("152927ce"))
 		var bird=avians.observed(g.cam)
+		if wildlife.has_method("observed"):
+			var track=wildlife.observed(g.cam)
+			if track!="":bird=track
 		if bird!="":u.txt(bird+"     /     T   切换相机",800,515,20,u.WHITE,u.cn,1,true)
 		u.txt("N   收起望远镜    /    对准动物，保持稳定以记录",800,796,18,u.WHITE,u.cn,1,true)
 		wildlife.draw(u)
@@ -1022,20 +1222,34 @@ func draw(u):
 		u.txt(g.banner,800,142,20,u.WHITE,u.cn,1)
 	if flight.active and flight.grounded:
 		u.txt("M  选择航点     ·     起飞后按 Q 巡航",1557,61,18,u.WHITE,u.cn,2,true)
+	if transit():
+		var riding_text=alpine.prompt() if alpine.active else southtown.prompt()
+		if not riding_text.is_empty():
+			u.box(350,792,900,56,dark)
+			u.txt(riding_text,800,828,20,u.WHITE,u.cn,1)
 	if not walking:return
 	wayhouse.draw(u)
 	hearth.trades.buffs(u)
 	if hearth.protected(here):
 		hearth.draw(u)
+		var line=neighbors.prompt()
+		if bike.nearby():line="E    骑上雨燕     /     I    整理货箱"
+		if not line.is_empty():
+			var width=maxf(426.,u.cn.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+66.)
+			u.box(800.-width*.5,477,width,42,dark)
+			u.txt(line,800,505,18,u.GREEN,u.cn,1)
+		road.draw(u)
 		skyray.draw(u)
 		return
+	relay.draw(u)
+	stays.draw(u)
 	pilgrimage.draw(u)
 	outpost.badge(u)
 	if g.ads:return
 	u.box(1328,31,237,78,dark)
 	u.txt("零件    %s"%("∞" if g.cheats[2] else str(g.scrap)),1345,63,18,u.AMBER)
 	u.txt("海拔  %d m"%int(here.y+8),1547,62,16,u.ASH,u.cn,2)
-	u.txt("T 相机   G 前哨   F5 回城   F8 规则",1341,94,14,u.WHITE)
+	u.txt("8 摩托   T 相机   G 建造   F8 规则",1341,94,14,u.WHITE)
 	if cold>0.:
 		u.box(1328,118,237,58,dark)
 		u.txt("失温风险   /   B   生火",1345,146,16,u.WHITE)
@@ -1053,7 +1267,12 @@ func draw(u):
 			u.txt("流血   H 处理伤口" if data.bleed else "补给不足    I 补充饮食",55,684,18,u.RED)
 		if g.camp.packs.timer>0:
 			u.txt("正在使用物品    %.1f s"%g.camp.packs.timer,800,527,19,u.WHITE,u.cn,1,true)
-	var tip=wayhouse.prompt()
+	var tip="E    骑上雨燕     /     I    整理货箱" if bike.nearby() else wayhouse.prompt()
+	if tip.is_empty():tip=stays.prompt()
+	if tip.is_empty():tip=alpine.prompt()
+	if tip.is_empty() and southtown:tip=southtown.prompt()
+	if tip.is_empty():tip=relay.prompt()
+	if tip.is_empty() and airways.desk()>=0:tip="E    "+airways.prompt()
 	if tip.is_empty():tip=mail.prompt()
 	if tip.is_empty():tip=ferry.prompt()
 	if tip.is_empty():tip=hollow.prompt()
@@ -1096,14 +1315,27 @@ func map_panel(u):
 	var left=140
 	var top=107
 	var w=717
-	var center=Vector2(left+w*.5,top+w*.5)
-	var scale=w/4096.
+	var scale=w/Bounds.SPAN
+	var center=Vector2(left,top)-Bounds.ATLAS_ORIGIN*scale
 	u.box(108,42,1384,818,bg)
 	u.box(108,42,1384,3,u.AMBER)
 	u.txt("北 岸 全 境",140,86,25,u.WHITE)
-	u.txt("勘测    %02d / %02d     ·     中继站    %02d / 15     ·     图鉴    %d / 6"%[found.size(),NAMES.size(),linked.size()-1,fauna.size()],857,85,17,u.ASH,u.cn,2)
+	if enabled:u.txt("S 南境   W 西境   A 机场   回车前往",295,84,14,u.AMBER)
+	u.txt("勘测 %02d/%02d   ·   中继 %02d/15   ·   图鉴 %d/6"%[found.size(),NAMES.size(),linked.size()-1,fauna.size()],857,85,14,u.ASH,u.cn,2)
 	u.draw_texture_rect(atlas,Rect2(left,top,w,w),false)
 	if rivers:rivers.map_line(u,center,scale)
+	var fort_line=PackedVector2Array()
+	var rail=PackedVector2Array()
+	for x in range(-3032,2033,24):
+		fort_line.append(center+Vector2(x,preload("res://scripts/ridgewall.gd").line(x))*scale)
+	for x in range(-536,749,24):rail.append(center+Vector2(x,preload("res://scripts/south_grade.gd").axis(x))*scale)
+	u.draw_polyline(fort_line,Color("101921ce"),4.7,true)
+	u.draw_polyline(fort_line,Color("ebcf99"),1.87,true)
+	u.draw_polyline(rail,Color("652a25"),4.,true)
+	u.draw_polyline(rail,Color("ff9361"),1.84,true)
+	for x in preload("res://scripts/ridgewall.gd").GATES:
+		var pos=center+Vector2(x,preload("res://scripts/ridgewall.gd").line(x))*scale
+		u.draw_rect(Rect2(pos-Vector2.ONE*4.,Vector2.ONE*8.),bright)
 	for i in 9:
 		u.box(left+i*w/8.,top,1,w,Color("c2efe51c"))
 		u.box(left,top+i*w/8.,w,1,Color("c2efe51c"))
@@ -1117,16 +1349,15 @@ func map_panel(u):
 		var pt=center+Terrain.SITES[i]*scale
 		var chosen=i==viewed
 		var color=u.AMBER if chosen else (bright if i in found else u.WHITE)
-		var label=pt+Vector2(0,-23 if i not in [1,8,12,17] else 24)
-		if i==24:label=pt+Vector2(-66,8)
-		if i==23:label=pt+Vector2(60.,7.)
+		var label=pt+LABELS[i]
 		var wide=NAMES[i].length()*16+16
 		if label.x+wide*.5>left+w:label.x=left+w-wide*.5-4.
 		if label.x-wide*.5<left:label.x=left+wide*.5+4.
 		var rect=Rect2(label-Vector2(wide*.5,12),Vector2(wide,24))
-		var clickable=rect.merge(Rect2(pt-Vector2(13,12),Vector2(26,24)))
-		var hover=clickable.has_point(u.mouse)
-		u.active["wild_select_"+str(i)]=clickable
+		var marker=Rect2(pt-Vector2(11,11),Vector2(22,22))
+		var hover=rect.has_point(u.mouse) or marker.has_point(u.mouse)
+		u.active["wild_select_"+str(i)]=rect
+		u.active["wild_dot_"+str(i)]=marker
 		u.draw_circle(pt,9.4,Color("0a191cf8"))
 		u.draw_circle(pt,6.2 if chosen else 4.3,color)
 		u.draw_rect(rect,u.AMBER if chosen or hover else Color("0c1b20db"))
@@ -1142,6 +1373,8 @@ func map_panel(u):
 	u.box(158,790,136,24,bg)
 	u.box(166,801,500*scale,2,u.WHITE)
 	u.txt("500 m",285,808,14,u.WHITE,u.nums,2)
+	if enabled and stays and stays.valid_home():
+		u.btn("wild_guest","回 "+stays.rooms[stays.lodged].title,396,765,265,45,false,"H",17)
 	if enabled:u.btn("wild_chart","白鹿步道",674,764,166,46,viewed in [23,24],"R",17)
 	u.btn("wild_log","返回地点" if logtab else "图鉴  /  旅行手册",896,60,214,42,false,"",18)
 	u.btn("wild_music","配乐  开" if soundtrack else "配乐  关",1122,60,127,42,false,"",17)
@@ -1160,6 +1393,7 @@ func map_panel(u):
 			u.txt(label if ok else "未记录",x+16,y+30,18,bright if ok else u.ASH)
 			u.txt("采集 × %d"%fauna[label] if ok else ["山麓","松风机场","森林","北境","雪山","高地"][i],x+255,y+29,16,u.ASH,u.cn,2)
 		var tips=["N    举起望远镜，瞄准动物 0.65 秒收录图鉴。","E    处理猎物。带上口粮，机场东面有野马。","P    呼唤已驯坐骑。骑乘时 Shift 疾驰，空格下马。","B    用 25 零件点燃营火。靠近按 E 温暖身体。","V    近身枪托攻击。冰原上留意体温和饥渴。","W   滑跑起飞。升空后 Q 巡航至所选地点。","按住右键侦察。B 空投医疗箱，G 自动返航。","J    响应长垣烽火，K 点燃壕沟，L 召唤炮击。"]
+		tips[3]="8    呼叫越野摩托，E 骑行，Shift 加速，I 打开货箱。"
 		tips[4]="X    架设与收回哨戒炮。Q    切换护卫无人机。"
 		if enabled:tips.append("Y    栈桥钓鱼     /     鱼篓 %d    ·    渔获图鉴 %d / 6"%[fish.creel,fish.records.size()])
 		tips.append("G    前哨选址或搬迁     Q 旋转     E 建造     G 取消")
@@ -1172,7 +1406,11 @@ func map_panel(u):
 		u.txt("已抵达" if ok else "待勘测",1456,215,18,bright if ok else u.AMBER,u.cn,2)
 		u.box(898,247,556,1,u.LINE)
 		var log=LORE[viewed] if viewed in linked or viewed in [12,14,15] or viewed>=19 else "靠近当地的黄色天线，接通中继站。\n值班员留下了一封给返乡者的电报。"
-		u.txt("守望电台    /    %02d"%viewed,897,286,19,u.AMBER)
+		var heading="守望电台    /    %02d"%viewed
+		if enabled and relay.LOCAL.has(viewed):
+			var crew=relay.LOCAL[viewed]
+			heading=crew[2]+"    ·    "+crew[0]+" 和 "+crew[1]+("    /    待送达" if relay.parcel==viewed else "")
+		u.txt(heading,897,286,19,u.AMBER)
 		u.txt(log.split("\n")[0],897,325,19,u.WHITE)
 		u.txt(log.split("\n")[1],897,358,19,u.WHITE)
 		var sub="野外驻点   /   搜索中继站，携带 25 零件可扎营"
@@ -1181,6 +1419,9 @@ func map_panel(u):
 		if viewed==1:sub="海燕 709 侦察机    /    马场在跑道东面 40 米"
 		if viewed==0:sub="守护北岸，经营社区，收复失地"
 		if viewed in [14,15]:sub="北境禁地    /    严寒、异兽出没，注意保暖"
+		if Air.entry(viewed):sub="海燕航邮    /    "+("已送达" if enabled and (airways.visits&(1<<(viewed-Air.FIRST)))!=0 else "从另一机场飞来降落，领取 28 零件")
+		if 25<=viewed and viewed<=27:sub="南境    /    E 搭海岸电车，沿坡街寻找纪念印章"
+		if 28<=viewed and viewed<=30:sub="西境    /    沿溪进山、搭高山缆车、探访夏牧场"
 		if viewed==19:sub="雪松镇    /    你的木屋与仓库，自动守卫全天值守"
 		if viewed==24:sub="林火瞭望站    /    登高俯瞰河谷，寻找山间的烟迹"
 		if viewed==23:sub="R    白鹿步道图    /    过桥右转取信，沿河探访七座邮亭"
@@ -1190,8 +1431,9 @@ func map_panel(u):
 		var forecast=weather.forecast(point(viewed)) if enabled and viewed!=0 else "点选地图来标记航点。抵达或飞越后可快速前往。"
 		u.txt(forecast,914,458,17,u.ASH)
 		u.btn("wild_set","取消标记" if selected==viewed else "设为目的地",898,512,231,58,false,"",20)
-		if ok or viewed in [23,24] or g.cheats[2]:
-			u.btn("wild_warp","快速前往" if ok or viewed in [23,24] else "自由传送  ·  作弊",1141,512,314,58,true,"",20)
+		if fast_link(viewed) or g.cheats[2]:
+			var pass_name="信使通行" if enabled and relay.parcel==viewed else "快速前往"
+			u.btn("wild_warp",pass_name if fast_link(viewed) else "自由传送  ·  作弊",1141,512,314,58,true,"Enter",20)
 		else:
 			u.box(1141,512,314,58,u.MUTED)
 			u.txt("尚未勘测",1298,548,19,u.ASH,u.cn,1)

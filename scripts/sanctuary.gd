@@ -121,10 +121,10 @@ func plaza():
 		else:k.model("portable_generator",top,ang,Vector3.ONE)
 		k.model("steel_frame_shelves_01",p+Vector3(1.49,.06,-sign_z*.91),ang,Vector3.ONE*.104)
 		for j in 3:k.model("wooden_crate_02",p+Vector3(1.49,.07+j*.51,sign_z*.36),ang,Vector3.ONE*.97)
-		var npc=k.model("soldier_tac",p+Vector3(0,.075,-.38*sign_z),ang,Vector3.ONE*(1 if n%2 else .93),68)
+		var npc=k.model("~"+["ethan","carlos","hannah","mei"][n],p+Vector3(0,.075,-.38*sign_z),ang,Vector3.ONE*(1.015 if n%2 else .962),68)
 		people.append(npc)
-		uniforms(npc,n+2)
-		animate(npc,"idle")
+		animate(npc,"Idle")
+		k.model(["+binder_notebook","+long_life_food","+pot_enamel_01","+cross_pein_hammer"][n],top+Vector3(-.64,.01,0.),ang+.22,Vector3.ONE)
 	for n in [-1,1]:
 		for j in 4:
 			var p=Vector3(n*5.09,.04,j*3.6+11.5)
@@ -206,6 +206,9 @@ func interact():
 			g.camp.packs.open("store","社区物资库")
 		else:g.notice("公共食堂    ·   剧情模式中开放后勤经营")
 	elif near=="person":
+		var anim=people[target].find_child("AnimationPlayer",true,false)
+		anim.play("Talk",.24)
+		anim.queue("Idle")
 		if g.camp.enabled:
 			match target:
 				0:g.camp.open(0)
@@ -219,7 +222,7 @@ func interact():
 						g.notice("社区诊疗完成    药品 −1")
 					else:g.notice("社区缺少药品")
 				3:g.camp.open(3)
-		else:g.notice("居民服务和物资管理在长期剧情模式开放")
+		else:g.notice(ROLES[target]+"    /    "+["守住北门，我帮你盯着电台。","旧街的物资箱里还有弹药。","受伤了就用 H 包扎，别硬撑。","靠近破损的城门按 E，我帮你搭把手。"][target])
 	return true
 
 func launch_raid():

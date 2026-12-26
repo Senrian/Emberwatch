@@ -7,6 +7,7 @@ varying flat float fade;
 varying flat float snow;
 varying flat vec3 tone;
 varying vec3 facing;
+varying flat vec3 silhouette;
 void vertex(){
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float dist = length(CAMERA_POSITION_WORLD-base);
@@ -17,6 +18,12 @@ void vertex(){
 	} else {
 		float seed = seed_at(base.xz);
 		snow = winter(base);
+		// Give wind-exposed crowns an irregular profile beyond the range
+		// of the branch mesh. Keep the root and the handover unchanged.
+		float west=smoothstep(1984.,2180.,-base.x)*(1.-smoothstep(1650.,1790.,base.z));
+		float rate=west*smoothstep(96.,177.,dist);
+		float spruce=(kind<.5 || kind>2.5)?1.:.0;
+		silhouette=vec3(rate,seed,(.17+.93*seed_at(base.zx+7.))*spruce);
 		float side = kind < .5 ? 19.0 : (kind>2.5 ? 16.0 : 17.0);
 		vec3 look = (CAMERA_POSITION_WORLD-base)/max(dist,.01);
 		vec3 across = normalize(vec3(look.z+.00001,0.,-look.x));
@@ -37,7 +44,18 @@ void vertex(){
 }
 void fragment(){
 	if (fade > 0.0 && threshold(FRAGCOORD.xy)<=fade) { discard; }
-	vec4 c = texture(canopy,vec3(UV,kind),-.55);
+	vec2 at=UV;
+	if(silhouette.x>.0){
+		float axis=at.x-.5;
+		float layer=smoothstep(.22,.98,1.-at.y);
+		float angle=at.y*19.13+silhouette.y*14.8;
+		float tier=.092*sin(angle)+.051*sin(angle*1.63+.74);
+		float sway=(silhouette.y-.5)*layer*.17;
+		float taper=mix(-.12,silhouette.z,layer*layer);
+		at.x+=silhouette.x*(sway+axis*(taper+tier));
+		at.y+=silhouette.x*axis*tier*.42;
+	}
+	vec4 c = texture(canopy,vec3(at,kind),-.55);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = .31;
 	NORMAL = mat3(VIEW_MATRIX)*normalize(facing);

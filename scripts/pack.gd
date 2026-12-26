@@ -28,12 +28,12 @@ func weight():
 	for i in ITEMS.size():n+=MASS[i]*c.d.pack[i]
 	return n+g.kits*.32+g.grenades*.36+g.ammo[0]*.012+g.ammo[1]*.034+g.ammo[2]*.019+g.ammo[3]*.009
 
-func limit():return 24.0+2.5*c.gear(3)
+func limit():return 24.0+2.5*c.gear(3)+1.5*g.skills[5]
 
 func open(key="",kind="物资箱"):
 	source=key
 	title=kind
-	if key!="" and key!="store" and not c.d.boxed.has(key):
+	if key not in ["","store","bike"] and not c.d.boxed.has(key):
 		var rng=RandomNumberGenerator.new()
 		rng.seed=hash(key)+c.d.day*151
 		var contents=[]
@@ -49,10 +49,11 @@ func open(key="",kind="物资箱"):
 	g.menu("pack")
 
 func other():
+	if source=="bike":return g.frontier.bike.cargo
 	if source=="store":return c.d.stash
 	return c.d.boxed.get(source,[])
 
-func transfer(take):
+func transfer(take,stack=false):
 	if source=="" or timer>0:return
 	var i=selected
 	var from=other() if take else c.d.pack
@@ -63,8 +64,16 @@ func transfer(take):
 	if take and weight()+MASS[i]>limit():
 		g.notice("背包已满，先放下其他物品")
 		return
-	from[i]-=1
-	to[i]+=1
+	var qty=from[i] if stack else 1
+	if take:qty=mini(qty,floori((limit()-weight()+.00001)/MASS[i]))
+	elif source=="bike":
+		var bike=g.frontier.bike
+		qty=mini(qty,floori((bike.LIMIT-bike.weight()+.00001)/MASS[i]))
+		if qty<=0:
+			g.notice("货箱已满，先取出几件物资")
+			return
+	from[i]-=qty
+	to[i]+=qty
 	g.sound("click",-6)
 	g.save()
 
@@ -122,7 +131,7 @@ func finish():
 		4,-1:
 			if i<0 and not g.cheats[1]:g.kits-=1
 			c.d.bleed=false
-			g.health=minf(g.maxhp(),g.health+(24 if i==4 else 65)*(1+.12*c.gear(4)))
+			g.health=minf(g.maxhp(),g.health+(24 if i==4 else 65)*(1+.12*c.gear(4)+.06*g.skills[8]))
 		5:c.d.injury=maxi(0,c.d.injury-2)
 		6,7:c.d.wear[g.weapon]=minf(100,c.wear()+(32 if i==6 else 72))
 		8:g.scrap+=12
@@ -151,8 +160,8 @@ func step(dt):
 			timer-=dt
 			if timer<=0:finish()
 	if g.cheats[0]:return
-	d.thirst=maxf(0,d.thirst-dt*(.033+g.run*.055))
-	d.hunger=maxf(0,d.hunger-dt*.024)
+	d.thirst=maxf(0,d.thirst-dt*(.033+g.run*.055)*(1.-.03*g.skills[6]))
+	d.hunger=maxf(0,d.hunger-dt*.024*(1.-.03*g.skills[6]))
 	if g.health<=0:return
 	if d.bleed:g.health=maxf(1,g.health-dt*.86)
 	if d.hunger<=0 or d.thirst<=0:g.health=maxf(1,g.health-dt*.22)

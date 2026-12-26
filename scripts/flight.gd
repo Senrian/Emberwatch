@@ -1,10 +1,12 @@
 extends RefCounted
+const Bounds=preload("res://scripts/range_limits.gd")
 
 # B-709 海燕. Distances in metres, speeds in m/s; pos is the midpoint below the wheels.
 # The body, control surfaces and cabin gauges share one world transform.
+var landing_field=-1
+const Air=preload("res://scripts/airways.gd")
 const HOME = Vector3(330.0, 0.047, 108.0)
 const WATER = -8.0
-const BORDER = 2028.0
 const STALL = 21.0
 const LIFT_OFF = 25.0
 const CEILING = 690.0
@@ -383,14 +385,15 @@ func reset():
 	surveys=0
 	_clock=0.0
 
-func recall(where:Vector3):
+func recall(where:Vector3,heading=0.):
 	if active:_release()
 	_search_off()
 	_end_survey()
 	pos=where
-	if abs(pos.x)>BORDER-8.0 or abs(pos.z)>BORDER-8.0 or _bed(pos.x,pos.z)<=WATER+.2:pos=HOME
+	if not Bounds.contains(pos,12.) or _bed(pos.x,pos.z)<=WATER+.2:pos=HOME
 	pos.y=_bed(pos.x,pos.z)
-	yaw=0
+	yaw=heading
+	landing_field=-1
 	_camera_yaw=yaw
 	pitch=0
 	bank=0
@@ -557,7 +560,7 @@ func save_state():
 		"supplies":_save_cargo(),"orbiting":orbiting,"site":orbit_site,"circling":circling,"clock":_clock,
 		"rescues":rescues.duplicate(),"searchlight":searchlight,"search_id":search_id,"focus":focus_time,
 		"survey":survey,"gate":gate_index,"elapsed":elapsed,"best":best_time,"surveys":surveys,
-		"pass":_repass_in,"outbound":_repass_out,"return":autopilot,"stage":_final_stage,"holding":_holding,"course":_course}
+		"pass":_repass_in,"outbound":_repass_out,"field":landing_field,"return":autopilot,"stage":_final_stage,"holding":_holding,"course":_course}
 
 func load_state(data):
 	reset()
@@ -569,7 +572,7 @@ func load_state(data):
 	surveys=maxi(0,int(data.get("surveys",0)))
 	_clock=float(data.get("clock",0.0))
 	var saved=data.position
-	if not saved is Vector3 or not saved.is_finite() or abs(saved.x)>BORDER or abs(saved.z)>BORDER:return
+	if not saved is Vector3 or not saved.is_finite() or not Bounds.contains(saved,4.):return
 	_prefer_cockpit=data.get("cockpit",false)
 	cockpit=_prefer_cockpit
 	pos=saved
@@ -594,6 +597,7 @@ func load_state(data):
 		climb=0.0 if grounded else clampf(float(data.get("climb",0.0)),-21,21)
 		_assist_height=float(data.get("assist",0.0))
 		autopilot=data.get("return",false)
+		landing_field=clampi(data.get("field",-1),-1,3)
 		_final_stage=clampi(int(data.get("stage",0)),0,3)
 		_holding=data.get("holding",Vector2(693,-865))
 		_course=float(data.get("course",yaw))
@@ -643,7 +647,7 @@ func _elevation_guard(seconds):
 		var h=_above(p)
 		# The skyline and northern ramparts rise above the bare terrain.
 		if maxf(abs(p.x),abs(p.z))<228.0:h=maxf(h,101)
-		if abs(p.x)<568.0 and abs(p.z+1420)<32.0:h=maxf(126,h)
+		if world.ridge and world.ridge.zone(p.x,p.z,51.):h=maxf(world.ridge.crest(p.x)+30.,h)
 		high=maxf(high,h)
 	return high
 
@@ -652,6 +656,7 @@ func _alert_sound(s):
 	_redline=.54
 
 func _emergency(reason):
+	if g.testing:print("EMERGENCY ",reason," at ",pos)
 	if not active:return
 	g.sound("boom",-12,.69)
 	_release()
@@ -672,6 +677,11 @@ func set_return(on):
 	_assist_height=0
 	_final_stage=0
 	_course=yaw
+	landing_field=int(world.selected)-Air.FIRST if on and Air.entry(world.selected) else -1
+	if landing_field>=0:
+		_zoom_reset()
+		g.notice("塔台接管   /   "+Air.TITLES[landing_field]+"    ·    G 取消",3.)
+		return
 	_holding=Vector2(330+385*(1 if pos.x>=330 else -1),-899)
 	if pos.z< -944 and abs(pos.x-330)<241:_final_stage=1
 	_zoom_reset()
@@ -694,10 +704,13 @@ func _ground_run(dt):
 	if not power and speed<.42:pull=minf(pull,-1)
 	speed=clampf(speed+dt*pull,.0,34.0)
 	var turn=clampf(speed*.36,.0,1.0)*lerpf(1.04,.351,clampf(speed/24.0,.0,1.0))
-	if autopilot:steer=clampf(wrapf(PI-yaw,-PI,PI)*3.45,-1,1)
+	if autopilot:
+		var direction=PI
+		if landing_field>=0:direction=0. if landing_field==1 else Air.HEADINGS[landing_field]
+		steer=clampf(wrapf(direction-yaw,-PI,PI)*3.45,-1,1)
 	yaw=wrapf(yaw+dt*turn*steer,-PI,PI)
 	var destination=pos+_forward()*speed*dt
-	if abs(destination.x)>BORDER-6 or abs(destination.z)>BORDER-6:
+	if not Bounds.contains(destination,10.):
 		speed=0
 		g.notice("已到巡逻边界，按 F9 可调回机场")
 		return
@@ -759,6 +772,7 @@ func _blocked(next,margin):
 
 
 func _return_path():
+	if landing_field>=0:return _regional_return()
 	# Fly downwind, turn base well clear of the city, then catch the north approach.
 	var horizontal=Vector2(pos.x,pos.z)
 	var gate=Vector2(330,-890)
@@ -808,11 +822,11 @@ func _return_path():
 func _boundary():
 	var now=Vector2(pos.x,pos.z)
 	var aim=pos+_forward()*maxf(120,speed*5.0)
-	if not _escape and (abs(aim.x)>BORDER-8 or abs(aim.z)>BORDER-8):
+	if not _escape and (not Bounds.contains(aim,12.)):
 		_escape=true
 		_boundary_yaw=atan2(now.x,now.y)
 		_alert_sound("巡逻边界   /   自动转向")
-	if _escape and abs(wrapf(_boundary_yaw-yaw,-PI,PI))<.119 and abs(aim.x)<BORDER-12 and abs(aim.z)<BORDER-12:
+	if _escape and abs(wrapf(_boundary_yaw-yaw,-PI,PI))<.119 and Bounds.contains(aim,16.):
 		_escape=false
 	if _escape:
 		_course=_boundary_yaw
@@ -894,8 +908,7 @@ func _air_run(dt):
 	var next=pos+_forward()*speed*dt+Vector3.UP*climb*dt
 	next.y=minf(next.y,CEILING)
 	# Do not teleport across opposite edges of the world.
-	next.x=clampf(next.x,-BORDER,BORDER)
-	next.z=clampf(next.z,-BORDER,BORDER)
+	next=Bounds.clamp_position(next,4.)
 	if _blocked(next,.14):
 		_emergency("撞上障碍")
 		return
@@ -1467,7 +1480,7 @@ func _payload_step(dt):
 		if item.time>item.path.dt+8.0:
 			item.body.queue_free()
 			_parcels.erase(item)
-	if grounded and speed<1.0 and abs(pos.x-330)<22 and abs(pos.z)<190 and (cargo<CAPACITY or served.size()==DROP_SITES.size()):
+	if grounded and speed<1.0 and ((abs(pos.x-330)<22 and abs(pos.z)<190) or Air.field(pos)>=0) and (cargo<CAPACITY or served.size()==DROP_SITES.size()):
 		_next_refill+=dt
 		if _next_refill>=1.44:
 			cargo=CAPACITY
@@ -1992,3 +2005,56 @@ func _search_ui(ui):
 	ui.box(566,629,468,54,Color("08191fe5"))
 	ui.txt(prompt,800,657,18,ui.GREEN if _lit_target else amber,ui.cn,1)
 	ui.bar(587,669,426,5,focus_time/LOCK_TIME,ui.GREEN)
+
+func _regional_return():
+	# Transform into the approach frame, in which the runway is at local Z=0
+	# and the aircraft travels toward negative Z. Keep the existing aerodynamic
+	# controls, stall & terrain tests and brakes in charge of actual motion.
+	var field=Air.frame(landing_field)
+	if landing_field==1:field.basis=Basis.IDENTITY
+	var here=field.affine_inverse()*pos
+	var offset=310. if here.x>=0. else -310.
+	var target=Vector3(offset,0.,724.)
+	var title=Air.TITLES[landing_field]
+	var floor_y=field.origin.y
+	var v=43.
+	var guard=_elevation_guard(6.1)
+	var height=maxf(floor_y+128.,guard+53.)
+	var descent=clampf((height-pos.y)*.58,-16.,19.)
+	if _final_stage==0:
+		if _holding.y!=-3456.:
+			_holding=Vector2(offset,-3456.)
+		target.x=_holding.x
+		if Vector2(here.x-target.x,here.z-target.z).length()<90.:_final_stage=1
+		if absf(here.x)<128. and here.z>790.:_final_stage=1
+		_hint="航邮   /   前往"+title
+		v=33. if pos.y<height-42. else 43.
+	if _final_stage==1:
+		target=Vector3(0.,0.,613.)
+		v=31.
+		if Vector2(here.x,here.z-613.).length()<85.:
+			_final_stage=2
+			_hint="航邮   /   进入下滑道"
+	if _final_stage>=2:
+		var remain=maxf(0.,here.z-35.)
+		var progress=clampf(remain/590.,0.,1.)
+		target=Vector3(0.,0.,here.z-clampf(62.+remain*.116,62.,126.))
+		v=lerpf(22.7,32.,smoothstep(143.,554.,remain))
+		height=floor_y+123.*pow(progress,1.55)
+		if here.z>255.:height=maxf(height,_elevation_guard(1.17)+17.)
+		descent=clampf((height-pos.y)*.78-.312*v*sqrt(progress),-18.,17.)
+		if pos.y>height+52.:v=minf(v,24.)
+		_hint="对正跑道   /   "+title
+		if here.z<163.:
+			_final_stage=3
+			if agl<14.:descent=clampf(descent,-3.2,.3)
+			if here.z<52.:descent=minf(descent,-1.18)
+			_hint="接地准备   /   "+title
+		if here.z<110. and (absf(here.x)>10. or (here.z< -46. and agl>7.)):
+			_final_stage=0
+			_holding=Vector2(-offset,-3456.)
+			descent=14.
+			_hint="复飞   /   重新进近"
+	var dir=field*target-pos
+	_course=atan2(-dir.x,-dir.z)
+	return Vector2(v,descent)

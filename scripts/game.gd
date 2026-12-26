@@ -42,7 +42,9 @@ var rescued=8
 var level=1
 var xp=0
 var skill_pts=0
-var skills=[0,0,0,0]
+const TRAITS=["枪械精通","体能训练","自动工事","城防工业","远行耐力","行囊整理","荒野生存","防护训练","野战急救","护卫电池","雪地适应","材料回收"]
+const EFFECTS=["伤害 +19%   换弹速度 +8%","生命 +25   冲刺速度提升","炮塔伤害 +6   射速 +13%","门耐久 +200   步枪补给 +30","冲刺体力消耗 −4%","背包负重上限 +1.5 kg","饥渴累积 −3%","受击伤害 −2.5%","绷带与医疗包疗效 +6%","无人机充电速度 +5%","失温累积速度 −5%","每次守住城门多得 6 零件"]
+var skills=[0,0,0,0,0,0,0,0,0,0,0,0]
 var cheats=[false,false,false,false,false]
 var hud_hidden=false
 var health=100.0
@@ -442,18 +444,27 @@ func points(n):
 		sound("rank",-6)
 		notice("晋升至  Lv.%02d     TAB 分配技能点"%level)
 
+func skill_cap(i):return 5 if i<4 else 10
+func skill_price(i):return 1 if skills[i]<4 or i<4 else (2 if skills[i]<7 else 3)
+
 func train(i):
-	if skill_pts<=0 or skills[i]>=5:
-		notice("技能点不足或已达上限")
+	if i<0 or i>=TRAITS.size():return
+	var price=skill_price(i)
+	if skills[i]>=skill_cap(i):
+		notice(TRAITS[i]+"已精通")
+		return
+	if skill_pts<price:
+		notice("本级需 %d 点，还差 %d 点"%[price,price-skill_pts])
 		return
 	skills[i]+=1
-	skill_pts-=1
+	skill_pts-=price
 	if i==1:health+=25
 	if i==3:
 		for f in 4:
 			if gate_hp[f]>0:gate_hp[f]+=200
 	sound("rank",-5)
-	notice("已升级至 %d 级"%skills[i])
+	save()
+	notice(TRAITS[i]+"    /    提升至 %d 级"%skills[i])
 
 func notice(s,t=2.3):
 	feedback=s
@@ -512,6 +523,7 @@ func rush():
 	notice("C  呼叫火力支援     Z  投掷手雷",2.9)
 
 func victory():
+	scrap+=6*skills[11]
 	fighting=false
 	sanctuary.alert=false
 	if camp.enabled:
@@ -543,12 +555,12 @@ func victory():
 	if wave==7:menu("won")
 
 func wound(n):
-	if frontier.enabled and (frontier.hearth.protected(player.position) or frontier.wayhouse.previewing):return
+	if frontier.enabled and (frontier.indoor() or frontier.wayhouse.previewing):return
 	if cheats[0] or hurt>.19:return
 	if camp.enabled:
 		n*=1-.06*camp.gear(2)
 		if randf()<.19:camp.d.bleed=true
-	health-=n
+	health-=n*(1.-.025*skills[7])
 	hurt=.64
 	sound("pain",0,.81)
 
@@ -598,7 +610,7 @@ func throw_grenade():
 	sound("click",-4,.8)
 
 func shoot():
-	if frontier.enabled and (frontier.hearth.protected(player.position) or frontier.wayhouse.previewing):return
+	if frontier.enabled and (frontier.indoor() or frontier.wayhouse.previewing):return
 	if camp.packs.timer>0:return
 	if reload_shell and weapon==1 and mag[1]>0:reload_time=0
 	if shot_time>0 or reload_time>0 or arms.change>.19:return
@@ -822,7 +834,7 @@ func reset_game(kind):
 	level=1
 	xp=0
 	skill_pts=0
-	skills=[0,0,0,0]
+	skills=[0,0,0,0,0,0,0,0,0,0,0,0]
 	core_hp=1200.0
 	gate_hp=[900.0,900.0,900.0,900.0]
 	health=100.0
@@ -856,6 +868,8 @@ func reset_game(kind):
 	if not data.is_empty():
 		for key in ["wave","frags","heads","rescued","level","xp","skill_pts","skills","cheats","health","core_hp","gate_hp","scrap","kits","grenades","mag","ammo","yaw","pitch","weapon"]:
 			set(key,data[key])
+		# V2.5 kept four ranks. Existing values and unspent points carry over.
+		while skills.size()<TRAITS.size():skills.append(0)
 		for obj in data.built:fort.install(obj[0],obj[1],obj[2])
 		for i in crates.size():crates[i].node.visible=data.boxes[i]
 		player.position=data.at
@@ -901,6 +915,9 @@ func warp(i):
 	update_cam()
 
 func menu(name):
+	if frontier and frontier.enabled and frontier.road:
+		if page=="neighbor" and name!="neighbor":frontier.road.finish(false)
+		if name!="":frontier.road.cancel_work()
 	if name!="" and frontier and frontier.enabled and frontier.wayhouse:
 		frontier.wayhouse.cancel()
 	if frontier and frontier.enabled and frontier.photo and frontier.photo.active and name not in ["","album"]:
@@ -909,6 +926,8 @@ func menu(name):
 	if frontier and frontier.enabled and frontier.flight and frontier.boat:
 		frontier.flight.set_paused(name!="")
 		frontier.boat.set_paused(name!="")
+		if frontier.bike:frontier.bike.set_paused(name!="")
+		if frontier.southtown:frontier.southtown.set_paused(name!="")
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if page!="" or testing else Input.MOUSE_MODE_CAPTURED
 	if hud:
 		hud.active.clear()
@@ -950,12 +969,20 @@ func preparing():
 	loading=true
 	msg_time=0
 	menu("journey")
-	await RenderingServer.frame_post_draw
-	await get_tree().process_frame
+	await frontier.present()
 	loading=false
 
 func action(s):
 	if loading:return
+	if s.begins_with("neighbor_"):
+		if frontier.enabled:frontier.road.action(s)
+		return
+	if s.begins_with("ledger_"):
+		if frontier.enabled:frontier.relay.ledger.choose(int(s[-1]))
+		return
+	if s.begins_with("inn_"):
+		if frontier.enabled:frontier.stays.action(s)
+		return
 	if s.begins_with("well_"):
 		if frontier.enabled:frontier.hollow.action(s)
 		return
@@ -970,7 +997,7 @@ func action(s):
 	if s.begins_with("post_"):
 		frontier.outpost.action(s)
 		return
-	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river"]:
+	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river","wild_south","wild_west"]:
 		await preparing()
 		if s=="wild_gate":
 			menu("")
@@ -1010,7 +1037,11 @@ func action(s):
 			menu("home")
 			position_menu()
 		"map":menu("fieldmap" if camp.field.active else "map")
-		"pause","skills","cheat","help":menu(s)
+		"pause","skills","cheat":menu(s)
+		"help":
+			hud.trail_guide=page=="home" or frontier.enabled
+			menu(s)
+		"help_change":hud.trail_guide=not hud.trail_guide
 		"back":menu("pause" if playing else "home")
 		"next":
 			menu("")
@@ -1044,7 +1075,7 @@ func action(s):
 			sens=.55 if sens>1.82 else sens+.2
 			settings(true)
 		_:
-			if s.begins_with("skill_"):train(int(s[-1]))
+			if s.begins_with("skill_"):train(int(s.trim_prefix("skill_")))
 			if s.begins_with("toggle_"):
 				var i=int(s[-1])
 				cheats[i]=not cheats[i]
@@ -1102,6 +1133,15 @@ func _input(e):
 	if key==KEY_F11:
 		fullscreen()
 		return
+	if page=="ledger" and frontier.enabled:
+		frontier.relay.ledger.key(key)
+		return
+	if page=="lodging" and frontier.enabled:
+		frontier.stays.key(key)
+		return
+	if page=="neighbor" and frontier.enabled:
+		frontier.road.key(key)
+		return
 	if page=="dial" and frontier.enabled:
 		frontier.hollow.key(key)
 		return
@@ -1119,12 +1159,16 @@ func _input(e):
 		else:menu("pause")
 		return
 	if page=="home":
+		if key in [KEY_SLASH,KEY_QUESTION]:action("help")
 		if key==KEY_O:action("wild_cabin")
+		if key==KEY_W:action("wild_west")
+		if key==KEY_S:action("wild_south")
 		if key==KEY_R:action("wild_river")
 		if key==KEY_F9:action("wild_start")
 		if key==KEY_ENTER:action("story_load" if slot_exists(story_path()) else "story")
 		if key==KEY_F8:action("fun")
 		return
+	if page=="help" and key==KEY_TAB:action("help_change")
 	if page in ["lost","won","help","restart","restore"]:return
 	if key==KEY_O and page in ["","war","pause","map","atlas","watch","carpentry"] and not camp.field.active:
 		menu("" if page=="watch" else "watch")
@@ -1214,7 +1258,7 @@ func move_player(d):
 	if frontier.enabled and frontier.rivers.depth>.04:
 		speed*=lerpf(1.,.49,smoothstep(.04,1.07,frontier.rivers.depth))
 	var drain=6.5 if frontier.enabled and frontier.hearth.trades.wax>0. else 13.
-	stamina=clampf(stamina+d*(-drain if sprint else 16.0),0,100)
+	stamina=clampf(stamina+d*(-drain*(1.-.04*skills[4]) if sprint else 16.0),0,100)
 	player.velocity.x=move_toward(player.velocity.x,move.x*speed,d*55)
 	player.velocity.z=move_toward(player.velocity.z,move.z*speed,d*55)
 	player.velocity.y=maxf(-27,player.velocity.y-d*19)
@@ -1305,6 +1349,7 @@ func _physics_process(d):
 func _process(d):
 	if not hud:return
 	msg_time-=d
+	if page=="neighbor" and frontier.enabled:frontier.road.scene_step(d)
 	if page=="home":
 		cam.look_at(Vector3(1.05+sin(Time.get_ticks_msec()*.00022)*.45,1.75,-109))
 	elif not frontier.enabled:
@@ -1331,6 +1376,24 @@ func verify():
 	await get_tree().create_timer(.4).timeout
 	if mode in ["filmshots","ftests"]:
 		await preload("res://scripts/camera_check.gd").new().run(self)
+		return
+	if mode=="trtests":
+		await preload("res://scripts/south_check.gd").new().run(self)
+		return
+	if mode=="ltests":
+		await preload("res://scripts/guest_check.gd").new().run(self)
+		return
+	if mode=="stests":
+		await preload("res://scripts/relay_check.gd").new().run(self)
+		return
+	if mode=="btests":
+		await preload("res://scripts/bike_check.gd").new().run(self)
+		return
+	if mode=="atests":
+		await preload("res://scripts/airfield_check.gd").new().run(self)
+		return
+	if mode=="ntests":
+		await preload("res://scripts/neighborhood_check.gd").new().run(self)
 		return
 	if mode=="htests":
 		await preload("res://scripts/shelter_check.gd").new().run(self)

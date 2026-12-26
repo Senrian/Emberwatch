@@ -7,7 +7,9 @@ float seed_at(vec2 point) {
 	return fract((a.x+a.y)*a.z);
 }
 float winter(vec3 base) {
-	return max(smoothstep(898.0,1310.0,-base.z), smoothstep(95.0,163.0,base.y));
+	float legacy=max(smoothstep(898.0,1310.0,-base.z),smoothstep(95.0,163.0,base.y));
+	float alpine=max(smoothstep(277.,367.,base.y),smoothstep(1263.,1644.,-base.z));
+	return mix(legacy,alpine,smoothstep(1984.,2179.,-base.x)*(1.-smoothstep(1760.,1992.,base.z)));
 }
 float gust(vec2 xz, float t) {
 	float phase = dot(xz,vec2(.149,.063)) - t * 1.38;

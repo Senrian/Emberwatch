@@ -1,4 +1,5 @@
 extends RefCounted
+const Bounds=preload("res://scripts/range_limits.gd")
 # Riding controller shares the player's actual collision body with the on-foot controller.
 const STABLE=[Vector3(372,0,85),Vector3(375,0,88)]
 const SPRINT=20.5
@@ -234,7 +235,7 @@ func _summon():
 			for angle in [.69,-.69,1.36,-1.36,2.35,-2.35,0.]:
 				var q=p+ahead.rotated(Vector3.UP,angle)*distance
 				q.y=w.height(q.x,q.z)
-				if absf(q.x)>2025. or absf(q.z)>2025. or absf(q.y-p.y)>.47*distance:continue
+				if not Bounds.contains(q,7.) or absf(q.y-p.y)>.47*distance:continue
 				if not _room(q):continue
 				if not wild._can_reach(p+Vector3.UP,q+Vector3.UP*1.25):continue
 				found=q
@@ -420,7 +421,7 @@ func ride_step(dt):
 	var test=p+d*maxf(absf(speed)*dt,1.15)
 	var h=w.height(test.x,test.z)
 	var blocked=""
-	if maxf(absf(test.x),absf(test.z))>2024.:blocked="山路尽头    ·    请掉头"
+	if not Bounds.contains(test,8.):blocked="山路尽头    ·    请掉头"
 	elif maxf(absf(test.x),absf(test.z))<93.:blocked="城门前按空格下马"
 	elif h< -7.36:blocked="水太深    ·    沿岸绕行"
 	elif absf(h-w.height(p.x,p.z))>.92:blocked="坡面太陡    ·    请绕行"

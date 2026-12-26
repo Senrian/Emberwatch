@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, specular_disabled;
 #include "res://scripts/understory_wind.gdshaderinc"
+#include "res://scripts/understory_passage.gdshaderinc"
 uniform sampler2D petals : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float reach=41.;
 uniform vec3 traveler=vec3(10000.);
@@ -18,6 +19,7 @@ void vertex(){
 	float press=1.-smoothstep(.09,.57,dot(delta,delta));
 	VERTEX.xz+=delta.xz*press*y;
 	VERTEX.y-=.48*press*y;
+	VERTEX=settle_stem(VERTEX,base);
 	VERTEX=mix(base,VERTEX,size);
 	type_id=COLOR.b;
 	ivory=smoothstep(.34,.89,INSTANCE_CUSTOM.b);

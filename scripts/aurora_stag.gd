@@ -249,7 +249,7 @@ func _lights(parent,points,size_m,shade,crown):
 	return batch
 
 func _summon(point,id):
-	deer=wild._new(wild.STAG,point,-2.33,7102+id,0,false,1)
+	deer=wild._new(wild.STAG,point,-2.33,-7102-id,0,false,1)
 	if not deer:return
 	wild.targets.erase(deer)
 	deer["spirit"]=true
@@ -368,8 +368,11 @@ func _find(p):
 		if center.distance_squared_to(Vector2(p.x,p.z))>141.*141.:continue
 		for n in 14:
 			var q=center+Vector2.RIGHT.rotated(n*2.41)*sqrt(n)*.66
-			var point=wild._site(Vector3(q.x,0,q.y))
-			if point==null:continue
+			# The tame guide is welcome in the new protected courtyards. Check
+			# terrain and overhead clearance, not the hostile habitat mask.
+			var point=Vector3(q.x,w.height(q.x,q.y),q.y)
+			if w.land.slope(q.x,q.y).y<.88:continue
+			if g.ray(point+Vector3.UP*4.75,Vector3.DOWN,4.51):continue
 			var blocked=false
 			for axis in [Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
 				if g.ray(point+Vector3.UP*1.29,axis,1.35):

@@ -301,9 +301,13 @@ func _sample(p):
 	sea=1.-smoothstep(32.,109.,coast)
 	var town=maxf(absf(p.x),absf(p.z))<224.
 	var runway=p.x>286. and p.x<368. and p.z> -497. and p.z<217.
+	if w.get("land") and w.land.has_method("apron"):runway=runway or w.land.apron(p.x,p.z)
 	var density=terrain.get_noise_2d(p.x,p.z)*1.5+.47*terrain.get_noise_2d(p.z*2.31,p.x*2.31)-.05
 	wooded=0. if town or runway else smoothstep(-.35,.47,density)
 	warm=(1.-smoothstep(770.,1030.,-p.z))*(1.-smoothstep(114.,187.,center))
+	if p.x< -1984.:
+		var western=(1.-smoothstep(855.,1230.,-p.z))*(1.-smoothstep(181.,281.,center))
+		warm=lerpf(warm,western,smoothstep(1984.,2180.,-p.x))
 	insects=0. if town or runway or at_sea else warm*(1.-shore*.79)
 	if w.flight.active:insects*=1.-smoothstep(3.,17.,w.flight.agl)
 
@@ -426,11 +430,19 @@ func _flight(dt,p):
 			visible_birds+=1
 	flock.visible_instance_count=visible_birds
 
+func _insect_floor(p):
+	var floor_y=w.height(p.x,p.z)
+	if p.x< -2487. and floor_y<72. and w.get("westalpine"):
+		if w.westalpine.water_bounds(p.x,p.z):return 72.
+	if p.x< -750. and p.x> -1805. and p.z> -265. and p.z<520. and w.get("rivers"):
+		return maxf(floor_y,w.rivers.wet_level(p))
+	return floor_y
+
 func _seed_insect(p,i):
 	var angle=rng.randf()*TAU
 	var radius=rng.randf_range(1.86,7.6) if i<8 else rng.randf_range(3.2,16.2)
 	var c=p+Vector3(sin(angle),0,cos(angle))*radius
-	c.y=w.height(c.x,c.z)
+	c.y=_insect_floor(c)
 	return {"center":c,"age":0.,"phase":rng.randf()*TAU,"size":rng.randf_range(.74,1.14),
 		"drift":rng.randf_range(.63,1.42),"hue":rng.randf(),"height":rng.randf_range(.52,1.65)}
 
@@ -455,7 +467,7 @@ func _understory(dt,p):
 		if alpha<=.006:continue
 		var t=elapsed*b.drift+b.phase
 		var anchor=b.center+Vector3(cos(t),0,sin(t*.83))*1.26
-		var floor_y=w.height(anchor.x,anchor.z)
+		var floor_y=_insect_floor(anchor)
 		anchor.y=floor_y+b.height+sin(t*1.92)*.23
 		if floor_y< -7.31:continue
 		if i<14 and day>.01:
@@ -521,7 +533,19 @@ float print_shape(vec2 p,float kind){
 	}
 	float front=abs(p.x);
 	float pad=length((p+vec2(0.,.185))*vec2(.84,1.07))-.316;
-	if(abs(kind-4.)<.5){
+	if(kind>5.5) {
+		// Otters leave a partial web between rounded toes. A badger leaves
+		// much longer nail impressions ahead of its broad forefoot.
+		float claws=step(6.5,kind);
+		pad=length((p+vec2(.0,.12))*vec2(.71,1.12))-.341;
+		for(int i=0;i<5;i++){
+			float x=float(i-2)*.202;
+			vec2 r=p-vec2(x,.416-.87*x*x+.05*float(i)/4.);
+			pad=min(pad,length(r*vec2(1.18,.91))-.118);
+			if(claws>.5)pad=min(pad,length((r-vec2(.0,.234))*vec2(2.37,.74))-.064);
+			else pad=min(pad,length((r+vec2(x*.161,.163))*vec2(.96,.57))-.099);
+		}
+	} else if(abs(kind-4.)<.5){
 		pad=length((p+vec2(.0,.12))*vec2(.75,1.14))-.41;
 		for(int i=0;i<5;i++){
 			float x=float(i-2)*.241;
@@ -635,6 +659,7 @@ func footfall(z):
 	if prints==null or z.raid or absf(z.lift)>.07 or z.pos.distance_squared_to(g.player.position)>900. or w.flight.active:return
 	if z.speed<.4 or z.pos.y< -7.94:return
 	var gap=clampf(.39+z.speed*.116,.41,1.76)
+	if z.kind>=6:gap=clampf((.166+z.speed*.078)*z.scale,.134,.51)
 	if z.pos.distance_squared_to(z.last_step)<gap*gap:return
 	z.last_step=z.pos
 	z.print_side=-z.print_side
@@ -650,10 +675,14 @@ func footfall(z):
 	if up.y<.74 or absf(p.y-z.pos.y)>.39:return
 	var x=up.cross(front).normalized()
 	var forward=x.cross(up).normalized()
-	var size_m=[.175,.253,.169,.231,.39,.241][z.kind]*z.scale
+	var size_m=[.175,.253,.169,.231,.39,.241,.123,.128][z.kind]*z.scale
 	var orient=Basis(x,up,forward).scaled_local(Vector3(size_m,1.,size_m*1.17))
 	var ice=maxf(smoothstep(885.,1310.,-p.z),smoothstep(88.,155.,p.y))
+	if p.x< -1984.:
+		var western=maxf(smoothstep(1263.,1644.,-p.z),smoothstep(278.,366.,p.y))
+		ice=lerpf(ice,western,smoothstep(1984.,2179.,-p.x)*(1.-smoothstep(1760.,1992.,p.z)))
 	var power=lerpf(.58,1.,ice)*rng.randf_range(.74,1.)
+	if z.kind>=6:power*=1.62
 	var slot=write_index%TRACK_LIMIT
 	var footprint={"position":p+up*.031,"kind":z.kind,"time":elapsed,"forward":front}
 	if slot<trail.size():trail[slot]=footprint

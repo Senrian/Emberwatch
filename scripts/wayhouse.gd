@@ -1,4 +1,5 @@
 extends RefCounted
+const Bounds=preload("res://scripts/range_limits.gd")
 
 # One movable outpost, with receipts separate from the cost of transporting
 # it. Building or upgrading under free construction never generates salvage.
@@ -61,7 +62,7 @@ func restore(data):
 	_clear()
 	if not data is Dictionary or typeof(data.get("origin"))!=TYPE_VECTOR3:return
 	var point:Vector3=data.origin
-	if not point.is_finite() or maxf(absf(point.x),absf(point.z))>2028.:return
+	if not point.is_finite() or not Bounds.contains(point,4.):return
 	if absf(point.y-w.height(point.x,point.z))>3.6:return
 	origin=point
 	heading=wrapf(float(data.get("heading",0.)),-PI,PI)
@@ -207,14 +208,15 @@ func _survey()->String:
 	var err=_unavailable()
 	if err!="":return err
 	var p=candidate
-	if maxf(absf(p.x),absf(p.z))>2025.:return "靠近边界，向内移几步"
+	if not Bounds.contains(p,7.):return "靠近边界，向内移几步"
 	if maxf(absf(p.x),absf(p.z))<228. or w.hearth.protected(p,9.):return "这里已有城镇防线"
 	if w.hollow.zone(p,6.):return "地下有水文站，换到山体外选址"
+	if w.land.apron(p.x,p.z):return "请给机场跑道和进近灯让位"
 	if p.x>267. and p.x<428. and p.z> -508. and p.z<269.:return "保持机场跑道畅通"
 	if absf(p.x)<578. and p.z> -1584. and p.z< -1252.:return "长垣驻军区，请另选地点"
 	var xy=Vector2(p.x,p.z)
 	for i in range(1,w.land.SITES.size()):
-		var reserve=clampf(float(w.land.RADII[i])*.58,13.,31.)
+		var reserve=w.land.RADII[i] if i>=25 else clampf(float(w.land.RADII[i])*.58,13.,31.)
 		if xy.distance_squared_to(w.land.SITES[i])<reserve*reserve:return "给据点和航标留出通道"
 	if built and Vector2(p.x-origin.x,p.z-origin.z).length()<10.7:return "离旧址太近，走远些再迁移"
 	if w.tent_pos!=null and p.distance_to(w.tent_pos)<9.1:return "与营火保持距离"

@@ -1,0 +1,297 @@
+extends RefCounted
+const Bounds=preload("res://scripts/range_limits.gd")
+const Machine=preload("res://scripts/rainbird.gd")
+const Pack=preload("res://scripts/pack.gd")
+const LIMIT=180.
+const START=[4,4,0,3,2,1,2,1,0,0,4,2,2,3]
+var w
+var g
+var rig
+var motors=[]
+var active=false
+var called=false
+var beam=true
+var pos=Vector3.ZERO
+var yaw=0.
+var look=0.
+var pitch=-.211
+var idle=0.
+var steer=0.
+var speed=0.
+var vertical=0.
+var floating=false
+var splash_timer=0.
+var tracks
+var terrain=0
+const CONTACT=["越野","压雪","浮渡","桥面","公路","腾空"]
+var paused=false
+var cargo=START.duplicate()
+var query=PhysicsRayQueryParameters3D.new()
+
+func _init(world):
+	w=world
+	g=w.g
+	rig=Machine.new(w.root)
+	tracks=preload("res://scripts/tireprint.gd").new(w)
+	rig.body.visible=false
+	query.exclude=[w.land.geo.get_rid(),g.player.get_rid()]
+	query.collision_mask=1
+	for flavor in ["idle","rev"]:
+		var engine=AudioStreamPlayer.new()
+		engine.stream=load("res://assets/touring/"+flavor+".ogg")
+		engine.stream.loop=true
+		engine.volume_db=-44
+		g.add_child(engine)
+		motors.append(engine)
+
+func state():
+	var data={"called":called,"pos":pos,"yaw":yaw,"active":active,"lamp":beam,"mirrors":rig.mirrors,"cargo":cargo.duplicate()}
+	if not g.camp.enabled:data["pack"]=g.camp.d.pack.duplicate()
+	return data
+
+func restore(data):
+	stop()
+	cargo=data.get("cargo",START).duplicate()
+	while cargo.size()<Pack.MASS.size():cargo.append(0)
+	if not g.camp.enabled:
+		g.camp.d.pack=data.get("pack",g.camp.d.pack).duplicate()
+		while g.camp.d.pack.size()<Pack.MASS.size():g.camp.d.pack.append(0)
+		while g.camp.d.wear.size()<g.CAP.size():g.camp.d.wear.append(100.)
+	called=data.get("called",false)
+	rig.body.visible=called
+	rig.mirrors=data.get("mirrors",true)
+	if not called:return
+	pos=Bounds.clamp_position(data.pos,3.)
+	yaw=data.get("yaw",0.)
+	beam=data.get("lamp",true)
+	pos.y=surface(pos)
+	_pose(0.)
+	if data.get("active",false) and not w.riding():mount()
+
+func weight():
+	var total=0.
+	for i in Pack.MASS.size():total+=cargo[i]*Pack.MASS[i]
+	return total
+
+func set_paused(value):
+	paused=value
+	for engine in motors:engine.stream_paused=value
+
+func _blocked(a,b):
+	query.from=a
+	query.to=b
+	return not g.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+func water(p):
+	return maxf(-8.,maxf(w.rivers.wet_level(p),w.westalpine.wet_level(p)))
+
+func surface(p):
+	var y=maxf(w.height(p.x,p.z),water(p)-.118)
+	var delta=p-w.rivers.BRIDGE
+	if absf(delta.x)<13. and absf(delta.z)<24. and delta.y> -1.8:
+		var q=delta.rotated(Vector3.UP,-w.rivers.YAW)
+		if absf(q.x)<2.923 and absf(q.z)<22.1:
+			y=maxf(y,w.rivers.BRIDGE.y-.257*maxf(0.,absf(q.z)-20.))
+	return y
+
+func contact():
+	if w.rivers.standing_on_bridge(pos):return 3
+	if pos.y>surface(pos)+.77:return 5
+	if floating:return 2
+	if w.land.apron(pos.x,pos.z):return 4
+	if pos.z< -1480. or pos.y>(334. if pos.x< -1740. else 151.):return 1
+	return 0
+
+func nearby():
+	return called and not active and g.player.position.distance_to(pos)<3.51
+
+func summon():
+	var here=g.player.position
+	if w.stays.inside or (w.alpine and w.alpine.inside(here)) or (w.southtown and w.southtown.inside(here)) or w.hearth.inside(here) or w.studio.inside(here) or w.hollow.inside_now or w.wayhouse.inside(here) or w.lookout.sheltered() or w.in_battle():
+		g.notice("去室外空地按 8 召回摩托，战斗时暂不能调车")
+		return
+	var f=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
+	for a in [.32,-.32,1.29,-1.29,PI]:
+		var p=here+f.rotated(Vector3.UP,a)*2.28
+		p.y=surface(p)
+		if not Bounds.contains(p,3.) or absf(here.y-p.y)>2.13:continue
+		if _blocked(here+Vector3.UP,p+Vector3.UP) or _blocked(p+Vector3.UP*.65-f*1.13,p+Vector3.UP*.65+f*1.13):continue
+		pos=p
+		yaw=g.yaw+(.65 if a>0 else -.65)
+		called=true
+		rig.body.visible=true
+		_pose(.0)
+		g.notice("雨燕   /   E 骑行     I 货箱     油量不限     可自动涉水",3.)
+		g.sound("load",-6,.76,pos)
+		g.save()
+		return
+	g.notice("车位太窄，换一处空地试试")
+
+func mount():
+	active=true
+	w.binoculars=false
+	w.in_water=false
+	w.rivers.depth=0.
+	w.wayhouse.cancel()
+	g.player.velocity=Vector3.ZERO
+	g.run=0.
+	g.ads=false
+	g.burst=0
+	g.reload_time=0.
+	g.arms.visible=false
+	look=0.
+	pitch=-.211
+	speed=0.
+	steer=0.
+	vertical=0.
+	_pose(0.)
+	if not g.testing:
+		for engine in motors:
+			engine.stream_paused=false
+			engine.play()
+	g.sound("metal",-10,.92)
+
+func stop():
+	if not active:return
+	active=false
+	tracks.break_line()
+	for engine in motors:engine.stop()
+	speed=0.
+	steer=0.
+	vertical=0.
+	pos.y=surface(pos)
+	_pose(0.)
+	g.arms.visible=true
+	g.cam.fov=69.
+	g.pitch=-.163
+	g.yaw=yaw
+	g.player.velocity=Vector3.ZERO
+	g.update_cam()
+
+func dismount():
+	if absf(speed)>3. or pos.y>surface(pos)+.58:
+		g.notice("按住空格停稳，再按 E 下车")
+		return
+	for angle in [PI*.5,-PI*.5,PI,.0]:
+		var p=pos+Vector3.RIGHT.rotated(Vector3.UP,yaw+angle-PI*.5)*1.49
+		p.y=surface(p)+.21
+		if _blocked(pos+Vector3.UP,p+Vector3.UP) or _blocked(p,p+Vector3.UP*1.86) or absf(p.y-pos.y)>1.95:continue
+		g.player.position=p
+		stop()
+		g.sound("step",-4,.87)
+		g.save()
+		return
+	g.notice("车边没有空位，稍微挪动后下车")
+
+func key(code):
+	if code==KEY_I and (active or nearby()):
+		if absf(speed)>1.:g.notice("按空格停稳后再整理货箱")
+		else:g.camp.packs.open("bike","雨燕货箱")
+		return true
+	if active:
+		if code==KEY_E:dismount()
+		if code==KEY_V:
+			rig.mirrors=not rig.mirrors
+			g.notice("实时后视镜已开启" if rig.mirrors else "实时后视镜已关闭")
+		if code==KEY_F:
+			beam=not beam
+			g.sound("click",-8)
+		if code==KEY_8:
+			look=0.
+			pitch=-.211
+		return true
+	if code==KEY_8:
+		summon()
+		return true
+	if code==KEY_E and nearby():
+		mount()
+		return true
+	return false
+
+func mouse(rel):
+	look=clampf(look-rel.x*.00215*g.sens,-1.95,1.95)
+	pitch=clampf(pitch-rel.y*.00215*g.sens,-.97,.69)
+	idle=.97
+
+func _pose(dt):
+	var f=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+	var r=Vector3.RIGHT.rotated(Vector3.UP,yaw)
+	var slope=atan2(surface(pos+f*.797)-surface(pos-f*.751),1.548)
+	var bank=atan2(surface(pos+r*.39)-surface(pos-r*.39),.78)
+	floating=water(pos)>w.height(pos.x,pos.z)+.115
+	rig.beam.visible=active and beam
+	if w.rivers.standing_on_bridge(pos):floating=false
+	terrain=contact()
+	rig.pose(pos,yaw,speed,slope,bank,steer,active,floating,dt)
+	if not active:return
+	g.player.position=pos+Vector3.UP*.13
+	g.yaw=yaw+look
+	g.pitch=pitch
+	rig.eye(g.cam,look,pitch,speed,g.clock_s)
+
+func _move(dt,dir):
+	var delta=dir*speed*dt
+	var q=Bounds.clamp_position(pos+delta,3.)
+	if maxf(absf(q.x),absf(q.z))<83. or q.distance_squared_to(pos)<delta.length_squared()*.24:return false
+	var road=surface(q)
+	q.y=maxf(road,pos.y+vertical*dt)
+	var ahead=signf(speed)*dir*.86
+	var side=dir.cross(Vector3.UP)*.27
+	for offset in [side,-side,Vector3.ZERO]:
+		var rise=offset+Vector3.UP*(1.4 if offset==Vector3.ZERO else .64)
+		if _blocked(pos+rise,q+rise+ahead):return false
+	if q.y<=road+.001:
+		if vertical< -3.:rig.bump=minf(.132,-vertical*.014)
+		vertical=clampf((q.y-pos.y)/dt,-8.,3.)
+	else:vertical-=dt*26.
+	pos=q
+	return true
+
+func step(dt):
+	var forward=g.down(KEY_W)
+	var reverse=g.down(KEY_S)
+	var boost=forward and g.down(KEY_SHIFT)
+	var brake=g.down(KEY_SPACE) or (reverse and speed>0.) or (forward and speed<0.)
+	var top=75. if boost else 34.
+	var target=0. if brake else (top if forward else (-7. if reverse else 0.))
+	var rate=39. if brake else (5.6 if target==0. else (22. if boost else 13.))
+	# Shorter stopping distances on hard surfaces. Full throttle remains
+	# available with both panniers full, even in water and on snowy passes.
+	var grip=[1.,.78,.88,.94,1.06,.21][terrain]
+	var load_response=1.-.094*weight()/LIMIT
+	rig.braking=brake and absf(speed)>1.
+	speed=move_toward(speed,target,dt*rate*grip*load_response)
+	steer=move_toward(steer,float(g.down(KEY_A))-float(g.down(KEY_D)),dt*4.8)
+	yaw=wrapf(yaw+steer*dt*signf(speed)*minf(absf(speed)*.42,2.33/(1.+absf(speed)*.039)),-PI,PI)
+	var dir=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+	var steps=maxi(1,ceili(absf(speed)*dt/.38))
+	for i in steps:
+		if not _move(dt/steps,dir):
+			if absf(speed)>5.:
+				rig.bump=.12
+				g.sound("metal",-6,.68,pos)
+			speed=0.
+			break
+	idle-=dt
+	if idle<0 and absf(speed)>4.:
+		look=lerpf(look,0.,minf(1.,dt*2.82))
+		pitch=lerpf(pitch,-.202,minf(1.,dt*1.94))
+	_pose(dt)
+	tracks.trail(pos,yaw,speed,terrain,rig.braking)
+	splash_timer-=dt
+	if floating and absf(speed)>1. and splash_timer<=0.:
+		w.rivers.wake(pos-dir*.89,1.74)
+		splash_timer=.175
+	var load_factor=smoothstep(0.,19.,absf(speed))
+	var rpm=clampf(fmod(absf(speed),11.)/11.+.15*load_factor,0.,1.)
+	motors[0].volume_db=-13.-load_factor*23.
+	motors[0].pitch_scale=.91+load_factor*.4
+	motors[1].volume_db=-37.+load_factor*24.
+	motors[1].pitch_scale=lerpf(motors[1].pitch_scale,.78+rpm*.47+(.17 if boost else 0.),minf(1.,dt*6.9))
+
+func draw(u):
+	u.box(1135,32,430,76,Color("07161ae3"))
+	u.txt("雨燕   /   "+CONTACT[terrain]+"      燃料  ∞     货箱  %.1f / 180 kg"%weight(),1156,64,18,u.GREEN)
+	u.bar(1157,84,384,4,absf(speed)/75.,u.AMBER)
+	u.box(305,818,990,51,Color("07161ae3"))
+	u.txt("%03d km/h     W S 行驶   A D 转向   Shift 加速   空格 刹车   F 灯   V 后视镜   I 货箱   E 下车"%roundi(absf(speed)*3.6),800,851,20,u.WHITE,u.cn,1)

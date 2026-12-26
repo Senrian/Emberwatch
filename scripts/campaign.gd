@@ -350,6 +350,8 @@ func action(cmd):
 			g.menu("")
 		"item":packs.selected=n
 		"take":packs.transfer(true)
+		"unload":packs.transfer(true,true)
+		"load":packs.transfer(false,true)
 		"leave":packs.transfer(false)
 		"give":packs.donate(n)
 		"stow":packs.stow()
