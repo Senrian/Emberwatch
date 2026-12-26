@@ -234,3 +234,68 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Snowbound trades and homes, v2.3
+
+The following household props and tools are from Poly Haven, distributed under CC0 1.0.
+https://polyhaven.com/license
+Original meshes were optimized with gltfpack and converted for use in Godot.
+https://polyhaven.com/a/ArmChair_01
+https://polyhaven.com/a/bench_vice_01
+https://polyhaven.com/a/binder_notebook
+https://polyhaven.com/a/carved_wooden_plate
+https://polyhaven.com/a/cross_pein_hammer
+https://polyhaven.com/a/dining_chair_02
+https://polyhaven.com/a/drawer_cabinet
+https://polyhaven.com/a/food_apple_01
+https://polyhaven.com/a/food_ginger_01
+https://polyhaven.com/a/handsaw_wood
+https://polyhaven.com/a/lantern_chandelier_01
+https://polyhaven.com/a/long_life_food
+https://polyhaven.com/a/metal_toolbox
+https://polyhaven.com/a/planter_pot_clay
+https://polyhaven.com/a/pot_enamel_01
+https://polyhaven.com/a/potted_plant_01
+https://polyhaven.com/a/Rockingchair_01
+https://polyhaven.com/a/seadogs_compass
+https://polyhaven.com/a/throw_pillows_01
+https://polyhaven.com/a/vintage_cabinet_01
+https://polyhaven.com/a/vintage_electric_kettle
+https://polyhaven.com/a/wicker_basket_01
+https://polyhaven.com/a/wine_bottles_01
+https://polyhaven.com/a/wooden_bookshelf_worn
+https://polyhaven.com/a/wooden_bowl_01
+https://polyhaven.com/a/wooden_bucket_02
+https://polyhaven.com/a/wooden_cutting_board
+https://polyhaven.com/a/wooden_spoon
+https://polyhaven.com/a/wooden_stool_01
+
+The six Cedar residents in assets/locals use the Microsoft Rocketbox Avatar Library.
+https://github.com/microsoft/Microsoft-Rocketbox
+Source conversions from Avatar Studio by Rohit Biradar
+https://github.com/memoriesrohit/avatar-studio/tree/2fd9ec82fbe1613d40ae38aadcca3f410725f740
+Ethan, Mei, Noah, Carlos, Hannah and Ryan use their original outfits.
+This distribution retains four animations and six facial shapes, converts WebP textures for the engine, and uses custom gesture and expression controls.
+
+MIT License
+
+Copyright (c) 2026 Rohit Biradar
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -140,6 +140,16 @@ func solid(pos,size,parent=null,rot=Vector3.ZERO):
 	main.add_child(node)
 	return node
 
+# A solid inner core avoids false occlusion around windows and door jambs.
+func occlude(pos,size,rot=Vector3.ZERO):
+	if DisplayServer.get_name()=="headless":return
+	var volume=BoxOccluder3D.new()
+	volume.size=size
+	var n=OccluderInstance3D.new()
+	n.occluder=volume
+	n.transform=frame*Transform3D(Basis.from_euler(rot),pos)
+	root.add_child(n)
+
 func label3(txt,p,px,col="ffeed0",angle=0.0,light=true):
 	var l = Label3D.new()
 	l.font = font
@@ -171,7 +181,11 @@ func lamp(pos,col,energy,r):
 var scenes={}
 func model(n,p,ang=0.0,sz=Vector3.ONE,limit=76.0,parent=null):
 	if not scenes.has(n):
-		scenes[n]=load(A+("north/"+n.substr(1) if n.begins_with("@") else "models/"+n)+".glb")
+		var asset="models/"+n
+		if n.begins_with("@"):asset="north/"+n.substr(1)
+		if n.begins_with("+"):asset="settlement/"+n.substr(1)
+		if n.begins_with("~"):asset="locals/"+n.substr(1)
+		scenes[n]=load(A+asset+".glb")
 	var m=scenes[n].instantiate()
 	(parent if parent else root).add_child(m)
 	var tr=Transform3D(Basis(Vector3.UP,ang).scaled_local(sz),p)

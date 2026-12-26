@@ -109,6 +109,7 @@ func _draw():
 			"map":map_panel()
 			"atlas":g.frontier.map_panel(self)
 			"watch":g.frontier.outpost.draw(self)
+			"carpentry":g.frontier.hearth.trades.panel(self)
 			"sleep":g.frontier.hearth.bed_menu(self)
 			"skills":talents()
 			"cheat":cheats()
@@ -155,7 +156,7 @@ func home():
 	btn("exit","退出游戏",306,790,194,44,false,"×",18)
 	txt("SECTOR   01    /    BEI'AN       +       36° 04' N     120° 19' E",103,853,16,ASH,nums)
 	txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
-	txt("GODOT   4.8     ·     V2.2",1492,842,16,WHITE,nums,2,true)
+	txt("GODOT   4.8     ·     V2.3",1492,842,16,WHITE,nums,2,true)
 
 func settlement():
 	box(36,38,332,76,BG)

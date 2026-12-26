@@ -34,6 +34,10 @@ void vertex(){
 	strength*=density*(1.-smoothstep(7.8,9.5,abs(loc.y)));
 	vec3 inside=abs(CAMERA_POSITION_WORLD+loc-cabin);
 	if(inside.x<5.6 && inside.y<5.1 && inside.z<4.6)strength=0.;
+	vec3 town=CAMERA_POSITION_WORLD+loc-cabin;
+	float z=abs(town.z-11.);
+	float roof=abs(abs(town.x)-22.);
+	if (roof<3.64 && min(z,abs(z-18.))<4.32 && town.y<5.74 && town.y>-.5)strength=0.;
 }
 void fragment(){
 	vec2 coord=UV*2.-1.;

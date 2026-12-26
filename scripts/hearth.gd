@@ -9,7 +9,9 @@ var center
 var door
 var gate
 var open=false
-var flame
+var logfire
+var tracks
+var trades
 var firelight
 var chimney=[]
 var extras=[]
@@ -44,6 +46,9 @@ func _init(world):
 	cabin()
 	yard()
 	trimmings()
+	trades=preload("res://scripts/trades.gd").new(self)
+	logfire=preload("res://scripts/logfire.gd").new(self)
+	tracks=preload("res://scripts/snowprints.gd").new(self)
 	soundscape()
 	k.flush()
 	refresh()
@@ -100,6 +105,7 @@ func village():
 		for s in [-1,1]:
 			var width=31.25 if wall==0 else 34.
 			var mid=s*(34.-width*.5)
+			k.occlude(Vector3(mid,1.98,34),Vector3(width-.04,4.03,.48))
 			block(Vector3(mid,1.35,34),Vector3(width,2.9,.84),"b8b8b4","block")
 			block(Vector3(mid,3.4,34),Vector3(width,1.34,.58),"83563e")
 			k.b(Vector3(mid,4.11,34),Vector3(width,.21,.98),"eff3f8","frost")
@@ -136,14 +142,6 @@ func village():
 	for j in 16:
 		k.part(gate,Vector3(j*.356-2.67,2.2,0),Vector3(.344,4.45,.25),k.mats.timber)
 	for h in [.36,2.31,4.12]:k.part(gate,Vector3(0,h,0),Vector3(5.76,.18,.31),k.mats.rust)
-	for s in [-1,1]:
-		for j in 3:
-			var place=center+Vector3(22*s,0,-19+j*18)
-			w.places.lodge(place,-s*PI/2.,(j+int(s>0))%3,true)
-			k.at(place,-s*PI/2.)
-			lantern(Vector3(1.28,.24,3.62),1.26)
-			k.b(Vector3(0,3.4,3.44),Vector3(4.2,.62,.16),"593826","timber")
-			k.label3(["伐木工坊","北地食堂","雪橇驿站","守夜人之家","药草铺","供暖站"][j+3*int(s>0)],Vector3(0,3.42,3.53),.345,"ffdfab")
 	k.at(center)
 	for side in [-1,1]:
 		for j in 3:
@@ -164,8 +162,6 @@ func village():
 		var angle=TAU*i/9
 		var p=Vector3(cos(angle)*1.25,.04,16+sin(angle)*1.25)
 		prop("@boulder_01",p,.77*i,.36)
-	prop("@dead_tree_trunk",Vector3(.21,.08,16),.55,1.4)
-	k.part(w.root,center+Vector3(0,.57,16),Vector3(1.31,1.71,1.31),g.burn_material(),"ball").cast_shadow=0
 	light(Vector3(0,1.52,16),6.,10.,"ff8d43")
 	for x in [-4,4]:
 		for j in 26:
@@ -175,6 +171,8 @@ func village():
 func window_panel(x,z,side=1):
 	# Solid glass and timber mullions leave a real sightline across the snow.
 	var pos=Vector3(x,1.84,z)
+	k.occlude(Vector3(x,.57,z),Vector3(4.35,1.11,.29))
+	k.occlude(Vector3(x,3.24,z),Vector3(4.35,1.11,.29))
 	block(Vector3(x,.57,z),Vector3(4.4,1.15,.34),"8c6746")
 	block(Vector3(x,3.24,z),Vector3(4.4,1.17,.34),"866245")
 	k.solid(pos,Vector3(4.32,1.68,.13))
@@ -194,6 +192,7 @@ func cabin():
 	for s in [-1,1]:
 		window_panel(3.17*s,-4.25,-1)
 		window_panel(3.17*s,4.25,1)
+		k.occlude(Vector3(s*5.34,1.94,0),Vector3(.31,3.82,8.64))
 		block(Vector3(s*5.34,1.94,0),Vector3(.36,3.88,8.74),"986f4e")
 		for j in 15:
 			k.b(Vector3(s*5.33,.25+j*.249,0),Vector3(.47,.292,8.82),"825936" if j%3 else "775034","trim","round",Vector3(PI/2.,0,0))
@@ -201,6 +200,7 @@ func cabin():
 			for x in [1.08,5.31]:
 				k.b(Vector3(s*x,2.02,z),Vector3(.224,4.1,.56),"4b3423","trim")
 		var r=Vector3(0,0,-s*.441)
+		k.occlude(Vector3(3.02*s,5.17,0),Vector3(6.88,.16,10.3),r)
 		k.b(Vector3(3.02*s,5.17,0),Vector3(6.91,.22,10.32),"492d24","timber","box",r)
 		k.b(Vector3(3.02*s,5.35,0),Vector3(6.98,.244,10.47),"ddecff","frost","box",r)
 		for i in range(-5,6,2):
@@ -261,9 +261,6 @@ func fireplace():
 			k.b(p+Vector3(.59,.485+i*.227,s*1.29),Vector3(.107,.212,.555),"8e7765","coal")
 	block(p+Vector3(.03,2.16,0),Vector3(1.12,.85,3.12),"7e6551","block")
 	k.b(p+Vector3(.09,2.57,0),Vector3(1.54,.19,3.49),"754833","trim")
-	for j in 7:prop("@dead_tree_trunk",p+Vector3(.27,.39+.047*j,.21*sin(j*4.)),.9+j*.145,.47)
-	flame=k.part(w.root,k.frame*(p+Vector3(.27,.89,0)),Vector3(.71,1.25,1.76),g.burn_material(),"ball")
-	flame.cast_shadow=0
 	for i in 9:
 		k.b(p+Vector3(.87,.58,i*.24-.96),Vector3(.034,.48,.034),"382e26","steel","pipe")
 	k.b(p+Vector3(.87,.804,0),Vector3(.07,.052,2.16),"44352e","steel")
@@ -389,6 +386,7 @@ func prop_in(group,id,p,yaw,scale):
 	k.model(id,p,yaw,Vector3.ONE*scale,84,group)
 
 func refresh():
+	tracks.reset()
 	for i in 3:
 		extras[i].visible=w.outpost.built[i]
 		trinkets[i].visible=(20+i) in w.outpost.visited
@@ -399,6 +397,8 @@ func refresh():
 	inside_mix=0.
 
 func stop():
+	trades.stop()
+	tracks.reset()
 	for s in ambient:s.stop()
 	active=false
 
@@ -417,7 +417,7 @@ func soundscape():
 
 func footstep():
 	if not g.player.is_on_floor():return true
-	var plank=inside(g.player.position)
+	var plank=inside(g.player.position) or trades.room>=0 or trades.built[3] and g.player.position.z<center.z-25. and g.player.position.y>center.y+.32 and protected(g.player.position)
 	if not plank and g.player.position.z> -1070. and g.player.position.y<144.:return false
 	foot=(foot+randi_range(1,3))%4
 	g.sound(("oak" if plank else "snow")+str(foot),-11 if plank else -10,randf_range(.923,1.06))
@@ -426,7 +426,7 @@ func footstep():
 func mix_sound(dt):
 	if g.testing:return
 	var p=g.player.position
-	inside_mix=move_toward(inside_mix,1. if inside(p) else 0.,dt*1.72)
+	inside_mix=move_toward(inside_mix,1. if inside(p) or trades.room>=0 else 0.,dt*1.72)
 	var north=smoothstep(850,1280,-p.z)
 	var warmth=clampf(1.-p.distance_to(center+HOUSE+Vector3(-3.6,1.,-.63))/12.,0.,1.)
 	var gains=[north*(1.-inside_mix*.89)*(.13 if w.flight.active else 1.),warmth*(.22+.78*inside_mix)]
@@ -437,13 +437,18 @@ func mix_sound(dt):
 		s.volume_db=move_toward(s.volume_db,linear_to_db(maxf(.0009,level*[.27,.88][i])),dt*31.)
 		if s.volume_db< -55. and level<.005 and s.playing:s.stop()
 	g.air_loop.volume_db=-22.-inside_mix*19.-north*3.
-	if w.weather.bed.playing:w.weather.bed.volume_db-=inside_mix*6.
+	if w.weather.bed.playing:w.weather.bed.volume_db=maxf(-60.,w.weather.bed.volume_db-inside_mix*6.)
 
 func focus():
 	hot=""
 	description=""
 	var p=g.player.position-center
 	if w.riding() or not protected(g.player.position,4.):return
+	var label=trades.focus()
+	if label!="":
+		hot="shop"
+		description=label
+		return
 	var h=p-HOUSE
 	if absf(h.z-4.25)<2.24 and absf(h.x)<1.81:
 		hot="door"
@@ -471,6 +476,7 @@ func interact():
 	if hot=="":return false
 	var c=g.camp
 	match hot:
+		"shop":trades.interact()
 		"door":
 			open=not open
 			g.sound("oak1",-8,.73)
@@ -550,6 +556,9 @@ func bed_menu(u):
 
 func step(dt):
 	clock+=dt
+	trades.step(dt)
+	logfire.step(dt)
+	tracks.step(dt)
 	mix_sound(dt)
 	var p=g.player.position-center
 	var town=protected(g.player.position)
@@ -566,7 +575,6 @@ func step(dt):
 		if open and p.distance_to(HOUSE+Vector3(0,0,4.25))>5.6:open=false
 		if not open and absf(p.z+7.75)<.53 and absf(p.x)<1.19:open=true
 		door.rotation.y=move_toward(door.rotation.y,1.54 if open else 0.,dt*2.5)
-		flame.scale.y=1.22+.085*sin(clock*14.1)
 		firelight.light_energy=4.1+.26*sin(clock*17.42)+.41*cos(clock*9.67)
 		for i in walkers.size():
 			var pair=walkers[i]
@@ -589,15 +597,16 @@ func draw(u):
 	var in_house=inside(g.player.position)
 	u.box(1324,31,241,78,Color("0a1d20df"))
 	u.box(1324,31,3,78,u.GREEN)
-	u.txt("松火小屋" if in_house else "雪松镇",1345,65,22)
+	u.txt(trades.TRADES[trades.room] if trades.room>=0 else ("松火小屋" if in_house else "雪松镇"),1345,65,22)
+	trades.draw(u)
 	u.txt("安全",1546,64,18,u.GREEN,u.cn,2)
 	u.txt("B   建设    ·    O   守备",1345,93,16,u.ASH)
 	if hot!="":
 		var wide=maxf(290.,u.cn.get_string_size(description,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+106)
 		u.box(800-wide*.5,545,wide,47,Color("07171cf0"))
 		u.txt("E    "+description,800,576,18,u.GREEN,u.cn,1)
-	elif not in_house:
-		u.txt("松火小屋在北侧    ·    南门靠近后自动升起",800,842,17,u.WHITE,u.cn,1,true)
+	elif not in_house and trades.room<0:
+		u.txt("西北角伐木工坊    ·    B 建设    ·    靠近两侧商铺按 E 开门",800,842,17,u.WHITE,u.cn,1,true)
 	if w.radio_t>0. and w.radio.begins_with("南门"):
 		u.box(1102,182,463,133,u.BG)
 		for i in 3:u.txt(w.radio.split("\n")[i],1122,216+33*i,17,u.AMBER if i==0 else u.WHITE)

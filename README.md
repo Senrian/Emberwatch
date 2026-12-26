@@ -6,6 +6,21 @@
 
 ![北境长垣夜空](docs/aurora.png)
 
+## 2.3 冬日来客
+
+标题按 **O** 到雪松镇。西北角的伐木工坊里，靠近锯台俯身看手锯，按 **E** 将 10 个零件做成 2 个松木构件。做两次，在商铺里按 **B**，就能给镇北添一座观星廊。等到天黑，沿木梯上墙，转动望远镜寻找星潮鳐。
+
+| 北地食堂 | 北墙观星廊 |
+| --- | --- |
+| ![北地食堂](docs/dining.png) | ![北墙观星廊](docs/belvedere.png) |
+| **火炉旁的摇椅** | **极光下的天文镜** |
+| ![松火小屋](docs/reading.png) | ![天文镜](docs/telescope.png) |
+
+- 两条街上的六间店都有可开关的门、透光的霜窗和各自的店主。看店主可以聊天，看柜台可以干活，窗边还备着物资、图纸和电台。
+- 在食堂煮汤、领路粮，去驿站给雪靴打蜡，到药草铺研药，去供暖站灌热水。守夜人帮你校准罗盘，标出尚未记录的景点。
+- 用构件搭建阅读角、花窗、药草烘架和观星廊。建成后可以坐下看书、增加补给、敲响星铃，或转动镜筒观星。
+- 踩过雪面会留下鞋底纹路，降雪会逐渐填平足迹。室内外炉火重新制作了燃烧的木柴、炭缝、火星和轻烟。
+
 ## 2.2 雪松镇
 
 标题按 **O** 进入远行档，直接抵达长垣东侧的雪松镇。门廊下按 E 开门，床边选择醒来的时间，壁炉旁可以烤鱼。到了晚上，带着望远镜去屋外寻找星潮鳐。
@@ -34,7 +49,7 @@
 - **追踪与安抚**　步行按 N 观察蹄印或爪印。骑马停稳后按 H 轻拍马颈，恢复坐骑体力。
 - **风雨和营火**　M 查看目的地天气。剧情或远行模式下按 B 扎营，雨水会积存在营地。按 U 装取生水，按 I 用滤芯过滤。
 
-2.2 沿用 2.0 和 2.1 的本地存档。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
+2.3 可读取 2.0 至 2.2 的本地存档。建议升级前手动保存进度，升级后避免用旧版覆盖同一档位。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
 
 ## 游戏实机
 
@@ -91,12 +106,13 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 
 ## 运行测试
 
-完成首次导入后，在项目根目录运行。三组测试只使用专门的验证存档。完成标记中的 `failures 0` 表示全部通过。
+完成首次导入后，在项目根目录运行。四组测试只使用专门的验证存档。完成标记中的 `failures 0` 表示全部通过。
 
 ```powershell
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=tests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=wtests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ctests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ttests
 ```
 
 ## 存档
@@ -113,6 +129,7 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 | `frontier.gd`、`landscape.gd`、`places.gd`、`woodland.gd` | 大地图、地貌、聚落和植被 |
 | `flight.gd`、`sailing.gd`、`angling.gd`、`wildlife.gd`、`rider.gd`、`ecology.gd` | 空中巡航、航海、垂钓、坐骑和生态 |
 | `bastion.gd`、`relics.gd` | 长垣守夜、裂谷与墓地 |
+| `trades.gd`、`shop_art.gd`、`belvedere.gd`、`snowprints.gd`、`logfire.gd` | 商铺、工艺、扩建、雪印和炉火 |
 | `hearth.gd`、`outpost.gd`、`wallbattery.gd` | 雪松镇、家园建设、护卫与自动防守 |
 | `pilgrimage.gd`、`aurora_stag.gd`、`skyray.gd` | 北境探索、灵鹿和星潮鳐 |
 | `assets/` | 网格、动画、纹理、声效、配乐和地形数据 |

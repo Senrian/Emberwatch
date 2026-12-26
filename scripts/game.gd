@@ -949,6 +949,11 @@ func preparing():
 
 func action(s):
 	if loading:return
+	if s.begins_with("expand_"):
+		if frontier.enabled and frontier.hearth.protected(player.position):
+			if s=="expand_plans":frontier.hearth.trades.plans()
+			else:frontier.hearth.trades.construct(int(s[-1]))
+		return
 	if s.begins_with("post_"):
 		frontier.outpost.action(s)
 		return
@@ -1091,7 +1096,7 @@ func _input(e):
 		if key==KEY_F8:action("fun")
 		return
 	if page in ["lost","won","help","restart","restore"]:return
-	if key==KEY_O and page in ["","war","pause","map","atlas","watch"] and not camp.field.active:
+	if key==KEY_O and page in ["","war","pause","map","atlas","watch","carpentry"] and not camp.field.active:
 		menu("" if page=="watch" else "watch")
 		return
 	if page=="" and key==KEY_F7:
@@ -1170,7 +1175,8 @@ func move_player(d):
 		if camp.d.injury>0:speed*=.89
 		if minf(camp.d.hunger,camp.d.thirst)<20:speed*=.72
 		if camp.packs.timer>0:speed*=.43
-	stamina=clampf(stamina+d*(-13.0 if sprint else 16.0),0,100)
+	var drain=6.5 if frontier.enabled and frontier.hearth.trades.wax>0. else 13.
+	stamina=clampf(stamina+d*(-drain if sprint else 16.0),0,100)
 	player.velocity.x=move_toward(player.velocity.x,move.x*speed,d*55)
 	player.velocity.z=move_toward(player.velocity.z,move.z*speed,d*55)
 	player.velocity.y=maxf(-27,player.velocity.y-d*19)
@@ -1279,6 +1285,9 @@ func _notification(what):
 
 func verify():
 	await get_tree().create_timer(.4).timeout
+	if mode in ["trades","ttests"]:
+		await preload("res://scripts/trade_check.gd").new().run(self)
+		return
 	if mode in ["cedar","ctests"]:
 		await preload("res://scripts/cedar_check.gd").new().run(self)
 		return

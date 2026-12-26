@@ -214,7 +214,7 @@ func lumber(p,ang):
 		k.model("@dead_tree_trunk",Vector3(2*s,0,0),1.37,Vector3.ONE*1.38)
 	k.model("@wooden_axe_02",Vector3(.22,.88,3.18),-.56,Vector3.ONE*1.35).rotate_object_local(Vector3.RIGHT,-.47)
 
-func lodge(p,a,palette,snow=false):
+func lodge(p,a,palette,snow=false,shop=false):
 	p=ground_point(p)
 	k.at(p,a)
 	footprint(p,6.1)
@@ -226,19 +226,31 @@ func lodge(p,a,palette,snow=false):
 	# Foundations sunk into the site. The vestibule and door stay open.
 	bulk(Vector3(0,-.756,0),Vector3(8.64,1.79,6.62),"a7a093","block")
 	k.b(Vector3(0,.152,0),Vector3(8.31,.06,6.52),"bea784","boards")
+	k.occlude(Vector3(0,1.81,-3.15),Vector3(8.29,3.31,.31))
+	k.occlude(Vector3(0,3.04,3.12),Vector3(8.31,.68,.295))
 	bulk(Vector3(0,1.81,-3.15),Vector3(8.33,3.33,.34),paint,walls)
 	bulk(Vector3(0,3.04,3.12),Vector3(8.38,.76,.32),paint,walls)
 	for s in [-1,1]:
+		k.occlude(Vector3(s*4,1.82,0),Vector3(.30,3.308,6.29))
+		k.occlude(Vector3(s*2.52,.55,3.12),Vector3(3.29,.82,.286))
 		bulk(Vector3(s*4,1.82,0),Vector3(.34,3.33,6.33),paint,walls)
-		bulk(Vector3(s*2.52,1.415,3.12),Vector3(3.34,2.55,.31),paint,walls)
+		if shop:
+			bulk(Vector3(s*2.52,.55,3.12),Vector3(3.34,.86,.31),paint,walls)
+			for x in [1.17,3.87]:
+				bulk(Vector3(s*x,1.81,3.12),Vector3(.65,1.68,.31),paint,walls)
+			k.solid(Vector3(s*2.52,1.81,3.12),Vector3(2.08,1.67,.084))
+			k.b(Vector3(s*2.52,2.585,3.12),Vector3(2.08,.17,.32),trim,"wood")
+		else:
+			bulk(Vector3(s*2.52,1.415,3.12),Vector3(3.34,2.55,.31),paint,walls)
 		for z in [-3.15,3.16]:k.b(Vector3(4.04*s,1.89,z),Vector3(.31,3.67,.34),tim,"boards")
 		for j in 8:k.b(Vector3(3.83*s,.5+j*.41,0),Vector3(.08,.034,6.3),trim,"wood")
 		k.b(Vector3(s*.83,1.36,3.13),Vector3(.18,2.52,.41),tim,"boards")
-		k.b(Vector3(s*2.46,1.752,3.297),Vector3(1.71,1.54,.135),trim,"wood")
-		k.b(Vector3(s*2.46,1.75,3.38),Vector3(1.52,1.39,.067),"26383c","glass")
-		for off in [-.42,0,.42]:
+		if not shop:
+			k.b(Vector3(s*2.46,1.752,3.297),Vector3(1.71,1.54,.135),trim,"wood")
+			k.b(Vector3(s*2.46,1.75,3.38),Vector3(1.52,1.39,.067),"26383c","glass")
+		for off in ([] if shop else [-.42,0,.42]):
 			k.b(Vector3(s*2.46+off,1.75,3.424),Vector3(.04,1.42,.037),"ab9377","wood")
-		for h in [1.35,1.93,2.39]:
+		for h in ([] if shop else [1.35,1.93,2.39]):
 			k.b(Vector3(s*2.46,h,3.426),Vector3(1.53,.045,.04),"ae937a","wood")
 		k.b(Vector3(s*2.46,.941,3.362),Vector3(1.94,.12,.42),"b9aa98","wall")
 		for sign in [-1,1]:
@@ -248,6 +260,7 @@ func lodge(p,a,palette,snow=false):
 			beam(Vector3(0,5.72,z),Vector3(4.08*s,3.3,z),.19,tim)
 		var tilt=Vector3(0,0,-s*.54)
 		var roof_pos=Vector3(s*2.308,4.433,0)
+		k.occlude(roof_pos,Vector3(5.53,.197,7.76),tilt)
 		bulk(roof_pos,Vector3(5.59,.253,7.79),cover,"slate",tilt)
 		for j in range(-8,9):
 			k.b(roof_pos+Vector3(0,.144,j*.48),Vector3(5.57,.06,.077),trim,"wood","box",tilt)
@@ -271,6 +284,13 @@ func lodge(p,a,palette,snow=false):
 	k.b(Vector3(-2.67,6.65,-1.68),Vector3(1.08,.245,1.02),"afa294","block")
 	k.b(Vector3(-2.67,6.95,-1.68),Vector3(.71,.56,.71),"5b5b57","rust","round")
 	k.b(Vector3(-2.67,7.23,-1.68),Vector3(.93,.18,.91),"695950","rust","cone")
+	if shop:
+		# Shops have their own furniture, doors, lighting and stove connections.
+		k.b(Vector3(.0,2.92,3.69),Vector3(2.56,.13,1.36),"6b4832","boards","box",Vector3(.18,0,0))
+		k.b(Vector3(.0,3.03,3.71),Vector3(2.6,.10,1.4),"dce6f1","frost","box",Vector3(.18,0,0))
+		for side in [-1,1]:
+			beam(Vector3(1.11*side,2.15,3.25),Vector3(1.11*side,2.79,4.04),.095,tim)
+		return
 	k.model("@barrel_stove",Vector3(-2.64,.18,-1.01),-.4,Vector3.ONE*1.37)
 	k.model("vintage_day_bed",Vector3(2.49,.184,-1.61),.11,Vector3.ONE*1.11)
 	k.model("wooden_table_02",Vector3(2.34,.18,1.46),0,Vector3.ONE*1.14)

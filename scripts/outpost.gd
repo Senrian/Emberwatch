@@ -425,5 +425,8 @@ func draw(u):
 	if w.enabled and w.bastion.handover_remaining>0:status="守军接防中    ·    剩余 %d 秒"%ceili(w.bastion.handover_remaining)
 	if hand:
 		u.btn("post_delegate","移交本轮防守",185,721,277,67,true,"",21)
+	elif w.enabled and w.hearth.protected(g.player.position):
+		u.btn("expand_plans","雪松镇扩建图纸",185,721,350,67,false,"4 项",21)
+		u.txt(last_order if last_order!="" else "去伐木工坊锯制松木构件",560,762,16,u.ASH)
 	else:u.txt(status,185,762,18,u.ASH)
 	u.btn("post_go","回到松火小屋",936,721,473,67,true,"雪松镇",22)

@@ -126,6 +126,7 @@ func state():
 	if enabled:
 		cabinet={"bastion":bastion.save_state(),"air":flight.save_state(),"boat":boat.save_state(),"fishing":fish.save_state(),"wild":wildlife.save_state()}
 		cabinet["pilgrimage"]=pilgrimage.save_state()
+		cabinet["trades"]=hearth.trades.state()
 		cabinet["ray"]={"seen":skyray.seen,"day":skyray.seen_today}
 	return {"enabled":enabled,"linked":linked,"found":found,"fauna":fauna,"hour":hour,"pin":selected,"modules":cabinet,"night":night_count,"tent":tent_pos,"rest":rest_cd,"music":soundtrack,"cold":cold,"weather":weather.save_state(),"outpost":outpost.save_state()}
 
@@ -180,12 +181,14 @@ func enter():
 	enabled=true
 	build()
 	root.visible=true
+	g.get_viewport().use_occlusion_culling=true
 	g.city.wind.visible=false
 	g.air_loop.volume_db=-22.
 	g.menu("")
 	bastion.load_state(cabinet.get("bastion",{}))
 	pilgrimage.load_state(cabinet.get("pilgrimage",{}))
 	hearth.refresh()
+	hearth.trades.restore(cabinet.get("trades",{}))
 	skyray.seen=cabinet.get("ray",{}).get("seen",false)
 	skyray.seen_today=cabinet.get("ray",{}).get("day",-1)
 	skyray.focus=0.
@@ -218,6 +221,7 @@ func leave():
 	cold=0.
 	enabled=false
 	root.visible=false
+	g.get_viewport().use_occlusion_culling=false
 	weather.stop()
 	hearth.stop()
 	pilgrimage.load_state(cabinet.get("pilgrimage",{}))
@@ -257,6 +261,7 @@ func travel(i):
 		g.save()
 		return
 	enter()
+	hearth.trades.stop()
 	g.menu("")
 	if wildlife.riding:wildlife.dismount()
 	if flight.active or i==1:flight.recall(flight.HOME)
@@ -284,7 +289,7 @@ func travel(i):
 		g.player.position=hearth.center+Vector3(0,.23,5.8)
 		g.pitch=.029
 		cold=0.
-		g.notice("雪松镇    /    北面亮灯的木屋是你的家     E 开门     O 守备与建设",5.)
+		g.notice("雪松镇    /    北面松火小屋    ·    两侧六家店可进    ·    E 开门    B 建设",5.)
 	elif i>=20:g.notice("走近探索地点，按 E 互动。完成探索可升级护卫。",4.)
 	else:g.notice("接入中继站后可补给、返回和重读电文",3.)
 	g.arms.visible=true
@@ -454,7 +459,8 @@ func key(code):
 		outpost.deploy()
 		return true
 	if code==KEY_B and hearth.protected(g.player.position):
-		g.menu("watch")
+		if hearth.trades.room>=0:hearth.trades.plans()
+		else:g.menu("watch")
 		return true
 	if code==KEY_Q and not in_battle():
 		outpost.toggle_escort()
@@ -798,7 +804,7 @@ func step(d):
 	pilgrimage.step(d)
 	outpost.step(d)
 	music_step(d)
-	var freezing=p.z< -1490. and not near_fire() and not close_beacon() and not riding() and not hearth.protected(p) and not wildlife.blessed() and not pilgrimage.warm()
+	var freezing=hearth.trades.heat<=0. and p.z< -1490. and not near_fire() and not close_beacon() and not riding() and not hearth.protected(p) and not wildlife.blessed() and not pilgrimage.warm()
 	cold=clampf(cold+d*(.72 if freezing else -4.3),0.,100.)
 	if cold>=100 and g.health>20:g.wound(1)
 	land.light(hour,p.x,p.z,p.y,bastion.active)
@@ -859,6 +865,7 @@ func draw(u):
 	if flight.active and flight.grounded:
 		u.txt("M  选择航点     ·     起飞后按 Q 巡航",1557,61,18,u.WHITE,u.cn,2,true)
 	if not walking:return
+	hearth.trades.buffs(u)
 	if hearth.protected(here):
 		hearth.draw(u)
 		skyray.draw(u)

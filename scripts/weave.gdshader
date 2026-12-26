@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode diffuse_burley;
+uniform vec3 rug : source_color = vec3(.419,.165,.133);
 void fragment(){
 	vec2 q=abs(UV-.5);
 	float edge=max(q.x,q.y);
-	vec3 red=vec3(.147,.023,.016);
+	vec3 red=rug;
 	vec3 ochre=vec3(.34,.151,.061);
 	vec3 navy=vec3(.014,.042,.049);
 	float thread=sin(UV.x*1625.)*cos(UV.y*1849.)*.095;
