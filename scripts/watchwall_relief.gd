@@ -92,9 +92,9 @@ func _add(start:Vector3,finish:Vector3,out:Vector3,progress):
 	unit.rotation.y=path.yaw
 	crew.append(path)
 
-# The imported arm keys start in a transition pose that folds both
-# forearms backwards for several frames on each loop. Blend through that
-# seam on private copies. Other residents keep their original animations.
+# The original arm and neck tracks contain some extreme rotations at
+# the transition into each cycle. Cross the boundary on a smooth arc
+# on private copies. Other residents keep their original animations.
 static func _gait(player):
 	var library=AnimationLibrary.new()
 	for name in ["idle","walk"]:
@@ -104,7 +104,7 @@ static func _gait(player):
 		for track in anim.get_track_count():
 			if anim.track_get_type(track)!=Animation.TYPE_ROTATION_3D:continue
 			var path=str(anim.track_get_path(track).get_concatenated_subnames())
-			if not ("Arm" in path or "Shoulder" in path or "Hand" in path):continue
+			if not ("Arm" in path or "Shoulder" in path or "Hand" in path or "Head" in path or "Neck" in path or "Spine" in path):continue
 			var a=anim.rotation_track_interpolate(track,anim.length-.0001)
 			var b=anim.rotation_track_interpolate(track,bridge)
 			for i in anim.track_get_key_count(track):

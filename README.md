@@ -2,9 +2,11 @@
 
 **你走得再远，雪松镇都有人给你留灯。**
 
-[![余烬防线 · 极光下的雪松镇。点击观看游戏预告](docs/town_gate.png)](https://github.com/Senrian/Emberwatch/releases/tag/v2.5)
+[![余烬防线 · 从白鹿河畔到雪松镇。点击下载实机预告](docs/emberwatch.gif)](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Trailer.mp4)
 
-[**下载 Windows 版**](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Windows-x64.zip)　 · 　[**看实机预告**](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Trailer.mp4)　 · 　[中文手册](玩法说明.txt)　 · 　[版本说明和校验值](https://github.com/Senrian/Emberwatch/releases/tag/v2.5)
+[**下载 Windows 版**](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Win64.zip)　 · 　[**看实机预告**](https://github.com/Senrian/Emberwatch/releases/download/v2.5/Emberwatch-v2.5-Trailer.mp4)　 · 　[中文手册](玩法说明.txt)　 · 　[版本说明和校验值](https://github.com/Senrian/Emberwatch/releases/tag/v2.5)
+
+预告在 Godot 内录制，部分镜头使用独立场景，安排了机位、动物位置和事件触发。
 
 出城时，把墙头交给哨兵。顺着白鹿河往下游走，听水声找瀑布，摇醒河对岸停摆的水轮机。也可以在林子里架起自己的前哨，让无人机盯着身后，腾出双手钓鱼、拍照。入夜后回家，把路上的一张相片挂在床头。
 
@@ -188,7 +190,7 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 | `atmosphere.gd`、`shoreline.gd`、`understory.gd` | 天空、波浪、潮间带与林下植被 |
 | `assets/` | 网格、动画、纹理、声效、配乐和地形数据 |
 
-表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。如需重建河谷，依次运行 `tools/watershed.py`、`tools/footchart.py` 、`tools/crags.py` 和 `tools/hollow.py`。这些命令会覆盖派生资源，普通构建可以直接使用已提交的文件。
+表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。如需重建河谷，依次运行 `tools/watershed.py`、`tools/footchart.py`、`tools/crags.py` 和 `tools/hollow.py`。这些命令会覆盖派生资源，普通构建可以直接使用已提交的文件。
 
 ## 素材和许可
 
