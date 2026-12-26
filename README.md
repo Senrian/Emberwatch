@@ -1,0 +1,75 @@
+# 余烬防线 · Emberwatch
+
+北岸的城墙内有一个社区。你可以给温室分配人手，去墙头搭防线，或在机场登上侦察机，沿着山脊向北飞，看看长垣的烽火有没有点亮。
+
+这是用 **Godot 4.8** 制作的单人离线 3D 生存与守城游戏。当前版本面向 Windows x86_64，使用 Forward+ 渲染。人物、动物和武器使用带贴图的模型，地形、聚落、森林、天空和动态交互在运行时构建。
+
+## 第一次玩
+
+- **Enter** 开始北岸纪事。先读电台消息，再按 F5 回到社区。T 打开指挥台，I 查看背包。
+- **F9** 从标题进入独立远行档。E 登上侦察机，按住 W 直到升空。M 标记静水湖港，Q 巡航，B 空投，G 自动返航。
+- **F10** 在游戏内前往烬岭长垣。J 点燃烽火，K 点燃壕沟，L 呼叫炮火，E 操作绞盘。夜里向北看，有机会看到极光。
+- **F8** 在标题开启爽局，局内可独立切换无敌、无限弹药、免费建造、一击必杀等规则。Q 快速布防，G 开始迎战。
+- 城外用 N 观察野生动物，在机场东侧用 E 喂马，P 召回。到栈桥按 E 驾帆船，F 寻找漂流箱。详见[中文玩法说明](玩法说明.txt)。
+
+## 从源码运行
+
+1. 使用 Git 克隆本仓库，或解压 GitHub 的源码包。素材已包含在项目中，首次导入需要额外磁盘空间。
+2. 准备 Godot **4.8 stable 标准版**。在项目管理器中导入根目录的 `project.godot`，等待首次资源导入完成。
+3. 按 F5 启动主场景。命令行也可在项目根目录运行下列 PowerShell 命令。把示例路径换成实际 Godot 控制台程序路径。
+
+```powershell
+$godot = 'C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
+& $godot --headless --path . --editor --import
+& $godot --path .
+```
+
+建议使用支持 Vulkan 的独立显卡和中文系统字体。第一次进入远野会加载整片地形、植被与聚落。Esc 菜单里可以调低画质，F11 切换全屏。
+
+## 构建 Windows 版本
+
+使用与编辑器相同版本的导出模板。在 Godot 的「编辑器 → 管理导出模板」中安装 **4.8 stable** 模板。根目录已提供 `Windows` 导出预设，资源内嵌到可执行文件。
+
+```powershell
+.\build.ps1 -Godot $godot
+```
+
+脚本依次导入资源、执行城防和远野两套回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
+
+```powershell
+New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
+& $godot --headless --path . --export-release Windows '..\Emberwatch-Windows\余烬防线.exe'
+```
+
+手动分发时请附带 `玩法说明.txt`、`CREDITS.txt`、`GODOT-LICENSES.txt`。自定义预设要保留 `*.land` 和 `*.trail`，它们存放地形与道路数据。
+
+## 运行测试
+
+完成首次导入后，在项目根目录运行。两组测试只使用专门的验证存档。完成标记中的 `failures 0` 表示全部通过。
+
+```powershell
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=tests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=wtests
+```
+
+## 存档
+
+默认目录为 `%APPDATA%\Godot\app_userdata\余烬防线\`。剧情、生存、爽局和开放世界远行使用四个独立档位。F12 手动存档，Esc 菜单读取手动或自动记录。手动记录不会被自动存档覆盖。主记录损坏时会尝试上一份备份。守城、剧情外勤和遗迹战斗期间保留最近的安全进度。
+
+## 项目结构
+
+| 路径 | 用途 |
+| --- | --- |
+| `main.tscn`、`scripts/game.gd` | 入口、输入、战斗、存档和场景切换 |
+| `city.gd`、`sanctuary.gd`、`fort.gd`、`swarm.gd` | 城区、居民区、建造与尸潮 |
+| `campaign.gd`、`story.gd`、`pack.gd`、`sortie.gd` | 剧情、社区经营、物品和外勤 |
+| `frontier.gd`、`landscape.gd`、`places.gd`、`woodland.gd` | 大地图、地貌、聚落和植被 |
+| `flight.gd`、`sailing.gd`、`wildlife.gd`、`rider.gd`、`ecology.gd` | 空中巡航、航海、坐骑和生态 |
+| `bastion.gd`、`relics.gd` | 长垣守夜、裂谷与墓地 |
+| `assets/` | 网格、动画、纹理、声效、配乐和地形数据 |
+
+表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。这两项会覆盖派生资源，普通构建可以直接使用已提交的文件。
+
+## 素材和许可
+
+第三方模型、动作、贴图、音效和修改说明见 [CREDITS.txt](CREDITS.txt)，引擎及其组件见 [GODOT-LICENSES.txt](GODOT-LICENSES.txt)。各素材适用各自的许可条款。

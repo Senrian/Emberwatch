@@ -1,0 +1,500 @@
+extends Control
+const WHITE=Color("f6f4e9")
+const ASH=Color("bfccc8")
+const AMBER=Color("ffaf4c")
+const GREEN=Color("70f2c2")
+const RED=Color("ff6a4f")
+const BG=Color("0a151bea")
+const MUTED=Color("233338e9")
+const LINE=Color("b3d8cf3e")
+const INK=Color("0b1719")
+var g
+var cn
+var latin
+var nums
+var active={}
+var origin=Vector2.ZERO
+var mouse=Vector2.ZERO
+var logo=preload("res://mark.svg")
+var shade
+
+func init(game):
+	g=game
+	cn=g.k.font
+	latin=SystemFont.new()
+	latin.font_names=PackedStringArray(["Bahnschrift","Segoe UI","Arial"])
+	latin.font_weight=700
+	nums=SystemFont.new()
+	nums.font_names=PackedStringArray(["Consolas","Courier New"])
+	nums.font_weight=600
+	var grad=Gradient.new()
+	grad.offsets=PackedFloat32Array([0,.25,.55,1])
+	grad.colors=PackedColorArray([Color("061016fa"),Color("09141be5"),Color("101f263d"),Color("0b15181a")])
+	shade=GradientTexture2D.new()
+	shade.gradient=grad
+	shade.fill_to=Vector2(1,0)
+	shade.width=800
+
+func box(x,y,w,h,c):
+	draw_rect(Rect2(x,y,w,h),c)
+
+func border(x,y,w,h,c,t=1.0):
+	draw_rect(Rect2(x,y,w,h),c,false,t)
+
+func txt(s,x,y,fs=21,c=WHITE,font=null,align=0,shadow=false):
+	if font==null:font=cn
+	var pos=Vector2(x,y)
+	if align:pos.x-=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x*align*.5
+	if shadow:draw_string_outline(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,4,Color("02080a91"))
+	draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,c)
+
+func bar(x,y,w,h,f,c):
+	box(x,y,w,h,Color("bbc9ce33"))
+	box(x,y,w*clampf(f,0,1),h,c)
+
+func stripes(x,y,count,col):
+	for i in count:
+		var p=Vector2(x+i*11,y)
+		draw_colored_polygon(PackedVector2Array([p,p+Vector2(7,0),p+Vector2(1,13),p+Vector2(-6,13)]),col)
+
+func button_at(pt):
+	for s in active:
+		if active[s].has_point(pt-origin):return s
+	return ""
+
+func btn(id,s,x,y,w,h=54,primary=false,note="",sz=21):
+	var r=Rect2(x,y,w,h)
+	active[id]=r
+	var hover=r.has_point(mouse)
+	var bg=AMBER if primary else MUTED
+	if hover:bg=Color("ffd393") if primary else Color("3d5358")
+	var fg=INK if primary else WHITE
+	box(x,y,w,h,bg)
+	if not primary:border(x,y,w,h,AMBER if hover else LINE,1.4)
+	if hover:box(x,y,4,h,WHITE if primary else AMBER)
+	txt(s,x+18,y+h*.5+sz*.36,sz,fg)
+	if note!="":txt(note,x+w-16,y+h*.5+6,16,INK if primary else ASH,nums,2)
+
+func _draw():
+	if not g:return
+	active.clear()
+	origin=(size-Vector2(1600,900))*.5
+	mouse=get_local_mouse_position()-origin
+	draw_set_transform(origin)
+	if g.page=="" and g.hud_hidden:return
+	if g.page=="home":home()
+	elif g.page=="journey":
+		box(-origin.x,-origin.y,size.x,size.y,Color("0a191f"))
+		draw_texture_rect(g.frontier.atlas,Rect2(711,0,900,900),false)
+		draw_texture_rect(shade,Rect2(676,0,956,900),false)
+		draw_texture_rect(logo,Rect2(120,298,76,76),false)
+		txt("北 岸  联 合 守 备 队    /    远 行",222,347,20,AMBER)
+		txt("正在展开北岸全境",117,462,52,WHITE)
+		txt("穿过林海，越过雪线。还有人在长垣守望。",121,522,21,ASH)
+		box(121,583,485,2,AMBER)
+		txt("首次进入需要装载地形、森林和聚落，请稍候。",121,633,17,ASH)
+	elif g.page=="restart":
+		box(-origin.x,-origin.y,size.x,size.y,Color("041016c8"))
+		box(490,312,620,276,BG)
+		box(490,312,620,4,AMBER)
+		txt("重新开始北岸纪事？",532,376,31)
+		txt("新剧情将覆盖当前剧情存档。生存和爽局进度会保留。",532,429,19,ASH)
+		btn("cancel_restart","保留进度",532,493,250,57,true,"Esc")
+		btn("story","确认新建",815,493,250,57)
+	elif g.page=="":ingame()
+	else:
+		box(-origin.x,-origin.y,size.x,size.y,Color("041016ac"))
+		match g.page:
+			"war","pack","fieldmap":g.camp.room.draw(self)
+			"map":map_panel()
+			"atlas":g.frontier.map_panel(self)
+			"skills":talents()
+			"cheat":cheats()
+			"pause":pause_panel()
+			"restore":
+				box(473,301,654,299,BG)
+				box(473,301,654,4,AMBER)
+				var manual=g.restore_choice=="manual"
+				txt("读取"+("手动" if manual else "自动")+"存档？",507,366,32)
+				txt(g.slot_label()+"    /    "+(g.manual_stamp if manual else g.auto_stamp),508,416,20,GREEN)
+				txt("当前未保存的进度将丢失。",508,459,18,ASH)
+				btn("pause","返回",508,502,275,57,false,"Esc")
+				btn("load_ok","确认读档",802,502,289,57,true)
+			"help":help_panel()
+			"lost","won":result()
+	if g.msg_time>0 and g.page!="home":
+		var y=655 if g.page=="" else 835
+		var w=cn.get_string_size(g.feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+56
+		box(800-w*.5,y,w,39,Color("09151bdb"))
+		box(800-w*.5,y,3,39,AMBER)
+		txt(g.feedback,800,y+27,19,WHITE,cn,1)
+
+func home():
+	draw_texture_rect(shade,Rect2(-origin,size),false)
+	box(0,0,1600,4,Color("ffaf4cb5"))
+	draw_texture_rect(logo,Rect2(95,84,54,54),false)
+	txt("NORTH COAST   /   CIVIL DEFENSE",169,107,18,AMBER,latin)
+	txt("北 岸  联 合 守 备 队",169,135,16,ASH)
+	txt("余烬防线",88,278,103,WHITE)
+	txt("E  M  B  E  R  W  A  T  C  H",101,326,27,AMBER,latin)
+	stripes(484,307,6,AMBER)
+	txt("城门还在，城里就有明天。",102,385,23,WHITE)
+	txt("经营社区，驾驶侦察机，越过北境长垣。",102,423,18,ASH)
+	var has=g.slot_exists(g.story_path())
+	btn("story_load" if has else "story","继续北岸纪事" if has else "长期剧情  ·  北岸纪事",103,455,277 if has else 397,64,true,"ENTER",22)
+	if has:btn("restart","新剧情",391,455,109,64,false,"",19)
+	for i in 2:
+		var y=531+i*65
+		btn("new" if i==0 else "fun","标准生存" if i==0 else "爽局模式",103,y,241 if g.have_save(i) else 397,55,false,"NEW" if i==0 else "F8",21)
+		if g.have_save(i):btn("resume_new" if i==0 else "resume_fun","继续",355,y,145,55,false,">",20)
+	btn("wild_start","继续远行  ·  北岸全境" if g.slot_exists(g.frontier.slot()) else "开放世界  ·  飞行与远行",103,661,397,55,false,"F9",21)
+	txt("爽局   ·   无敌、无限弹药、免费建造、一击必杀",104,741,16,GREEN)
+	btn("help","操作指南",103,765,191,48,false,"?",18)
+	btn("exit","退出游戏",306,765,194,48,false,"×",18)
+	txt("SECTOR   01    /    BEI'AN       +       36° 04' N     120° 19' E",103,853,16,ASH,nums)
+	txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
+	txt("GODOT   4.8     ·     V2.0",1492,842,16,WHITE,nums,2,true)
+
+func settlement():
+	box(36,38,332,76,BG)
+	box(36,38,4,76,GREEN)
+	txt("北岸社区",56,74,24)
+	txt("●   安全",346,72,17,GREEN,cn,2)
+	if g.camp.enabled:
+		var d=g.camp.d
+		txt("第 %d 天    ·    %s     %d 人    民心 %d%%"%[d.day,g.camp.SEASONS[g.camp.season()],d.pop,d.spirit],56,100,16,ASH)
+		g.camp.room.overlay(self,true)
+	else:txt("下一波    /    "+g.front_names(),56,99,17,ASH)
+	if g.health<g.maxhp() or g.stamina<96:
+		box(36,783,230,64,BG)
+		txt("生命    %d    /    %d"%[g.health,g.maxhp()],54,813,18)
+		bar(54,827,191,5,g.stamina/100,GREEN)
+	if g.cheats.has(true):txt("F8    自定义规则已开启",56,144,16,GREEN,cn,0,true)
+	interaction()
+	if g.sanctuary.near=="":draw_circle(Vector2(800,450),1.75,Color("ffffff98"))
+	box(409,815,782,47,Color("0b161bbf"))
+	var lead="T   指挥台     I   背包" if g.camp.enabled else "M   城防图     Q   布防"
+	txt(lead+"     E   互动     F6   北墙     G   迎战     F9   机场     F10   长垣",800,846,18,WHITE,cn,1)
+
+func ingame():
+	if g.peaceful():
+		settlement()
+		return
+	if g.hurt>0:
+		border(-origin.x,-origin.y,size.x,size.y,Color(1,.12,.05,g.hurt*.54),100)
+	if g.weapon in [2,6] and g.arms.aim>.94 and not g.building:
+		draw_arc(Vector2(800,450),969,0,TAU,144,Color("05080afc"),1260)
+		draw_arc(Vector2(800,450),340,0,TAU,100,Color("334045"),5)
+		for i in [-1,1]:
+			draw_line(Vector2(800+8*i,450),Vector2(800+342*i,450),INK,1.5)
+			draw_line(Vector2(800,450+8*i),Vector2(800,450+342*i),INK,1.5)
+			for j in 6:box(794,450+(j+1)*29*i,12,2,INK)
+	if g.frontier.enabled:
+		g.frontier.draw(self)
+		if g.frontier.riding() or g.frontier.binoculars:return
+	else:city_overview()
+	if not g.building:
+		var aim=Vector2(800,450)
+		if not g.ads:
+			for v in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+				var d=6+g.reticle*60+(10 if g.weapon==1 else 0)+g.run*4
+				draw_line(aim+v*d,aim+v*(d+8),Color("0c0c0ce3"),4)
+				draw_line(aim+v*d,aim+v*(d+8),WHITE,2)
+		draw_circle(aim,3.45,Color("080d18c0"))
+		draw_circle(aim,2.35,RED if g.ads else WHITE)
+		if g.hit_timer>0:
+			for j in 4:
+				var v=Vector2.RIGHT.rotated(PI*.25+PI*.5*j)
+				draw_line(aim+v*9,aim+v*19,RED if g.kill_mark else (AMBER if g.critical else WHITE),3)
+			if g.critical:txt("爆头",835,430,19,AMBER,cn,0,true)
+		if g.reload_time>0:
+			box(731,539,138,33,BG)
+			txt("装填中",800,564,18,WHITE,cn,1)
+			bar(731,574,138,4,1-g.reload_time/g.RELOAD[g.weapon],AMBER)
+	for h in g.hit_popups:
+		if g.cam.is_position_behind(h.pos):continue
+		var pt=g.cam.unproject_position(h.pos)-origin
+		if pt.distance_to(Vector2(800,450))>560:continue
+		txt(str(h.amount),pt.x+27,pt.y-18-(.65-h.time)*73,24 if h.head else 20,AMBER if h.head else WHITE,nums,1,true)
+	if g.streak>=2:
+		txt("× %02d  连杀"%g.streak,1194,421,24,AMBER,cn,2,true)
+		bar(1082,430,109,3,g.streak_time/3.0,AMBER)
+	if not g.frontier.enabled:
+		loot_labels()
+		g.districts.hint(self)
+	# Equipment and vitals
+	box(35,751,330,116,BG)
+	box(55,781,26,7,GREEN)
+	box(65,771,7,27,GREEN)
+	txt("%03d"%maxi(0,g.health),94,800,40,WHITE,latin)
+	txt("LV.%02d"%g.level,344,796,22,AMBER,latin,2)
+	bar(56,813,288,9,g.health/g.maxhp(),GREEN if g.health>35 else RED)
+	bar(56,828,288,4,g.stamina/100,ASH)
+	txt("H  医疗包 × %d"%g.kits,56,855,16)
+	txt("Z  手雷 × %d"%g.grenades,344,855,16,WHITE,cn,2)
+	box(35,707,330,37,Color("111e22db"))
+	txt("TAB   成长      %d / %d XP"%[g.xp,g.threshold()],54,732,17,ASH)
+	if g.skill_pts:txt("+%d"%g.skill_pts,342,733,19,AMBER,nums,2)
+	interaction()
+	if g.camp.enabled and not g.frontier.enabled:g.camp.room.overlay(self)
+	if g.building:build_hud()
+	else:
+		box(1262,752,303,115,BG)
+		txt("0%d"%[g.weapon+1],1282,786,21,AMBER,nums)
+		txt(g.GUNS[g.weapon],1323,786,20)
+		txt(g.FIRE_MODES[g.weapon],1543,785,16,ASH,cn,2)
+		txt("∞" if g.cheats[1] else "%02d"%g.mag[g.weapon],1280,850,56,WHITE if g.mag[g.weapon]>3 else RED,cn if g.cheats[1] else latin)
+		txt("/   %03d"%g.reserve(),1372,847,24,ASH,nums)
+		txt("R 装填",1545,846,16,ASH,cn,2)
+		box(465,818,670,48,Color("0b161bd9"))
+		var hints="Q  一键布防     B  建造    E  互动    F1 – F4  调防    F5  社区    F8  爽局"
+		if g.camp.enabled:hints="T  指挥台     I  背包     E  互动     Q  布防     F5  社区     F6  北墙     F8  作弊"
+		if g.camp.field.active:hints="M  战区图 / 撤回     I  背包     E  互动     F  手电     Z  手雷"
+		if g.frontier.enabled:hints="M  舆图     E  互动     N  望远镜     B  营火     P  唤马     V  近战     F9  机场"
+		txt(hints,800,849,18,WHITE,cn,1)
+
+func interaction():
+	if g.frontier.enabled:return
+	if g.frontier.at_gate():
+		var gate_ok=g.gate_hp[g.closest()]>=g.maxgate()
+		box(640,482,320,46,BG)
+		txt("E    升起闸门，离开北岸" if gate_ok else "E    修复闸门",800,513,19,GREEN,cn,1)
+		return
+	if g.sanctuary.near=="" or g.camp.field.active:return
+	var s=g.sanctuary
+	if s.near=="wire":
+		var label="拦阻网耐久   %d / 3"%s.wire if s.wire else "E   架设拦阻网   /   45 零件"
+		box(666,740,268,40,BG)
+		txt(label,800,767,17,GREEN,cn,1)
+		return
+	var hint={"person":"与居民交谈","gate":"操作隔离门","ladder":"登上社区北墙","table":"物资库"}[s.near]
+	if s.near=="person":hint=s.ROLES[s.target]
+	box(657,486,286,45,BG)
+	txt("E    "+hint,800,517,19,GREEN,cn,1)
+
+func loot_labels():
+	for c in g.crates:
+		if not c.node.visible:continue
+		var p=c.p+Vector3.UP*1.88
+		var d=p.distance_to(g.player.position)
+		if d>35 or g.cam.is_position_behind(p):continue
+		var pt=g.cam.unproject_position(p)-origin
+		if pt.x<118 or pt.x>1482 or pt.y<192 or pt.y>729:continue
+		var t="E   搜集补给" if d<4 else "◇  %d m"%roundi(d)
+		txt(t,pt.x,pt.y,18,GREEN,cn,1,true)
+
+func build_hud():
+	var f=g.fort
+	var s=f.slot
+	var line=f.TIPS[s]
+	if f.target:
+		var a=f.target
+		line="已有 "+f.NAMES[a.type]+"    X 回收"
+		if a.type in [0,2]:line+="    耐久 %d / %d    左键修复 6"%[a.hp,f.LIFE[a.type]]
+	draw_circle(Vector2(800,450),4,GREEN if f.legal else AMBER)
+	box(428,714,744,150,BG)
+	txt("建造  /  "+g.N[f.focus.x],449,746,20,AMBER)
+	txt("左键部署    滚轮切换    右键退出",1148,745,18,ASH,cn,2)
+	for i in 4:
+		var x=448+i*177
+		box(x,760,168,47,AMBER if i==s else MUTED)
+		txt("%d  %s  %d"%[i+1,f.NAMES[i],f.COST[i]],x+84,791,18,INK if i==s else WHITE,cn,1)
+	txt(line,800,843,18,WHITE,cn,1)
+
+func tri(c,a,color,r):
+	var points=PackedVector2Array()
+	for v in [Vector2(0,-1.3),Vector2(.92,1),Vector2(0,.62),Vector2(-.92,1)]:points.append(c+v.rotated(a)*r)
+	draw_colored_polygon(points,color)
+
+func radar(c,z,big):
+	var r=z*80
+	box(c.x-r,c.y-r,2*r,2*r,Color("344447"))
+	for i in 4:
+		for j in 4:
+			var corner=c+Vector2(-73+i*40,-73+j*40)*z
+			var park=i+4*j in [5,10,3,12]
+			box(corner.x,corner.y,26*z,26*z,Color("41625b" if park else "182a30"))
+			if big and not park:border(corner.x+4,corner.y+4,26*z-8,26*z-8,LINE)
+	border(c.x-r,c.y-r,2*r,2*r,ASH,3 if big else 1)
+	border(c.x-75*z,c.y-75*z,70*z,70*z,GREEN,2 if big else 1)
+	if big:txt("北岸社区",c.x-42*z,c.y-41*z,16,GREEN,cn,1,true)
+	for i in 4:
+		var d=g.DIR[i]
+		var p=c+Vector2(d.x,d.z)*r
+		var color=RED if g.gate_hp[i]<=0 else (AMBER if i in g.swarm.fronts else GREEN)
+		var dim=Vector2(14,3)*z if i%2==0 else Vector2(3,14)*z
+		draw_rect(Rect2(p-dim*.5,dim),color)
+		if big:
+			var t=p+Vector2(d.x,d.z)*49
+			txt(g.N[i],t.x,t.y+7,18,color,cn,1,true)
+	draw_circle(c,z*6,AMBER)
+	if big:
+		g.districts.markers(self,c,z)
+		for obj in g.fort.items.values():
+			var p=c+Vector2(obj.p.x,obj.p.z)*z
+			box(p.x-2,p.y-2,4,4,GREEN)
+	for box_item in g.crates:
+		if box_item.node.visible:
+			var p=c+Vector2(box_item.p.x,box_item.p.z)*z
+			var side=6 if big else 2.55
+			box(p.x-side*.5,p.y-side*.5,side,side,GREEN)
+	for enemy in g.swarm.live:
+		draw_circle(c+Vector2(enemy.pos.x,enemy.pos.z)*z,3.4 if big else 2.05,RED)
+	var here=c+Vector2(g.player.position.x,g.player.position.z)*z
+	tri(here,-g.yaw,INK,12 if big else 8)
+	tri(here,-g.yaw,WHITE,10 if big else 6)
+
+func panel(title,sub):
+	box(197,85,1206,723,BG)
+	border(197,85,1206,723,LINE)
+	box(197,85,7,87,AMBER)
+	txt(title,239,147,39)
+	txt(sub,534,144,19,ASH)
+	btn("resume" if g.playing else "home","返回",1228,112,132,48,false,"ESC",18)
+	box(238,183,1122,1,LINE)
+
+func map_panel():
+	panel("战术调度","进城按 E 恢复设施   %d / 4     ·     西南炮兵营解锁火力支援"%g.districts.active.count(true))
+	var p=Vector2(508,476)
+	box(236,209,538,528,Color("14242a"))
+	for j in 13:
+		box(249+42*j,211,1,523,Color("9ab9b213"))
+		box(237,217+42*j,532,1,Color("9ab9b213"))
+	radar(p,1.81,true)
+	txt("▲ 自身",243,775,17,WHITE)
+	txt("■ 补给 / 设施",367,775,17,GREEN)
+	txt("● 感染者",542,775,17,RED)
+	txt("● 指挥中心",667,775,17,AMBER)
+	txt("远程工程",811,236,24)
+	txt("可用零件    "+("∞" if g.cheats[2] else str(g.scrap)),1356,236,19,AMBER,cn,2)
+	for i in 4:
+		var y=257+i*87
+		box(807,y,554,76,Color("233338a0"))
+		txt(g.N[i]+"   %d"%g.gate_hp[i],823,y+33,19,RED if g.gate_hp[i]==0 else WHITE)
+		bar(825,y+51,98,5,g.gate_hp[i]/g.maxgate(),GREEN)
+		btn("jump_"+str(i),"驻守",942,y+13,121,50,false,"F%d"%(i+1),18)
+		btn("fix_"+str(i),"修门",1073,y+13,119,50,false,"25",18)
+		btn("line_"+str(i),"布防",1202,y+13,144,50,false,"≤170",18)
+	btn("shelter","北岸社区",807,624,270,53,false,"F5")
+	btn("jump_5","城内街区",1092,624,269,53,false,"CITY")
+	if g.fighting:btn("resume","继续防守",807,694,554,60,true,"ESC")
+	else:
+		btn("next","迎战   /   第 %02d 波"%g.wave,807,694,268,60,true,"G")
+		btn("wild_open","北岸全境",1092,694,269,60,false,"F9 飞行")
+
+func talents():
+	panel("守军成长","Lv.%02d     /     技能点   %d     /     经验  %d / %d"%[g.level,g.skill_pts,g.xp,g.threshold()])
+	for i in 4:
+		var y=219+i*108
+		box(240,y,1118,94,MUTED)
+		txt(["枪械精通","体能训练","自动工事","城防工业"][i],264,y+42,24,WHITE)
+		for j in 5:box(264+j*33,y+63,27,7,AMBER if j<g.skills[i] else LINE)
+		txt(["武器伤害 +19%    ·    换弹速度 +8%","生命上限 +25    ·    冲刺速度提高","炮塔伤害 +6    ·    射速 +13%    ·    地刺强化","城门耐久 +200    ·    每波步枪补给 +30"][i],491,y+54,20,ASH)
+		btn("skill_"+str(i),"升级" if g.skills[i]<5 else "已满",1140,y+19,196,55,g.skill_pts>0 and g.skills[i]<5,"%d / 5"%g.skills[i])
+	txt("避难所人口   %d     /     工坊每波产出   %d 零件     /     总击杀   %d     /     爆头   %d"%[g.rescued,80+g.rescued*2,g.frags,g.heads],244,711,21,GREEN)
+	txt("击杀感染者、搜集补给、完成防守均能积累经验。每次晋升获得 1 个技能点。",244,760,18,ASH)
+
+func cheats():
+	panel("爽局控制台","F8    /    随时切换，可单独开启")
+	for i in 5:
+		var y=216+i*88
+		var on=g.cheats[i]
+		box(239,y,1119,75,MUTED)
+		txt(["全城无敌","无限弹药","自由建造","一击必杀","定身"][i],262,y+46,22,GREEN if on else WHITE)
+		txt(["保护自己、城门、工事和指挥中心","免装填、射速提高，手雷和医疗包无限使用","建造和维修不消耗零件","枪械和哨戒炮命中即可击杀","让尸群原地停步，近身敌人仍会攻击"][i],467,y+46,19,ASH)
+		btn("toggle_"+str(i),"已开启" if on else "已关闭",1140,y+11,195,52,on,"ON" if on else "OFF",19)
+	btn("rich","补给与技能点",240,692,264,61,false,"+2000",19)
+	btn("fixall","全城修复",523,692,264,61,false,"100%",19)
+	btn("clear","清除尸群",806,692,261,61,false,"CLEAR",19)
+	btn("rush","召来尸潮",1087,692,271,61,true,"≤22" if g.frontier.enabled else "+120")
+
+func pause_panel():
+	panel("暂停值守",g.slot_label()+"    /    "+("本地存档    ·    手动记录独立保留" if g.save_allowed() else "交战中保留最近的战前进度"))
+	for i in 6:
+		btn(["resume","map","skills","cheat","help","home"][i],["继续游戏","北岸全境" if g.frontier.enabled else "战术调度","守军成长","爽局控制台","操作指南","返回主菜单"][i],242,219+i*89,508,71,i==0,["ESC","M","TAB","F8","?","MENU"][i],22)
+	txt("本机存档",818,243,22,AMBER)
+	btn("save_now","手动保存" if g.save_allowed() else "战斗中暂缓保存",817,264,538,54,false,"F12")
+	btn("load_manual","读取手动存档",817,328,538,54,false,g.manual_stamp if g.manual_stamp else "暂无",19)
+	btn("load_auto","读取自动存档",817,392,538,54,false,g.auto_stamp if g.auto_stamp else "暂无",19)
+	txt("本机设置",818,487,22,AMBER)
+	btn("sound","音量  %d%%"%roundi(g.volume*100),817,508,260,54,false,"+20%",19)
+	btn("sen","灵敏度  %.2f"%g.sens,1094,508,261,54,false,"+0.2",19)
+	btn("speed","画质   "+("流畅" if g.fast else "高清"),817,576,260,54,false,"GPU",19)
+	btn("full","全屏 / 窗口",1094,576,261,54,false,"F11",19)
+	btn("exit","保存并退出" if g.save_allowed() else "退出，保留上次存档",817,666,538,68,false,"EXIT")
+
+func help_panel():
+	panel("操作指南","F9  松风机场    F10  长垣守夜    M  城外舆图与旅行手册    N  望远镜    P  唤马    B  营火")
+	var rows=[
+		["WASD  /  Shift  /  空格","移动、冲刺和跳跃，沿楼梯下城","M  /  F1 – F4","打开全城地图或直达北东南西门"],
+		["左键  /  右键","射击、瞄准，爆头造成额外伤害","Q","当前城门一键铺设整套防线，最多 170 零件"],
+		["1 – 7  /  滚轮  /  R","切枪、换弹","B  /  1 – 4  /  X","进入城头建造、选设施、回收瞄准的工事"],
+		["Z  /  H  /  F  /  C","手雷、医疗包、手电筒、炮兵营火力支援","建造时左键  /  右键","瞄准门外部署或修理设施，右键退出"],
+		["E","启用城区设施、修门、搜补给、维修或治疗","TAB  /  F8","技能升级与作弊开关"],
+		["G","开战！每次开战前自动存档","Esc  /  F11","暂停和设置、切换全屏"]]
+	for i in rows.size():
+		for j in 2:
+			var x=240+j*568
+			var y=211+i*81
+			txt(rows[i][2*j],x,y+23,20,AMBER)
+			txt(rows[i][2*j+1],x,y+53,18,WHITE)
+			box(x,y+69,530,1,LINE)
+	txt("北岸纪事     T  指挥台     I  背包     F5  社区     F6  北墙     E  架设拦阻网     F7  隐藏界面",241,749,20,GREEN)
+
+func result():
+	var won=g.page=="won"
+	box(360,221,880,466,BG)
+	box(360,221,880,5,GREEN if won else RED)
+	txt("六波守成" if won else ("守军阵亡" if g.health<=0 else "指挥中心失守"),800,346,56,WHITE,cn,1)
+	txt("北岸仍在，守备队可继续无尽防守。" if won else "重新部署防线，回到上一场战斗前。",800,411,23,ASH,cn,1)
+	txt("击杀  %d      爆头  %d      幸存者  %d      等级  %d"%[g.frags,g.heads,g.rescued,g.level],800,479,22,AMBER,cn,1)
+	btn("resume" if won else "load","继续守城" if won else "重试本波",442,553,343,68,true)
+	btn("home","返回主菜单",815,553,343,68)
+
+func city_overview():
+	# Wave status
+	var accent=RED if g.fighting else GREEN
+	box(35,32,325,129,BG)
+	box(35,32,4,129,accent)
+	txt("第 %02d 波"%g.wave,56,72,28)
+	txt("交 战 中" if g.fighting else "自由备战",337,69,19,accent,cn,2)
+	txt(("来袭   " if g.fighting else "预警   ")+g.front_names(),57,109,18,ASH)
+	if g.fighting:
+		var count=g.swarm.left+g.swarm.live.size()
+		txt("剩余  %d / %d"%[count,g.swarm.total],57,142,18,WHITE)
+		bar(194,135,142,6,1.0-float(count)/g.swarm.total,RED)
+	else:txt("G   拉响警报，开始防守",57,143,18,AMBER)
+	box(35,170,325,53,BG)
+	txt("指挥中心",55,204,18,WHITE)
+	bar(143,193,134,7,g.core_hp/1200,GREEN)
+	txt("%d%%"%ceili(g.core_hp/12),340,205,18,WHITE,nums,2)
+	for i in 4:
+		var rate=g.gate_hp[i]/g.maxgate()
+		var x=35+i*83
+		box(x,231,76,52,BG)
+		var c=GREEN if rate>.5 else (AMBER if rate>.23 else RED)
+		txt(g.N[i],x+38,259,17,AMBER if i in g.swarm.fronts else WHITE,cn,1)
+		bar(x+9,268,58,5,rate,c)
+	if g.cheats.has(true):
+		box(35,294,157,32,Color("24312be0"))
+		txt("F8   作弊已启用",51,317,17,GREEN)
+	# Heading indicator
+	var deg=fposmod(-rad_to_deg(g.yaw),360)
+	for j in range(-5,6):
+		var a=floori(deg/10.0)+j
+		var xx=800+(a*10.0-deg)*4.4
+		if a%9==0:txt(["北","东","南","西"][posmod(a/9,4)],xx,56,19,AMBER,cn,1,true)
+		elif a%3==0:txt(str(posmod(a*10,360)),xx,54,16,WHITE,nums,1,true)
+		else:box(xx,43,1.5,8,WHITE)
+	tri(Vector2(800,66),0,AMBER,6)
+	box(1342,32,223,245,BG)
+	txt("M   城防图",1358,63,18)
+	txt("N",1543,62,17,AMBER,latin,2)
+	radar(Vector2(1453,167),.71,false)
+	box(1342,284,223,43,BG)
+	txt("零件",1358,312,17,ASH)
+	txt("∞" if g.cheats[2] else "%d"%g.scrap,1545,314,23,AMBER,cn,2)
+	if g.banner_time>0:
+		box(503,99,594,54,Color("0a171ded"))
+		box(501,99,4,54,accent)
+		txt(g.banner,800,135,23,WHITE,cn,1)

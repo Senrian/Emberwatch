@@ -1,0 +1,1449 @@
+extends Node3D
+const DIR=[Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]
+const N=["北门","东门","南门","西门"]
+const GUNS=["突击步枪","泵动霰弹枪","精确步枪","MP5 冲锋枪","SCAR-L","M1911","VSS 微声步枪"]
+const CAP=[32,8,12,30,30,8,20]
+const RELOAD=[1.65,2.04,1.86,1.36,2.02,1.07,1.94]
+const GAP=[.092,.69,.46,.066,.085,.227,.18]
+const MAGS=[0,1,2,3,0,3,2]
+const FIRE_MODES=["自动","泵动","栓动","自动","三连发","半自动","微声"]
+var burst=0
+var frontier
+func reserve():return ammo[MAGS[weapon]]
+const SAVE="user://defense_v1.sav"
+var k
+var city
+var districts
+var swarm
+var camp
+var sanctuary
+var raid_countdown=-1.0
+var reload_shell=false
+var fort
+var arms
+var hud
+var gates=[]
+var crates=[]
+var audio={}
+var fireballs=[]
+var player:CharacterBody3D
+var cam:Camera3D
+var torch:SpotLight3D
+var clock_s=0.0
+var page="home"
+var playing=false
+var testing=false
+var fighting=false
+var building=false
+var wave=1
+var frags=0
+var heads=0
+var rescued=8
+var level=1
+var xp=0
+var skill_pts=0
+var skills=[0,0,0,0]
+var cheats=[false,false,false,false,false]
+var hud_hidden=false
+var health=100.0
+var core_hp=1200.0
+var gate_hp=[900.0,900.0,900.0,900.0]
+var scrap=245
+var kits=3
+var grenades=4
+var weapon=0
+var mag=CAP.duplicate()
+var ammo=[300,80,85,114]
+var reload_time=0.0
+var shot_time=0.0
+var throw_time=0.0
+var hurt=0.0
+var hit_timer=0.0
+var critical=false
+var kill_mark=false
+var feedback=""
+var msg_time=0.0
+var banner=""
+var banner_time=0.0
+var run=0.0
+var stride=0.0
+var step_t=0.0
+var pitch=0.0
+var yaw=0.0
+var rise=0.0
+var stamina=100.0
+var ads=false
+var save_clock=0.0
+var screenshot_path="user://"
+var mode=""
+var sens=1.0
+var volume=0.72
+var fast=false
+var auto=false
+var overview=0
+var flash_t=0.0
+var flames:ShaderMaterial
+var smoke_tex
+var red_fx
+var reticle=0.0
+var simulate_buttons=[]
+var actual_save=SAVE
+var manual_stamp=""
+var auto_stamp=""
+var restore_choice=""
+var casual=false
+var hit_popups=[]
+var streak=0
+var streak_time=0.0
+var shake=0.0
+var grenade_pending=[]
+var last_shot=false
+var air_loop
+var loading=false
+
+func _ready():
+	Engine.max_fps=120
+	var args=OS.get_cmdline_user_args()
+	for s in args:
+		if s.begins_with("--verify="):mode=s.trim_prefix("--verify=")
+		if s.begins_with("--output="):screenshot_path=s.trim_prefix("--output=").path_join("")
+	if mode!="":
+		testing=true
+		actual_save="user://verification.sav"
+		AudioServer.set_bus_mute(0,true)
+	seed(42191)
+	k=preload("res://scripts/kit.gd").new(self)
+	setup_fx()
+	setup_player()
+	city=preload("res://scripts/city.gd").new(self,k)
+	districts=preload("res://scripts/districts.gd").new(self)
+	fort=preload("res://scripts/fort.gd").new(self)
+	swarm=preload("res://scripts/swarm.gd").new(self)
+	camp=preload("res://scripts/campaign.gd").new(self)
+	sanctuary=preload("res://scripts/sanctuary.gd").new(self)
+	arms=preload("res://scripts/arms.gd").new()
+	cam.add_child(arms)
+	arms.setup(self)
+	var layer=CanvasLayer.new()
+	add_child(layer)
+	hud=preload("res://scripts/hud.gd").new()
+	layer.add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.init(self)
+	frontier=preload("res://scripts/frontier.gd").new(self)
+	settings(false)
+	swarm.patrol()
+	menu("home")
+	position_menu()
+	randomize()
+	if mode!="":verify()
+
+func setup_player():
+	player=CharacterBody3D.new()
+	add_child(player)
+	player.collision_layer=2
+	player.collision_mask=1
+	player.floor_snap_length=.45
+	player.floor_max_angle=deg_to_rad(48)
+	var cs=CollisionShape3D.new()
+	var sh=CapsuleShape3D.new()
+	sh.radius=.31
+	sh.height=1.76
+	cs.shape=sh
+	cs.position.y=.88
+	player.add_child(cs)
+	cam=Camera3D.new()
+	cam.near=.023
+	cam.far=410
+	cam.fov=70
+	player.add_child(cam)
+	cam.current=true
+	torch=SpotLight3D.new()
+	cam.add_child(torch)
+	torch.light_color=Color("fff1d1")
+	torch.light_energy=6.5
+	torch.spot_range=43
+	torch.spot_angle=29
+	torch.spot_attenuation=1.8
+	torch.visible=false
+
+func setup_fx():
+	for n in ["air","shot","pump","sniper","boom","step","hit","metal","break","pain","place","click","load","ping","rank","crit","alarm","roar","smg","carbine","pistol","quiet"]:
+		audio[n]=load("res://assets/"+n+".wav")
+	var loop=AudioStreamPlayer.new()
+	air_loop=loop
+	loop.stream=audio.air
+	loop.stream.loop_end=int(loop.stream.get_length()*loop.stream.mix_rate)-1
+	loop.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	loop.volume_db=-14.5
+	add_child(loop)
+	loop.play()
+	var grad=Gradient.new()
+	grad.offsets=PackedFloat32Array([0,.36,.82,1])
+	grad.colors=PackedColorArray([Color.WHITE,Color(1,1,1,.64),Color(1,1,1,.12),Color(1,1,1,0)])
+	smoke_tex=GradientTexture2D.new()
+	smoke_tex.gradient=grad
+	smoke_tex.fill=GradientTexture2D.FILL_RADIAL
+	smoke_tex.fill_from=Vector2(.5,.5)
+	smoke_tex.fill_to=Vector2(1,.5)
+
+func particles(p,flame):
+	var fx=GPUParticles3D.new()
+	fx.position=p
+	fx.amount=13 if flame else 20
+	fx.lifetime=.75 if flame else 5.2
+	fx.preprocess=2
+	fx.visibility_aabb=AABB(Vector3(-6,-2,-6),Vector3(23,25,13))
+	var pm=ParticleProcessMaterial.new()
+	pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents=Vector3(.49,.3,.57)
+	pm.direction=Vector3.UP
+	pm.spread=24
+	pm.gravity=Vector3(.82,.64,0)
+	pm.initial_velocity_min=1.86
+	pm.initial_velocity_max=3
+	pm.scale_min=.55
+	pm.scale_max=1.25
+	var ramp=GradientTexture1D.new()
+	var grad=Gradient.new()
+	grad.offsets=PackedFloat32Array([0,.2,.62,1])
+	grad.colors=PackedColorArray([Color("fffbd7"),Color("ffb024"),Color("fc4114b1"),Color("d7200000")]) if flame else PackedColorArray([Color("281c1699"),Color("161619cc"),Color("342e2932"),Color("49494700")])
+	ramp.gradient=grad
+	pm.color_ramp=ramp
+	var curve=CurveTexture.new()
+	curve.curve=Curve.new()
+	curve.curve.add_point(Vector2(0,1.0 if flame else .16))
+	curve.curve.add_point(Vector2(1,.07 if flame else 1.0))
+	pm.scale_curve=curve
+	fx.process_material=pm
+	var mesh=QuadMesh.new()
+	mesh.size=Vector2(.97,2.05) if flame else Vector2(5.3,6.64)
+	var m=StandardMaterial3D.new()
+	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	if flame:m.albedo_color=Color(1.0,.74,.46,.83)
+	m.vertex_color_use_as_albedo=true
+	m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture=smoke_tex
+	mesh.material=burn_material() if flame else m
+	fx.draw_pass_1=mesh
+	fx.cast_shadow=0
+	add_child(fx)
+
+func fire_at(p):
+	particles(p,true)
+	particles(p+Vector3.UP*.87,false)
+	k.at(k.frame.origin,k.frame.basis.get_euler().y)
+	var glow=OmniLight3D.new()
+	glow.position=p+Vector3.UP
+	glow.light_color=Color("ff7025")
+	glow.omni_range=8
+	glow.light_energy=3.0
+	add_child(glow)
+	fireballs.append(glow)
+
+func sound(n,db=0.0,rate=1.0,pos=null):
+	if testing:return
+	var s
+	if pos!=null:
+		if pos.distance_squared_to(player.position)>56*56:return
+		s=AudioStreamPlayer3D.new()
+		s.unit_size=9
+		s.max_distance=57
+		s.position=pos
+	else:s=AudioStreamPlayer.new()
+	s.volume_db=db-4.0
+	s.pitch_scale=rate
+	s.stream=audio[n]
+	add_child(s)
+	s.finished.connect(s.queue_free)
+	s.play()
+
+func sparks(p,color,count):
+	for i in count:
+		var n=k.part(self,p,Vector3.ONE*randf_range(.044,.106),k.uniform(color,0,.86,.23),"ball")
+		var tw=create_tween().set_parallel()
+		tw.tween_property(n,"position",p+Vector3(randf_range(-.54,.54),randf_range(-.46,.52),randf_range(-.55,.55)),.245)
+		tw.tween_property(n,"scale",Vector3.ONE*.001,.245)
+		tw.chain().tween_callback(n.queue_free)
+
+func tracer(a,b,c):
+	var lenm=a.distance_to(b)
+	if lenm<.05:return
+	var n=k.part(self,(a+b)*.5,Vector3(.012,.012,lenm),k.uniform(c,0,.55,2.2))
+	n.cast_shadow=0
+	n.look_at(b,Vector3.UP if abs((b-a).normalized().y)<.999 else Vector3.RIGHT)
+	create_tween().tween_interval(.052).finished.connect(n.queue_free)
+
+func explode(p,r,power):
+	if camp:power*=1+.12*camp.gear(5)
+	sound("boom",-1,.89,p)
+	var fx=OmniLight3D.new()
+	fx.position=p+Vector3.UP
+	fx.light_color=Color("ff8f32")
+	fx.light_energy=12
+	fx.omni_range=16
+	add_child(fx)
+	var tw=create_tween()
+	tw.tween_property(fx,"light_energy",0,.36)
+	tw.tween_callback(fx.queue_free)
+	sparks(p+Vector3.UP,"ff9c29",20)
+	for a in 9:
+		var fleck=k.part(self,p+Vector3.UP*.45,Vector3.ONE*.27,k.uniform("ff902b89",0,.4,1,true),"ball")
+		var t=create_tween().set_parallel()
+		t.tween_property(fleck,"position",p+Vector3(randf_range(-2,2),randf_range(.6,3.2),randf_range(-2,2)),.24)
+		t.tween_property(fleck,"scale",Vector3.ONE*randf_range(1.2,3),.139)
+		t.chain().tween_property(fleck,"scale",Vector3.ONE*.001,.148)
+		t.chain().tween_callback(fleck.queue_free)
+	if frontier.enabled:frontier.splash(p,r,power)
+	for z in swarm.live.duplicate():
+		var d=z.pos.distance_to(p)
+		if d<=r:swarm.hit(z,power*(1-.62*d/r),false,true)
+	if player.position.distance_to(p)<23:
+		rise=.036
+		shake=.017
+
+func supply(p,n):
+	var node=Node3D.new()
+	add_child(node)
+	node.position=p
+	k.model("ammo_box",Vector3(0,.08,0),PI/2,Vector3.ONE*4.78,0,node)
+	k.part(node,Vector3(0,.96,0),Vector3(.43,.029,.12),k.uniform("7fffc8",0,.6,1.17))
+	crates.append({"node":node,"type":n,"p":p})
+
+func locate_loot():
+	var best=null
+	var dist=4.0
+	for c in crates:
+		if not c.node.visible:continue
+		if c.p.distance_to(player.position)<dist:
+			dist=c.p.distance_to(player.position)
+			best=c
+	return best
+
+func nearby():
+	if frontier.interact():return
+	if camp.field.active:
+		camp.field.interact()
+		return
+	if sanctuary.interact():return
+	if districts.interact():return
+	var c=locate_loot()
+	if c:
+		if camp.enabled:
+			camp.packs.open("town"+str(crates.find(c)),"街区补给箱")
+			return
+		c.node.visible=false
+		var n=c.type
+		scrap+=50 if n==0 else 24
+		ammo[0]+=72
+		ammo[1]+=16
+		ammo[2]+=18
+		ammo[3]+=36
+		grenades+=2 if n==2 else 1
+		kits+=2 if n==1 else 1
+		points(36)
+		sound("ping")
+		notice("搜获补给   +%d 零件    +142 弹药    +%d 医疗包    +%d 手雷"%[50 if n==0 else 24,2 if n==1 else 1,2 if n==2 else 1])
+	elif player.position.length()<10.5:
+		if core_hp<1200.0:
+			if spend(35):
+				core_hp=minf(1200,core_hp+420)
+				sound("place")
+				notice("指挥中心已加固")
+		else:
+			health=maxhp()
+			notice("指挥中心   /   已恢复全部生命")
+			sound("ping")
+	elif player.position.dot(DIR[closest()])>66:
+		repair(closest())
+	else:notice("靠近绿色补给箱、城门或指挥中心再按 E")
+
+func spend(n):
+	if cheats[2]:return true
+	if scrap<n:
+		notice("缺少 %d 零件    进城搜补给或击杀感染者"%(n-scrap))
+		sound("click",-4,.76)
+		return false
+	scrap-=n
+	return true
+
+func repair(i):
+	if gate_hp[i]>=maxgate():
+		notice(N[i]+"完整，无需修理")
+		return
+	if not spend(25):return
+	gate_hp[i]=minf(gate_hp[i]+380+skills[2]*70,maxgate())
+	update_gate(i)
+	sound("place")
+	notice(N[i]+"已修复    %d / %d"%[gate_hp[i],maxgate()])
+
+func update_gate(i):
+	gates[i].visible=gate_hp[i]>0
+	gates[i].get_child(0).set_deferred("disabled",gate_hp[i]<=0)
+	if city:city.beacons[i].light_color=Color("77ffdf" if gate_hp[i]>0 else "ff3321")
+
+func maxgate():return 900.0+skills[3]*200+(camp.armor() if camp else 0)
+func maxhp():return 100.0+skills[1]*25
+func threshold():return 95+level*25
+
+func points(n):
+	xp+=n
+	while xp>=threshold():
+		xp-=threshold()
+		level+=1
+		skill_pts+=1
+		sound("rank",-6)
+		notice("晋升至  Lv.%02d     TAB 分配技能点"%level)
+
+func train(i):
+	if skill_pts<=0 or skills[i]>=5:
+		notice("技能点不足或已达上限")
+		return
+	skills[i]+=1
+	skill_pts-=1
+	if i==1:health+=25
+	if i==3:
+		for f in 4:
+			if gate_hp[f]>0:gate_hp[f]+=200
+	sound("rank",-5)
+	notice("已升级至 %d 级"%skills[i])
+
+func notice(s,t=2.3):
+	feedback=s
+	msg_time=t
+
+func warning(s):
+	banner=s
+	banner_time=3.2
+
+func closest():
+	var best=0
+	for i in range(1,4):
+		if player.position.dot(DIR[i])>player.position.dot(DIR[best]):best=i
+	return best
+
+func front_names():
+	var names=PackedStringArray()
+	for i in swarm.fronts:names.append(N[i])
+	return "  ·  ".join(names)
+
+func start_wave():
+	if fighting or camp.field.active:return
+	save()
+	fighting=true
+	swarm.begin()
+	if camp.enabled and (camp.d.victories%2==1 or camp.d.pressure.max()>70):sanctuary.launch_raid()
+	sound("alarm",-7)
+	hud_hidden=false
+	if not sanctuary.alert:warning("第 %02d 波     /     "%wave+front_names()+"  接敌")
+	if not sanctuary.alert:notice("击退城外尸群，保护指挥中心",3.2)
+
+func rush():
+	if camp.field.active:
+		notice("请先从外勤区域撤回")
+		return
+	menu("")
+	var f=closest()
+	if not fighting:
+		save()
+		fighting=true
+		swarm.reset()
+		swarm.fronts=[f]
+	elif f not in swarm.fronts:swarm.fronts.append(f)
+	if swarm.left>300:
+		notice("当前尸潮已达上限")
+		return
+	swarm.left+=120
+	swarm.total+=120
+	for j in mini(54,maxi(0,84-swarm.live.size())):
+		var rank=2 if j%17==16 else (1 if j%6==5 else 0)
+		swarm.spawn(f,rank,randf_range(15,46),randf()*TAU)
+		swarm.left-=1
+	swarm.wait=.15
+	sound("alarm",-9)
+	warning("加急警报   /   "+N[f]+"突现 120 名感染者")
+	notice("C  呼叫火力支援     Z  投掷手雷",2.9)
+
+func victory():
+	fighting=false
+	sanctuary.alert=false
+	if camp.enabled:
+		camp.defense_win()
+		return
+	var intact=gate_hp.min()>0
+	var gain=8 if intact else 4
+	rescued+=gain
+	var parts=80+rescued*2
+	scrap+=parts
+	ammo[0]+=160+skills[3]*30
+	ammo[1]+=28
+	ammo[2]+=32
+	ammo[3]+=96
+	grenades+=2
+	kits+=1
+	health=maxhp()
+	for i in 4:
+		gate_hp[i]=minf(maxgate(),gate_hp[i]+220)
+		update_gate(i)
+	for c in crates:c.node.visible=true
+	points(55)
+	warning("第 %02d 波  守住了     /     接纳 %d 名幸存者"%[wave,gain])
+	notice("工坊交付 +%d 零件    弹药、手雷及城内补给已补充"%parts,5)
+	sound("rank")
+	wave+=1
+	swarm.patrol()
+	save()
+	if wave==7:menu("won")
+
+func wound(n):
+	if cheats[0] or hurt>.19:return
+	if camp.enabled:
+		n*=1-.06*camp.gear(2)
+		if randf()<.19:camp.d.bleed=true
+	health-=n
+	hurt=.64
+	sound("pain",0,.81)
+
+func set_weapon(n):
+	if camp.packs.timer>0:return
+	if building:
+		fort.select(n)
+		return
+	if n==weapon:return
+	burst=0
+	weapon=posmod(n,GUNS.size())
+	reload_time=0.0
+	arms.make(weapon)
+	sound("load",-9,1.7)
+
+func reload_gun():
+	if camp.packs.timer>0:return
+	if reload_time>0 or mag[weapon]>=CAP[weapon] or cheats[1]:return
+	if ammo[MAGS[weapon]]<=0:
+		notice("弹药用尽    切换武器或进城搜补给")
+		return
+	burst=0
+	reload_shell=camp.enabled and weapon==1
+	reload_time=(.59 if reload_shell else RELOAD[weapon])/(1+.08*skills[0]+.07*camp.gear(1))
+	sound("load",-2,.86)
+
+func ray(p,dir,length_m):
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p,p+dir*length_m,1))
+
+func throw_grenade():
+	if throw_time>0:return
+	if grenades<=0 and not cheats[1]:
+		notice("没有手雷了")
+		return
+	if camp.packs.timer>0:return
+	if not cheats[1]:grenades-=1
+	throw_time=1.5
+	var from=cam.global_position
+	var aim_dir=-cam.global_basis.z
+	var hit=ray(from,aim_dir,44)
+	var end=hit.get("position",from+aim_dir*40)
+	end.y=maxf(.2,end.y)
+	if not hit:end.y=.2
+	if frontier.enabled:end.y=hit.position.y if hit else frontier.height(end.x,end.z)+.2
+	var sphere=k.part(self,from,Vector3.ONE*.21,k.uniform("d5974b",.34,.6),"ball")
+	grenade_pending.append({"node":sphere,"t":0.0,"a":from,"b":end})
+	sound("click",-4,.8)
+
+func shoot():
+	if camp.packs.timer>0:return
+	if reload_shell and weapon==1 and mag[1]>0:reload_time=0
+	if shot_time>0 or reload_time>0 or arms.change>.19:return
+	if mag[weapon]<=0 and not cheats[1]:
+		reload_gun()
+		shot_time=.31
+		return
+	if not cheats[1]:
+		mag[weapon]-=1
+		if camp.enabled:camp.d.wear[weapon]=maxf(0,camp.wear()-[.14,.37,.26,.11,.14,.19,.21][weapon])
+	if frontier.enabled and weapon!=6:frontier.wildlife.noise(player.position)
+	if camp.field.active and weapon!=6:camp.field.alarm=2.2
+	if weapon==4:
+		if burst<=0:burst=3
+		burst-=1
+	shot_time=(.28 if weapon==4 and burst==0 else GAP[weapon])*(.69 if cheats[1] else 1.0)
+	arms.kick=1.0
+	reticle+=.14
+	sound(["shot","pump","sniper","smg","carbine","pistol","quiet"][weapon],-8 if weapon==6 else -3,randf_range(.94,1.04))
+	var from=cam.global_position
+	var precision=[.003,.056,.0012,.0085,.0028,.008,.0019][weapon]
+	precision*=1.0+maxf(0,55-camp.wear())*.048
+	if ads:precision*=.18 if weapon!=1 else .67
+	if cheats[3]:precision=0 if weapon!=1 else .038
+	for i in (10 if weapon==1 else 1):
+		var dir=(-cam.global_basis.z+cam.global_basis.x*randf_range(-precision,precision)+cam.global_basis.y*randf_range(-precision,precision)).normalized()
+		var reach=[176.,74.,490.,116.,234.,93.,315.][weapon]
+		var point=ray(from,dir,reach).get("position",from+dir*reach)
+		var depth=from.distance_to(point)
+		var target
+		var head=false
+		for z in swarm.live:
+			var h=z.height
+			var center=z.pos+Vector3.UP*h*.52
+			var along=(center-from).dot(dir)
+			if along<.06 or along>depth+.32:continue
+			var dx=from+dir*along-center
+			if dx.length_squared()>h*h*.51:continue
+			for n in [0.87,0.63,0.4,0.18]:
+				var body=z.pos+Vector3.UP*h*n
+				var l=(body-from).dot(dir)
+				var rad=h*(.148 if n>.8 else .206)
+				if l<0 or l>depth+rad:continue
+				if (from+dir*l).distance_squared_to(body)<rad*rad:
+					target=z
+					depth=l
+					head=n>.8
+					break
+		var target_system=swarm
+		if frontier.enabled:
+			var impact=frontier.raycast(from,dir,depth)
+			if impact:
+				target=impact[0]
+				depth=impact[1]
+				head=impact[2]
+				target_system=impact[3]
+		if target:
+			point=from+dir*depth
+			target_system.hit(target,[43,26,147,32,56,75,92][weapon]*(2.62 if head else 1.0)*(1+.19*skills[0])*camp.bonus(),head)
+		elif i==0:sparks(point,"efc285",4)
+		if i<2 and weapon!=6 and not (ads and weapon==2):
+			tracer(arms.tip.global_position,point,"ffce79")
+	rise+=([.015,.05,.036,.01,.012,.036,.017][weapon])*(.48 if ads else 1.0)
+	if mag[weapon]<=0 and ammo[MAGS[weapon]]>0 and not cheats[1]:reload_gun()
+
+func settings(write):
+	var cfg=ConfigFile.new()
+	if not write and cfg.load("user://options.cfg")==OK:
+		volume=cfg.get_value("input","volume",.72)
+		sens=cfg.get_value("input","sensitivity",1.0)
+		fast=cfg.get_value("input","fast",false)
+	if write and not testing:
+		cfg.set_value("input","volume",volume)
+		cfg.set_value("input","sensitivity",sens)
+		cfg.set_value("input","fast",fast)
+		cfg.save("user://options.cfg")
+	AudioServer.set_bus_volume_db(0,linear_to_db(volume))
+	city.env.ssao_enabled=not fast
+	sun_quality()
+
+func sun_quality():
+	city.sun.directional_shadow_max_distance=73 if fast else 151
+	get_viewport().scaling_3d_scale=.72 if fast else 1.0
+
+func save_path(fun):
+	if testing:return "user://verification_fun.sav" if fun else "user://verification.sav"
+	return "user://sandbox_v1.sav" if fun else SAVE
+
+func story_path():return "user://test_story.sav" if testing else "user://beian_story_v1.sav"
+
+func slot_label():
+	if actual_save==story_path():return "北岸纪事"
+	if actual_save==frontier.slot():return "开放世界"
+	return "爽局模式" if casual else "标准生存"
+
+func slot_exists(path):
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
+
+func have_save(slot=-1):
+	return slot_exists(actual_save if slot<0 else save_path(slot==1))
+
+func read_snapshot(path):
+	if not FileAccess.file_exists(path):return {}
+	var f=FileAccess.open(path,FileAccess.READ)
+	if not f or f.get_length()<12 or f.get_length()>16777216:return {}
+	var payload=f.get_var(false)
+	f.close()
+	if not payload is Dictionary or payload.get("v")!=1:return {}
+	for id in ["at","wave","frags","heads","rescued","level","xp","skill_pts","skills","cheats","health","core_hp","gate_hp","scrap","kits","grenades","mag","ammo","yaw","pitch","weapon","built","boxes"]:
+		if not payload.has(id):return {}
+	if not payload.at is Vector3 or not payload.at.is_finite() or not payload.weapon is int:return {}
+	if payload.weapon<0 or payload.weapon>=GUNS.size():return {}
+	for item in [["skills",4],["cheats",5],["gate_hp",4],["mag",3],["ammo",3],["boxes",crates.size()],["built",0]]:
+		var value=payload[item[0]]
+		if not value is Array or value.size()<int(item[1]):return {}
+	return payload
+
+func file_stamp(path):
+	for src in [path,path+".bak"]:
+		var info=read_snapshot(src)
+		if not info.is_empty():return info.get("saved_at","旧版存档") + ("   备份" if src!=path else "")
+	return ""
+
+func refresh_stamps():
+	auto_stamp=file_stamp(actual_save)
+	manual_stamp=file_stamp(actual_save+".manual")
+
+func save_allowed():
+	return playing and not fighting and not camp.field.active and not frontier.in_battle() and health>0 and core_hp>0
+
+func save(manual=false):
+	if not save_allowed():
+		if manual:notice("守城、外勤或遗迹战斗中保留战前进度，结束后可手动保存")
+		return false
+	var target_path=actual_save+(".manual" if manual else "")
+	var built=[]
+	for obj in fort.items.values():built.append([obj.key,obj.type,obj.hp])
+	var boxes=[]
+	for c in crates:boxes.append(c.node.visible)
+	var data={"v":1,"wire":sanctuary.wire,"sites":districts.active,"built":built,"boxes":boxes,"at":player.position,"yaw":yaw,"pitch":pitch,"weapon":weapon}
+	for key in ["wave","frags","heads","rescued","level","xp","skill_pts","skills","cheats","health","core_hp","gate_hp","scrap","kits","grenades","mag","ammo"]:
+		data[key]=get(key)
+	if camp.enabled:data["story"]=camp.d
+	data["frontier"]=frontier.state()
+	data["saved_at"]=Time.get_datetime_string_from_system(false,true)
+	var file=FileAccess.open(target_path+".tmp",FileAccess.WRITE)
+	if not file:
+		notice("无法写入存档")
+		return false
+	file.store_var(data)
+	file.flush()
+	file.close()
+	if read_snapshot(target_path+".tmp").is_empty():
+		notice("存档校验失败，原文件已保留")
+		return false
+	var full=ProjectSettings.globalize_path(target_path)
+	if not read_snapshot(target_path).is_empty():
+		if DirAccess.copy_absolute(full,full+".bak")!=OK:
+			notice("备份写入失败，原存档已保留")
+			return false
+	if DirAccess.rename_absolute(full+".tmp",full)!=OK:
+		notice("无法替换存档文件")
+		return false
+	if manual:
+		manual_stamp=data.saved_at
+		notice("已手动保存    /    "+slot_label()+"    "+manual_stamp,3.2)
+		sound("ping",-5)
+	else:
+		auto_stamp=data.saved_at
+		save_clock=0
+	return true
+
+func reset_game(kind):
+	var manual=kind=="manual"
+	if manual:kind="load"
+	var recovered=false
+	var data={}
+	if kind in ["range","range_load"]:
+		actual_save=frontier.slot()
+		casual=false
+		if kind=="range_load":kind="load"
+	elif kind in ["story","story_load"]:
+		actual_save=story_path()
+		casual=false
+		if kind=="story_load":kind="load"
+	elif kind!="load":
+		casual=kind in ["fun","resume_fun"]
+		actual_save=save_path(casual)
+	if kind in ["resume_fun","resume_new"]:kind="load"
+	if kind=="load":
+		var src=actual_save+(".manual" if manual else "")
+		data=read_snapshot(src)
+		if data.is_empty():
+			data=read_snapshot(src+".bak")
+			recovered=not data.is_empty()
+		if data.is_empty():
+			notice("未找到可用的本地存档")
+			if page=="journey":menu("home")
+			return
+		if not testing and not frontier.root and data.get("frontier",{}).get("enabled",false) and page!="journey":await preparing()
+	frontier.clear()
+	camp.field.end_scene()
+	hud_hidden=false
+	sanctuary.alert=false
+	sanctuary.wire=data.get("wire",0)
+	sanctuary.fence.visible=sanctuary.wire>0
+	for gate in sanctuary.doors:
+		gate.t=0
+		gate.node.position.y=0
+	camp.enabled=false
+	raid_countdown=-1.0
+	for a in fort.items.values():a.node.queue_free()
+	fort.items.clear()
+	swarm.reset()
+	wave=1
+	frags=0
+	heads=0
+	rescued=8
+	level=1
+	xp=0
+	skill_pts=0
+	skills=[0,0,0,0]
+	core_hp=1200.0
+	gate_hp=[900.0,900.0,900.0,900.0]
+	health=100.0
+	scrap=245
+	kits=3
+	grenades=4
+	weapon=0
+	burst=0
+	mag=CAP.duplicate()
+	ammo=[300,80,85,114]
+	cheats=[false,false,false,false,false]
+	if kind=="fun":cheats=[true,true,true,true,false]
+	hit_popups.clear()
+	streak=0
+	streak_time=0.0
+	for pending in grenade_pending:pending.node.queue_free()
+	grenade_pending.clear()
+	building=false
+	fighting=false
+	playing=true
+	city.set_time(.92)
+	reload_time=0
+	hurt=0
+	rise=0
+	shot_time=0
+	throw_time=0
+	stamina=100
+	torch.visible=false
+	warp(0)
+	for c in crates:c.node.visible=true
+	if not data.is_empty():
+		for key in ["wave","frags","heads","rescued","level","xp","skill_pts","skills","cheats","health","core_hp","gate_hp","scrap","kits","grenades","mag","ammo","yaw","pitch","weapon"]:
+			set(key,data[key])
+		for obj in data.built:fort.install(obj[0],obj[1],obj[2])
+		for i in crates.size():crates[i].node.visible=data.boxes[i]
+		player.position=data.at
+	# Existing saves predate the four additional weapon slots.
+	while mag.size()<CAP.size():mag.append(CAP[mag.size()])
+	while ammo.size()<4:ammo.append(114)
+	districts.reset(data.get("sites",[false,false,false,false]))
+	for i in 4:update_gate(i)
+	arms.make(weapon)
+	swarm.patrol()
+	update_cam()
+	menu("")
+	notice("Q  一键布防     ·     G  拉响警报     ·     M  查看全城",6.0)
+	warning("北岸守备队    /    自由备战" if kind!="fun" else "爽局已开启   /   F8 自定义规则")
+	if actual_save==story_path() and data.is_empty():sanctuary.home()
+	camp.initialize(actual_save in [story_path(),frontier.slot()],data.get("story",{}))
+	if camp.enabled:
+		banner_time=0
+		msg_time=0
+		if data.is_empty():save()
+	frontier.restore(data.get("frontier",{}))
+	if manual or recovered:notice(("已从备份恢复" if recovered else "已读取手动存档")+"    /    "+data.get("saved_at","旧版存档"),4.)
+
+func warp(i):
+	if camp.field.active:return
+	if i==4:
+		player.position=Vector3(0,.21,7.8)
+		yaw=0
+		pitch=-.025
+		notice("指挥中心    /    E 治疗或修复")
+	elif i==5:
+		player.position=Vector3(0,.17,-65.5)
+		yaw=PI
+		pitch=-.049
+		notice("城内大道    /    绿色箱子可搜集")
+	else:
+		player.position=DIR[i]*82.23+Vector3.UP*4.82
+		yaw=-i*PI/2
+		pitch=-.276
+		notice(N[i]+"岗楼    /    Q 快速布防    E 修复")
+	player.velocity=Vector3.ZERO
+	rise=0
+	update_cam()
+
+func menu(name):
+	page=name
+	if frontier and frontier.enabled and frontier.flight and frontier.boat:
+		frontier.flight.set_paused(name!="")
+		frontier.boat.set_paused(name!="")
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if page!="" or testing else Input.MOUSE_MODE_CAPTURED
+	if hud:
+		hud.active.clear()
+		hud.queue_redraw()
+	if name=="pause":refresh_stamps()
+	if name=="map":overview=closest()
+	if name=="home":
+		camp.field.end_scene()
+		camp.enabled=false
+		sanctuary.alert=false
+		playing=false
+		arms.visible=false
+		torch.visible=false
+	if name!="":ads=false
+	last_shot=false
+
+func position_menu():
+	city.set_time(.36)
+	swarm.reset()
+	for j in 18:
+		swarm.spawn(0,2 if j==0 else (1 if j==1 else 0),10,0.0)
+		var z=swarm.live.back()
+		z.dist=[92.17,93.15,94.73][j] if j<3 else 96+randf()*15
+		z.lane=[3.4,1.24,5.48][j] if j<3 else randf_range(-6,8)
+		z.path=z.lane
+		swarm.locate(z)
+		z.node.rotation.y=-.21 if j==0 else .08
+		if z.anim:
+			z.anim.play("Zombie Idle")
+			z.anim.advance(randf()*3)
+			z.anim.speed_scale=.74
+	player.position=Vector3(2.1,0,-89)
+	cam.position=Vector3(0,1.27,0)
+	cam.look_at(Vector3(2,3.3,-108))
+	cam.fov=58
+
+func preparing():
+	if testing or frontier.root or loading:return
+	loading=true
+	msg_time=0
+	menu("journey")
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	loading=false
+
+func action(s):
+	if loading:return
+	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate"]:
+		await preparing()
+		if s=="wild_gate":
+			menu("")
+			nearby()
+			return
+	if s.begins_with("wild_"):
+		frontier.action(s)
+		return
+	if frontier.enabled and frontier.override_action(s):return
+	if s.begins_with("war_"):
+		camp.action(s)
+		return
+	sound("click",-5)
+	match s:
+		"new","fun","load","resume_fun","resume_new","story","story_load":reset_game(s)
+		"exit":
+			save()
+			get_tree().quit()
+		"save_now":save(true)
+		"load_manual","load_auto":
+			restore_choice="manual" if s=="load_manual" else "load"
+			if (manual_stamp if restore_choice=="manual" else auto_stamp)=="":
+				notice("该档位还没有记录")
+			else:menu("restore")
+		"load_ok":reset_game(restore_choice)
+		"restart":menu("restart")
+		"cancel_restart":menu("home")
+		"resume":menu("")
+		"shelter":
+			sanctuary.home()
+			menu("")
+		"home":
+			save()
+			frontier.clear()
+			swarm.reset()
+			swarm.patrol()
+			menu("home")
+			position_menu()
+		"map":menu("fieldmap" if camp.field.active else "map")
+		"pause","skills","cheat","help":menu(s)
+		"back":menu("pause" if playing else "home")
+		"next":
+			menu("")
+			start_wave()
+		"fixall":
+			for i in 4:
+				gate_hp[i]=maxgate()
+				update_gate(i)
+			core_hp=1200
+			health=maxhp()
+			notice("全城修复完成")
+		"rich":
+			scrap+=2000
+			grenades+=30
+			kits+=30
+			skill_pts+=8
+			notice("已获得 2000 零件、30 手雷、30 医疗包与 8 技能点")
+		"rush":rush()
+		"clear":
+			menu("")
+			swarm.left=0
+			for z in swarm.live.duplicate():swarm.hit(z,99999,true,true)
+		"speed":
+			fast=not fast
+			settings(true)
+		"full":fullscreen()
+		"sound":
+			volume=0.0 if volume>.91 else minf(1,volume+.2)
+			settings(true)
+		"sen":
+			sens=.55 if sens>1.82 else sens+.2
+			settings(true)
+		_:
+			if s.begins_with("skill_"):train(int(s[-1]))
+			if s.begins_with("toggle_"):
+				var i=int(s[-1])
+				cheats[i]=not cheats[i]
+				if i==1 and cheats[i]:
+					mag=CAP.duplicate()
+					reload_time=0
+			if s.begins_with("jump_"):
+				warp(int(s[-1]))
+				menu("")
+			if s.begins_with("line_"):fort.quick(int(s[-1]))
+			if s.begins_with("fix_"):repair(int(s[-1]))
+
+func fullscreen():
+	var w=get_window()
+	w.mode=Window.MODE_WINDOWED if w.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+func _input(e):
+	if not hud or loading:return
+	if e is InputEventMouseMotion and page=="" and not testing:
+		var rel=e.relative
+		if frontier.enabled and frontier.motion(rel):return
+		if frontier.binoculars:rel*=.18
+		var factor=.00205*sens*(.35 if ads and weapon==2 else (.65 if ads else 1.0))
+		yaw=wrapf(yaw-rel.x*factor,-PI,PI)
+		pitch=clampf(pitch-rel.y*factor,-1.49,1.46)
+		arms.sway=(arms.sway+rel*.00013).limit_length(.034)
+		update_cam()
+	if e is InputEventMouseButton and e.pressed:
+		if page!="":
+			if e.button_index==MOUSE_BUTTON_LEFT:
+				var act=hud.button_at(e.position)
+				if act!="":action(act)
+			return
+		if frontier.enabled and frontier.riding():return
+		if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+			set_weapon((fort.slot if building else weapon)+(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1))
+		if building:
+			if e.button_index==MOUSE_BUTTON_LEFT:fort.buy()
+			if e.button_index==MOUSE_BUTTON_RIGHT:building=false
+	if not e is InputEventKey or not e.pressed or e.echo:return
+	var key=e.keycode
+	if key==KEY_F12 and page in ["","pause","war","atlas","map"]:
+		save(true)
+		return
+	if key==KEY_F11:
+		fullscreen()
+		return
+	if key==KEY_ESCAPE:
+		if page=="home":return
+		if page=="restore":menu("pause")
+		elif page=="restart":menu("home")
+		elif page=="lost":action("home")
+		elif page=="help":action("back")
+		elif page!="":menu("")
+		elif building:building=false
+		else:menu("pause")
+		return
+	if page=="home":
+		if key==KEY_F9:action("wild_start")
+		if key==KEY_ENTER:action("story_load" if slot_exists(story_path()) else "story")
+		if key==KEY_F8:action("fun")
+		return
+	if page in ["lost","won","help","restart","restore"]:return
+	if page=="" and key==KEY_F7:
+		hud_hidden=not hud_hidden
+		return
+	if frontier.key(key):return
+	if camp.enabled and key==KEY_T and not camp.field.active and not fighting:
+		if page=="war":menu("")
+		else:camp.open(0)
+		return
+	if camp.enabled and key==KEY_I:
+		if page=="pack":menu("")
+		else:camp.action("war_inventory")
+		return
+	if page in ["war","map"] and key in [KEY_F5,KEY_F6,KEY_F1,KEY_F2,KEY_F3,KEY_F4,KEY_G]:menu("")
+	if key in [KEY_M,KEY_TAB,KEY_F8]:
+		var target={KEY_M:("fieldmap" if camp.field.active else "map"),KEY_TAB:"skills",KEY_F8:"cheat"}[key]
+		menu("" if page==target else target)
+		return
+	if page!="":return
+	if camp.field.active and key in [KEY_B,KEY_Q,KEY_G,KEY_F1,KEY_F2,KEY_F3,KEY_F4,KEY_F5,KEY_F6]:
+		notice("外勤中    M 查看战区和撤回")
+		return
+	if key==KEY_F5:sanctuary.home()
+	if key==KEY_F6:sanctuary.tower()
+	if key>=KEY_F1 and key<=KEY_F4:warp(key-KEY_F1)
+	if key>=KEY_1 and key<=(KEY_4 if building else KEY_7):set_weapon(key-KEY_1)
+	match key:
+		KEY_G:start_wave()
+		KEY_B:
+			building=not building
+			if building and (player.position.y<4 or player.position.distance_to(DIR[closest()]*80)>12 or -cam.global_basis.z.dot(DIR[closest()])<.2):
+				warp(closest())
+				pitch=-.55
+			sound("click")
+		KEY_Q:fort.quick(closest())
+		KEY_X:
+			if building:fort.remove(fort.focus,true)
+		KEY_E:
+			if not testing and not frontier.root and frontier.at_gate() and gate_hp[closest()]>=maxgate():action("wild_gate")
+			else:nearby()
+		KEY_R:reload_gun()
+		KEY_F:torch.visible=not torch.visible
+		KEY_Z:throw_grenade()
+		KEY_C:districts.fire()
+		KEY_H:
+			if camp.enabled:
+				camp.packs.begin(-1)
+				return
+			if health<maxhp() and (kits>0 or cheats[1]):
+				health=minf(maxhp(),health+65)
+				if not cheats[1]:kits-=1
+				sound("ping")
+			else:notice("生命已满或医疗包不足")
+		KEY_SPACE:
+			if player.is_on_floor():player.velocity.y=5.66
+
+func down(key):
+	return key in simulate_buttons if testing else Input.is_physical_key_pressed(key)
+
+func update_cam():
+	cam.position=Vector3(0,1.65+cos(stride*2)*.029*run,0)
+	cam.rotation=Vector3(clampf(pitch+rise,-1.5,1.5),yaw,.003*sin(stride)*run)
+	if shake>0:cam.rotation+=Vector3(randf_range(-shake,shake),randf_range(-shake,shake),0)
+
+func peaceful():
+	return sanctuary.safe and not fighting and not camp.field.active and not ads and not building and reload_time<=0 and shot_time<=0 and hurt<=0
+
+func move_player(d):
+	var move=Vector3(float(down(KEY_D))-float(down(KEY_A)),0,float(down(KEY_S))-float(down(KEY_W))).normalized().rotated(Vector3.UP,yaw)
+	ads=Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not building and reload_time<=0 and not testing
+	var sprint=down(KEY_SHIFT) and not ads and move.length()>.1 and stamina>1
+	var speed=(8.9+skills[1]*.34 if sprint else (3.48 if ads else 5.56))
+	if camp.enabled:
+		if camp.packs.weight()>camp.packs.limit():speed*=.62
+		if camp.d.injury>0:speed*=.89
+		if minf(camp.d.hunger,camp.d.thirst)<20:speed*=.72
+		if camp.packs.timer>0:speed*=.43
+	stamina=clampf(stamina+d*(-13.0 if sprint else 16.0),0,100)
+	player.velocity.x=move_toward(player.velocity.x,move.x*speed,d*55)
+	player.velocity.z=move_toward(player.velocity.z,move.z*speed,d*55)
+	player.velocity.y=maxf(-27,player.velocity.y-d*19)
+	player.move_and_slide()
+	if camp.field.active:
+		player.position.x=clampf(player.position.x,camp.field.ORIGIN.x-54,camp.field.ORIGIN.x+54)
+		player.position.z=clampf(player.position.z,-54,54)
+	elif frontier.enabled:frontier.constrain()
+	else:
+		player.position.x=clampf(player.position.x,-82.36,82.36)
+		player.position.z=clampf(player.position.z,-82.36,82.36)
+	run=move_toward(run,move.length() if player.is_on_floor() else 0.0,6*d)
+	stride+=d*speed*run*1.56
+	step_t-=d
+	if run>.75 and step_t<=0:
+		step_t=.29 if sprint else .42
+		sound("step",-12,randf_range(.84,1.16))
+	rise=move_toward(rise,0,d*.26)
+	cam.fov=lerpf(cam.fov,([48.0,58.0,23.0,48.,43.,52.,31.][weapon] if ads else (76.0 if sprint else 69.0)),minf(1,d*15))
+	update_cam()
+	arms.step(d,run,ads,sprint)
+	if reload_time>0:
+		reload_time-=d
+		if reload_time<=0:
+			var n=mini(CAP[weapon]-mag[weapon],ammo[MAGS[weapon]])
+			if reload_shell:n=mini(n,1)
+			mag[weapon]+=n
+			ammo[MAGS[weapon]]-=n
+			if reload_shell and mag[weapon]<CAP[weapon] and ammo[MAGS[weapon]]>0:reload_gun()
+	shot_time-=d
+	throw_time-=d
+	if frontier.binoculars:
+		arms.visible=false
+		cam.fov=13.0
+		return
+	if burst>0 and not building and weapon==4 and reload_time<=0:shoot()
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not building and not testing:
+		if last_shot:
+			shoot()
+			if weapon in [5,6]:last_shot=false
+	else:last_shot=true
+
+func _physics_process(d):
+	if page!="":return
+	clock_s+=d
+	feedback_step(d)
+	save_clock+=d
+	if save_clock>=24 and not fighting:save()
+	hurt=maxf(0,hurt-d)
+	hit_timer-=d
+	reticle=maxf(0,reticle-d*1.45)
+	banner_time-=d
+	if frontier.enabled:
+		frontier.step(d)
+		return
+	move_player(d)
+	fort.preview()
+	if cheats[0]:health=maxhp()
+	districts.tick(d)
+	if camp.enabled:camp.packs.step(d)
+	if camp.field.active:
+		sanctuary.safe=false
+		sanctuary.near=""
+		camp.field.step(d)
+		if health<=0:camp.field.finish(false,true)
+		return
+	sanctuary.step(d)
+	fort.step(d)
+	swarm.step(d)
+	if camp.enabled and not fighting and camp.d.day>=camp.d.next:
+		if raid_countdown<0:
+			raid_countdown=100.0
+			warning("斥候发现大批感染者    100 秒后冲击外城")
+		raid_countdown-=d
+		if raid_countdown<=0:start_wave()
+	else:raid_countdown=-1
+	if health<=0 or core_hp<=0:
+		sound("alarm",-6,.75)
+		menu("lost")
+
+func _process(d):
+	if not hud:return
+	msg_time-=d
+	if page=="home":
+		cam.look_at(Vector3(1.05+sin(Time.get_ticks_msec()*.00022)*.45,1.75,-109))
+	elif not frontier.enabled:
+		var target=([.96,.68,.32,.15,.55,.22][(wave-1)%6] if fighting else .92)
+		if camp.enabled and not fighting:target=[.74,.98,.84,.53,.31,.64][(camp.d.day-1)%6]
+		city.set_time(move_toward(city.day,target,d*.072))
+	for f in fireballs:f.light_energy=randf_range(2.34,4.44)
+	city.wind.position=player.position
+	fort.ghost.visible=building and page==""
+	hud.queue_redraw()
+
+func _exit_tree():
+	if is_instance_valid(air_loop):air_loop.stop()
+	if frontier:
+		for channel in frontier.music:
+			if is_instance_valid(channel):channel.stop()
+
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and playing:save()
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and page=="" and not testing:menu("pause")
+
+
+func verify():
+	await get_tree().create_timer(.4).timeout
+	if mode in ["north","wtests","guns"]:
+		await preload("res://scripts/north_check.gd").new().run(self)
+		return
+	if mode=="tests":
+		await preload("res://scripts/check.gd").new().run(self)
+		return
+	if mode=="sights":
+		reset_game("new")
+		fort.quick(0)
+		start_wave()
+		banner_time=0
+		msg_time=0
+		set_physics_process(false)
+		for index in 3:
+			set_weapon(index)
+			ads=true
+			arms.step(.65,0,true,false)
+			cam.fov=[48,58,23][index]
+			await snapshot(["sight","pump","scope"][index])
+		print("SIGHTS_DONE")
+		get_tree().quit()
+		return
+	if mode=="campaign":
+		reset_game("story")
+		await snapshot("radio")
+		action("war_vote_0")
+		for v in [1,2,3,4]:
+			action("war_tab_"+str(v))
+			await snapshot("board"+str(v))
+		action("war_community")
+		await snapshot("village")
+		player.position=Vector3(-43.3,.08,-42.82)
+		msg_time=0
+		yaw=.17
+		await snapshot("npc")
+		action("war_inventory")
+		await snapshot("bag")
+		action("war_wall")
+		await snapshot("top")
+		yaw=PI
+		pitch=-.24
+		hud_hidden=true
+		await snapshot("lookout")
+		hud_hidden=false
+		yaw=0
+		pitch=-.43
+		camp.d.victories=1
+		start_wave()
+		for z in swarm.live:
+			if z.has("raid"):
+				z.age=15.61-randf()*1.42
+				sanctuary.climber(z,0)
+		sanctuary.alarm=0.0
+		sanctuary.inner_enemy=8
+		banner_time=0
+		msg_time=0
+		player.position.z=-74.24
+		update_cam()
+		set_physics_process(false)
+		await snapshot("climb")
+		set_physics_process(true)
+		reset_game("story")
+		camp.sortie(1)
+		await snapshot("expedition")
+		menu("fieldmap")
+		await snapshot("area")
+		menu("")
+		player.position=camp.field.objectives[0].p+Vector3(.25,.1,4.25)
+		pitch=-.14
+		yaw=0
+		msg_time=0
+		banner_time=0
+		await snapshot("rescue")
+		camp.field.finish(false)
+		await snapshot("returned")
+		print("CAMPAIGN_RENDER_DONE")
+		get_tree().quit()
+		return
+	if mode=="rush":
+		reset_game("fun")
+		fort.quick(0)
+		action("rush")
+		pitch=-.355
+		await get_tree().create_timer(3.1).timeout
+		await snapshot("rush")
+		print("RUSH FPS ",Engine.get_frames_per_second()," live ",swarm.live.size())
+		districts.fire()
+		throw_grenade()
+		for i in 18:
+			shoot()
+			await get_tree().create_timer(.097).timeout
+		await snapshot("rush_end")
+		print("RUSH_DONE frags ",frags)
+		get_tree().quit()
+		return
+	if mode=="boot":
+		print("BOOT_OK")
+		get_tree().quit()
+		return
+	await snapshot("title")
+	reset_game("new")
+	await snapshot("wall")
+	menu("skills")
+	await snapshot("skills")
+	menu("help")
+	await snapshot("help")
+	menu("")
+	fort.quick(0)
+	start_wave()
+	for z in swarm.live:z.dist-=9
+	pitch=-.356
+	await snapshot("battle")
+	building=true
+	await snapshot("build")
+	building=false
+	warp(5)
+	await snapshot("street")
+	player.position=Vector3(-19.5,.12,-28.7)
+	pitch=.016
+	await snapshot("workshop")
+	warp(0)
+	city.set_time(.14)
+	pitch=-.48
+	await snapshot("night")
+	menu("map")
+	await snapshot("map")
+	menu("cheat")
+	await snapshot("cheat")
+	menu("pause")
+	await snapshot("pause")
+	warp(0)
+	arms.step(.5,0,true,false)
+	cam.fov=48
+	ads=true
+	page=""
+	set_physics_process(false)
+	await snapshot("aim")
+	print("RENDER_OK fps=",Engine.get_frames_per_second())
+	get_tree().quit()
+
+func snapshot(n):
+	await get_tree().create_timer(.45).timeout
+	await RenderingServer.frame_post_draw
+	var img=get_viewport().get_texture().get_image()
+	img.save_png(screenshot_path.path_join(n+".png"))
+	print("SNAP ",n)
+
+func feedback_step(d):
+	shake=maxf(0,shake-d*.071)
+	streak_time=maxf(0,streak_time-d)
+	if streak_time<=0:streak=0
+	for hit in hit_popups.duplicate():
+		hit.time-=d
+		if hit.time<=0:hit_popups.erase(hit)
+	for pending in grenade_pending.duplicate():
+		pending.t=minf(1.0,pending.t+d/.84)
+		pending.node.position=pending.a.lerp(pending.b,pending.t)+Vector3.UP*4*sin(PI*pending.t)
+		if pending.t>=1.0:
+			pending.node.queue_free()
+			grenade_pending.erase(pending)
+			explode(pending.b,7.8,465)
+
+func show_hit(z,value,head):
+	var record=null
+	for h in hit_popups:
+		if h.id==z.node.get_instance_id():
+			record=h
+			break
+	if not record:
+		record={"id":z.node.get_instance_id(),"amount":0,"pos":z.pos+Vector3.UP*z.height,"time":.65,"head":false}
+		hit_popups.append(record)
+	record.amount+=mini(value,999)
+	record.head=record.head or head
+	record.time=.65
+	if z.hp<=0:
+		streak+=1
+		streak_time=3.0
+		if streak%5==0:
+			grenades+=1
+			sound("rank",-10,1.25)
+			notice("%d 连杀    ·    补给手雷 +1"%streak,1.2)
+
+# Wind-blown fire layers on the vehicle wrecks.
+func burn_material():
+	if flames:return flames
+	flames=ShaderMaterial.new()
+	var shader=Shader.new()
+	shader.code="""
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+varying float phase;
+float hash2(vec2 p) {
+	vec3 q=fract(vec3(p.xyx)*vec3(0.1217,0.1031,0.0969));
+	q+=dot(q,q.yzx+33.33);
+	return fract((q.x+q.y)*q.z);
+}
+float field(vec2 p) {
+	vec2 i=floor(p), u=fract(p);
+	u=u*u*(3.0-2.0*u);
+	return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),u.x),
+			   mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.)),u.x),u.y);
+}
+void vertex() {
+	phase=(float(INSTANCE_ID)+MODEL_MATRIX[3].x*0.18)*1.23;
+	mat4 m=MODELVIEW_MATRIX;
+	m[0]=vec4(length(m[0].xyz),0.0,0.0,0.0);
+	m[1]=vec4(0.0,length(m[1].xyz),0.0,0.0);
+	m[2]=vec4(0.0,0.0,length(m[2].xyz),0.0);
+	MODELVIEW_MATRIX=m;
+}
+void fragment() {
+	float y=1.0-UV.y;
+	vec2 p=vec2(UV.x*4.2+phase,UV.y*4.6+TIME*3.3);
+	float n=field(p)*.58+field(p*2.27)*.29+field(p*5.2)*.13;
+	float x=abs(UV.x-.5+.29*y*(n-.5)+.09*y*sin(phase+TIME*5.));
+	float heat=(.68-y*.71-x*1.49)+(n-.45)*.92;
+	float alpha=smoothstep(.01,.18,heat)*smoothstep(.0,.19,y)*(1.-smoothstep(.77,1.,y))*(1.-smoothstep(.35,.495,abs(UV.x-.5)));
+	ALBEDO=mix(vec3(1.72,.11,.009), vec3(3.7,1.55,.25),smoothstep(.1,.61,heat));
+	ALPHA=alpha*COLOR.a*.87;
+}
+"""
+	flames.shader=shader
+	return flames

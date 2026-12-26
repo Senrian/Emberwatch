@@ -1,0 +1,233 @@
+EMBERWATCH  /  余烬防线
+Godot Engine 4.8. Original game design, urban layout, procedural architecture, defensive structures and placement, animation controls, UI, combat, progression and effects for this project.
+See GODOT-LICENSES.txt for engine license text and included third-party components.
+
+Six rigged infected models with animations from 3D Zombies Pack by Polyy.AI
+https://polyyai.itch.io/3d-zombies-pack
+CC0 1.0 Universal. In-game scale, playback and movement adjusted.
+Ragged, Rotten Suit, Cop, Yellow Hoodie, Runner, Brute.
+
+Environment maps and material textures by Poly Haven contributors
+https://polyhaven.com/license
+CC0 1.0 Universal. Diffuse and selected normal maps used in custom Godot materials.
+https://polyhaven.com/a/industrial_sunset_02_puresky
+https://polyhaven.com/a/road_damaged_2
+https://polyhaven.com/a/worn_asphalt
+https://polyhaven.com/a/concrete_pavement_02
+https://polyhaven.com/a/cracked_concrete_wall
+https://polyhaven.com/a/red_bricks_04
+https://polyhaven.com/a/concrete_tile_facade
+https://polyhaven.com/a/rusty_metal_02
+https://polyhaven.com/a/plastered_wall_03
+https://polyhaven.com/a/wood_table_001
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Urban ambience and creature vocal effect generated with OpenAI Sound and edited for the game. Gunfire, impacts, siren and interface cues created by procedural synthesis.
+Text uses local system fonts at runtime. No system font binaries included.
+
+Additional 3D sets and props, by Poly Haven contributors, CC0 1.0. Scaled, placed and adapted for the scene.
+https://polyhaven.com/a/ammo_box
+https://polyhaven.com/a/cement_bag
+https://polyhaven.com/a/concrete_road_barrier_02
+https://polyhaven.com/a/concrete_road_barrier
+https://polyhaven.com/a/covered_car
+https://polyhaven.com/a/exterior_aircon_unit
+https://polyhaven.com/a/fire_hydrant
+https://polyhaven.com/a/industrial_wall_lamp
+https://polyhaven.com/a/modular_fire_escape
+https://polyhaven.com/a/old_military_compressor
+https://polyhaven.com/a/old_tyre
+https://polyhaven.com/a/plastic_monobloc_chair_01
+https://polyhaven.com/a/portable_generator
+https://polyhaven.com/a/power_box_01
+https://polyhaven.com/a/rollershutter_door
+https://polyhaven.com/a/shrub_02
+https://polyhaven.com/a/steel_frame_shelves_01
+https://polyhaven.com/a/street_lamp_01
+https://polyhaven.com/a/trashbag
+https://polyhaven.com/a/tree_small_02
+https://polyhaven.com/a/vintage_day_bed
+https://polyhaven.com/a/vintage_radio_transceiver
+https://polyhaven.com/a/weed_plant_02
+https://polyhaven.com/a/wooden_crate_02
+https://polyhaven.com/a/wooden_picnic_table
+https://polyhaven.com/a/wooden_table_02
+
+Facade textures and normal maps by ambientCG (Lennart Demes), CC0 1.0.
+https://ambientcg.com/view?id=Facade001
+https://ambientcg.com/view?id=Facade002
+https://ambientcg.com/view?id=Facade004
+https://ambientcg.com/view?id=Facade007
+https://ambientcg.com/view?id=Facade010
+
+Additional model and animation credits
+CC BY 4.0 except where marked otherwise. https://creativecommons.org/licenses/by/4.0/
+The authors do not endorse this project.
+Source GLB adaptations and packed versions from Kwuang Tang's 3d-fps project https://github.com/cktang88/3d-fps
+Changes include model compression/decompression and repackaging, texture conversion, pose/attachment changes, tint, material, lighting, scaling and animation control for Godot. The accompanying license for the repackaging project follows the asset credits.
+- Gloved arms: "Fps arms" by bumstrum (DJMaesen) — https://sketchfab.com/3d-models/fps-arms-9452ce4cddde4110a4fd73e555a8e412
+- Arm rig and grip templates by ccransh: "FPS AK-74m animations"
+  (https://sketchfab.com/3d-models/fps-ak-74m-animations-94be8385c402474cacd39bc096c6ca14), "FPS pistol animations"
+  (https://sketchfab.com/3d-models/fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d), "FPS animations sniper
+  rifle" (https://sketchfab.com/3d-models/fps-animations-sniper-rifle-c15ae8393d824f5b929e3f69691cdd31).
+- Remington 870: "FPS Arms remington (shotgun)" by ccransh, 870 by tris09 —
+  https://sketchfab.com/3d-models/fps-arms-remington-shotgun-e68ef617fe8a48cca8610d016ffd5881
+- M4A1: "M4A1" by Firewarden — https://sketchfab.com/3d-models/m4a1-40d8ef818c7549a896371cbb1f64fec6
+- SCAR-L: "FN Scar-L Assault Rifle" by Hitansh_3DArtist — https://sketchfab.com/3d-models/fn-scar-l-assault-rifle-ea1823de59684fd596d9f6726382f948
+- MP5A5: "MP5 Submachine Gun" by Rotuma — https://sketchfab.com/3d-models/mp5-submachine-gun-a73b61932a0e4eecb5db5c63c158aa24
+- VSS: "Special Sniper Rifle VSS Vintorez" by ArmsMuseum — CC0 — https://sketchfab.com/3d-models/special-sniper-rifle-vss-vintorez-4d5d8c1b7b79429abfa4816f18330089
+- M1911: "M1911 pistol" by egorbelous — https://sketchfab.com/3d-models/m1911-pistol-80a0b8a6c4314da4a7b3a7cfe6cec1d4
+- M24: "M24 Bounty Hunter Sniper Rifle" by Naudaff3D — https://sketchfab.com/3d-models/m24-bounty-hunter-sniper-rifle-d40e74e2259549f5b025807163f1028c
+- Bot body (`soldier_tac.glb`): "Military tactical suit (LowPolyGameReady)" by DanlyVostok (1799danly) — CC BY 4.0
+  (https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed); meshes
+  merged, textures WebP, unused animation data removed.
+- Rig, clips and fallback body (`soldier.glb`): "FREE [Military Soldier] RIGGED" by BAMEN — CC BY 4.0
+  (https://sketchfab.com/3d-models/free-military-soldier-rigged-e9c56308a67d4a3db62e914fafa4d198).
+- Quaternius, Universal Animation Library 1 and 2 (Standard), CC0, retargeted clips. https://quaternius.com/
+- Ian Mason, Sebastian Starke and Taku Komura, 100STYLE, CC BY 4.0. https://zenodo.org/records/8127870
+  Swat and Crouched locomotion cycles extracted, looped and retargeted for soldier.glb.
+- Destroyed Ford Crown Vic by alexdelker, CC BY 4.0.
+  https://sketchfab.com/3d-models/destroyed-ford-crown-vic-1506140c97654d759cc4c60c20d1d2a8
+  Simplified geometry, WebP conversion, shared UVs and relighting.
+
+MIT License
+
+Copyright (c) 2026 Kwuang Tang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+
+EMBERWATCH 2.0   /   NORTH COAST
+
+Additional PBR maps, HDR panoramas and optimized props by Poly Haven contributors (CC0 1.0). https://polyhaven.com/license
+https://polyhaven.com/a/grass_ground
+https://polyhaven.com/a/aerial_grass_rock
+https://polyhaven.com/a/rocky_trail_02
+https://polyhaven.com/a/snow_02
+https://polyhaven.com/a/snow_field_aerial
+https://polyhaven.com/a/rock_face_03
+https://polyhaven.com/a/aerial_rocks_02
+https://polyhaven.com/a/cliff_side
+https://polyhaven.com/a/coast_sand_02
+https://polyhaven.com/a/mossy_stone_wall
+https://polyhaven.com/a/old_stone_wall_02
+https://polyhaven.com/a/weathered_brown_planks
+https://polyhaven.com/a/boulder_01
+https://polyhaven.com/a/coast_rocks_02
+https://polyhaven.com/a/flower_gazania
+https://polyhaven.com/a/flower_heliophila
+https://polyhaven.com/a/grass_medium_01
+https://polyhaven.com/a/fern_02
+https://polyhaven.com/a/rock_moss_set_01
+https://polyhaven.com/a/large_castle_door
+https://polyhaven.com/a/wooden_lantern_01
+https://polyhaven.com/a/wooden_barrels_01
+https://polyhaven.com/a/wooden_military_crate
+https://polyhaven.com/a/wooden_axe_02
+https://polyhaven.com/a/dead_tree_trunk
+https://polyhaven.com/a/cannon_01
+https://polyhaven.com/a/barrel_stove
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://polyhaven.com/a/qwantani_dusk_2_puresky
+https://polyhaven.com/a/qwantani_moon_noon_puresky
+
+Original terrain survey, mapping, cabins, harbors, antennas, windmills, lighting, shaders, tree geometry, animation and wind effects created for the game. Additional MP5A5, SCAR-L, M1911 and VSS effects synthesized for the game. Valley and Storm themes generated with OpenAI Sound, faded and converted to Ogg Vorbis.
+
+海燕 B-709 与海风 17
+
+本项目原创制作。飞行、航海、空投、勘测和绞盘打捞程序，以及下列造型、贴图、动画与音效，由 OpenAI Codex 为本游戏生成。
+
+petrel.glb 包含海燕 B-709 机身、机翼、操纵面、座舱、仪表、飞行员与涂装。
+relief.glb 包含医疗物资箱、伞绳和分瓣降落伞。漂流箱复用此物资箱。
+cutter.glb 包含海风 17 木帆艇、木纹、帆布、索具、舵轮、船员和浮标。艇名与编号为虚构设计。
+strip.jpg 为原创跑道磨损、胎迹和标线。petrel_*.jpg 与 cutter_*.jpg 为 Godot 从上述模型提取的纹理。
+lynx.wav、tyres.wav、slip.wav、horn.wav、waves.wav、timber.wav、bell.wav 均为程序合成，包括发动机、轮胎、风噪、警告音、波浪、船板与航海钟声。
+
+贴图上的英文字母与数字由 Windows 系统字体 Bahnschrift 栅格化，未分发字体文件。运行时界面沿用游戏字体。跑道法线、停机坪和尾流采样复用游戏已有的 worn_asphalt 与 snow_02 材质，对应来源和授权沿用游戏资产清单。其他交互提示音复用游戏现有音频。
+
+WILDLIFE   /   北境动物
+
+Six rigged, animated animal models from Grab3D. Creative Commons Zero 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+Red Deer Stag        https://grab3d.com/models/animals/red-deer-stag/
+Arabian Horse        https://grab3d.com/models/animals/arabian-horse/
+Wild Boar            https://grab3d.com/models/animals/wild-boar/
+Arctic Wolf          https://grab3d.com/models/animals/arctic-wolf/
+Grizzly Bear         https://grab3d.com/models/animals/grizzly-bear/
+Snow Leopard         https://grab3d.com/models/animals/snow-leopard/
+Modified for the game with mesh simplification, animation blending, scaling, tint and procedural ice growths attached to the skeletons of the three predators.
+
+Wolf howls.ogg by U.S. Fish and Wildlife Service, public domain U.S. government recording.
+https://commons.wikimedia.org/wiki/File:Wolf_howls.ogg
+An excerpt was filtered, resampled, layered and faded for howl.wav.
+
+Monster growls.ogg by stilgar, public domain dedication.
+https://commons.wikimedia.org/wiki/File:Monster_growls.ogg
+Bear growl.ogg by Shizhao (2007), licensed under CC BY 3.0 Unported.
+https://commons.wikimedia.org/wiki/File:Bear_growl.ogg
+https://creativecommons.org/licenses/by/3.0/
+Excerpts of both were filtered, pitch-shifted, layered and mixed for snarl.wav and charge.wav.
+Hoofbeats were synthesized for this game.
+The whistle, songbird phrases, crickets and breaking waves were synthesized for this game. Bird, butterfly and firefly meshes and shaders are original. The mounted rider reuses the game's existing soldier_tac asset, posed for riding.
+
+Ember Pass assets
+Castle and rampart materials and props by Poly Haven contributors, CC0 1.0. https://polyhaven.com/license
+Diffuse and OpenGL normal maps are tiled on individually constructed ramparts, cabins, roof angles and battlefield props. The vintage lamp uses an optimized GLB conversion.
+https://polyhaven.com/a/castle_brick_01
+https://polyhaven.com/a/old_stone_wall_02
+https://polyhaven.com/a/medieval_wood
+https://polyhaven.com/a/roof_slates_03
+https://polyhaven.com/a/snow_01
+https://polyhaven.com/a/snow_04
+https://polyhaven.com/a/cobblestone_floor_05
+https://polyhaven.com/a/vintage_oil_lamp
+Fortress horn, mountain wind, chain winch and fire ignition effects were synthesized procedurally for the game.
+
+Ruins in the Northern Rift and Long Night cemetery. Optimized model conversions from Poly Haven contributors, CC0 1.0.
+https://polyhaven.com/a/gothic_statue
+https://polyhaven.com/a/horse_statue_01
+https://polyhaven.com/a/kite_shield
+https://polyhaven.com/a/stone_fire_pit
+https://polyhaven.com/a/treasure_chest
+https://polyhaven.com/a/ornate_medieval_dagger
+https://polyhaven.com/a/ornate_medieval_mace
+
+Foliage textures from EZ Tree by Daniel Greenheck. https://github.com/dgreenheck/ez-tree
+MIT License
+
+Copyright (c) 2024 Daniel Greenheck
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

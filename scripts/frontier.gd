@@ -1,0 +1,885 @@
+extends RefCounted
+const Terrain=preload("res://scripts/landscape.gd")
+const NAMES=["北岸社区","松风机场","金穗风车原","星陨观测站","静水湖港","潮汐灯塔","南湾旧镇","白帆海角","红叶谷","西岭遗迹","杉林伐木营","雪线行栈","烬岭长垣","极光塔","北境裂谷","长夜墓地","外海遗堡","湖心岛","飞鸟礁"]
+const ANIMALS=["马鹿","野马","野猪","霜牙狼","冻脊熊","幽脊雪豹"]
+const LORE=[
+"城里有一条不成文的规矩。无论多晚，\n都要给值夜班的人留一盏灯，一碗热汤。",
+"试飞员在左侧翼根写下家人的名字。\n六个聚落还在等我们的药品和种子。",
+"磨盘又开始转了。我们把最后一袋麦子\n分给了流民。来年春天，这里要播三次种。",
+"他们第一次收到北方的低频信号时，\n误以为是风。后来信号跟着人群一起移动。",
+"母亲说，跟着栈桥尽头的灯划。\n如果灯灭了，就听岸上风铃的声音。",
+"最后一班守灯人原计划十二月撤离。\n渡口已经停航，灯却每夜照常亮起。",
+"广场上的黑板还写着明早的点名册。\n有人每周来添一行返乡者的名字。",
+"电报里说北岸失守了。直到今早，\n我们在海滩捡到一张北岸印的征粮单。",
+"山谷没有守军。鹿群忽然安静下来时，\n猎户会把所有的孩子都接回屋里。",
+"渡槽上的刻痕记下了旧城六十年雨水。\n最下面一行，是孩子们今年刻的身高。",
+"送往长垣的第七批木料已经装车。\n回程时，记得接上哨所里受伤的人。",
+"翻过这道山脊就是长垣。不准吹口哨。\n雪坡那边，有东西学得很像。",
+"每到换岗，守军会先摸一摸石墙。\n还烫，说明墙内的锅炉还在工作。",
+"极光亮起时，所有罗盘都指向同一个地方。\n冰层下传来机械转动的声音。",
+"岩缝里冒出的气比风还冷。侦察队往里\n扔了支照明棒，整条山谷都醒了。",
+"长眠于此的人没有姓名。只有靠近出口的\n第一块墓碑上，有一张画着春天的画。",
+"礁石背面的旧炮台，仍然对着大陆。\n当年这里要拦下的，原来是出港的船。",
+"一间木屋，两副钓具，三年的潮汐表。\n海那头的人说，岛上早就没人住了。",
+"每当雁群在西南方盘旋，船员就知道\n离家只剩半天航程了。今天也一样。"]
+var g
+var root
+var land
+var trees
+var flight
+var boat
+var bastion
+var wildlife
+var places
+var enabled=false
+var binoculars=false
+var hour=15.2
+var selected=-1
+var viewed=1
+var nearest=1
+var distance=0.
+var found=[0,1,12]
+var linked=[0]
+var fauna={}
+var cabinet={}
+var open_gate=-1
+var night_count=1
+var music=[]
+var soundtrack=true
+var radio=""
+var radio_t=0.
+var kit_cd=0.
+var spawn_cd=0.
+var rest_cd=0.
+var tent=null
+var tent_pos=null
+var boarding=false
+var crossing=false
+var melee_cd=0.
+var cold=0.
+var in_water=false
+var atlas=preload("res://assets/north/atlas.png")
+var logtab=false
+
+func _init(game):
+	g=game
+
+func slot():return "user://verification_range.sav" if g.testing else "user://open_coast_v2.sav"
+func site_name(i):return NAMES[i]
+func height(x,z):return land.height(x,z)
+func point(i):
+	var pos=Terrain.SITES[i]
+	return Vector3(pos.x,height(pos.x,pos.y)+.18,pos.y)
+func xy(p):return Vector2(p.x,p.z)
+func riding():return enabled and (flight.active or wildlife.riding or boat.active)
+func in_battle():return enabled and (bastion.in_battle() if bastion.has_method("in_battle") else bastion.active)
+
+func build():
+	if root:return
+	var before=Time.get_ticks_msec()
+	root=Node3D.new()
+	root.name="NorthernRange"
+	g.add_child(root)
+	land=Terrain.new(self)
+	trees=preload("res://scripts/woodland.gd").new(land)
+	flight=preload("res://scripts/flight.gd").new(g,self)
+	boat=preload("res://scripts/sailing.gd").new(g,self)
+	wildlife=preload("res://scripts/wildlife.gd").new(g,self)
+	bastion=preload("res://scripts/bastion.gd").new(g,self)
+	places=preload("res://scripts/places.gd").new(self)
+	for id in ["valley","storm"]:
+		var s=AudioStreamPlayer.new()
+		s.stream=load("res://assets/north/"+id+".ogg")
+		s.stream.loop=true
+		s.volume_db=-60
+		g.add_child(s)
+		music.append(s)
+	print("NORTH LOADED ",Time.get_ticks_msec()-before," ms")
+
+func music_step(d):
+	for i in 2:
+		var s=music[i]
+		var on=soundtrack and i==int(in_battle()) and not g.testing
+		if on and not s.playing:
+			s.volume_db=-40
+			s.play()
+		s.volume_db=move_toward(s.volume_db,(-9. if i else -13.) if on else -54.,d*(15. if on else 21.))
+		if not on and s.playing and s.volume_db< -53:s.stop()
+
+func state():
+	if enabled:
+		cabinet={"bastion":bastion.save_state(),"air":flight.save_state(),"boat":boat.save_state(),"wild":wildlife.save_state()}
+	return {"enabled":enabled,"linked":linked,"found":found,"fauna":fauna,"hour":hour,"pin":selected,"modules":cabinet,"night":night_count,"tent":tent_pos,"rest":rest_cd,"music":soundtrack,"cold":cold}
+
+func restore(data):
+	cabinet=data.get("modules",{})
+	linked=data.get("linked",[0])
+	found=data.get("found",[0,1,12])
+	fauna=data.get("fauna",{})
+	hour=data.get("hour",15.2)
+	selected=data.get("pin",-1)
+	night_count=data.get("night",1)
+	rest_cd=data.get("rest",0.)
+	tent_pos=data.get("tent",null)
+	soundtrack=data.get("music",true)
+	cold=data.get("cold",0.)
+	if data.get("enabled",false):
+		enter()
+		if not riding() and edge()<84.: 
+			if edge()>73:gate(g.closest())
+			else:leave()
+		g.notice("继续远行    /    M 查看舆图     F5 返回社区")
+
+func clear():
+	leave()
+	cabinet={}
+	tent_pos=null
+	hour=15.2
+	selected=-1
+	nearest=1
+	night_count=1
+	rest_cd=0.
+	cold=0.
+	linked=[0]
+	found=[0,1,12]
+	fauna={}
+	if is_instance_valid(tent):tent.queue_free()
+	tent=null
+
+func enter():
+	if enabled:return
+	g.building=false
+	g.ads=false
+	g.burst=0
+	g.sanctuary.safe=false
+	g.sanctuary.near=""
+	g.swarm.reset()
+	enabled=true
+	build()
+	root.visible=true
+	g.city.wind.visible=false
+	g.air_loop.volume_db=-22.
+	g.menu("")
+	bastion.load_state(cabinet.get("bastion",{}))
+	wildlife.load_state(cabinet.get("wild",{}))
+	boat.load_state(cabinet.get("boat",{}))
+	flight.load_state(cabinet.get("air",{}))
+	if tent_pos!=null and not is_instance_valid(tent):tent=places.campfire(tent_pos)
+	g.banner_time=0
+	g.msg_time=0
+	spawn_cd=5.
+	in_water=false
+	land.light(hour,g.player.position.x,g.player.position.z,g.player.position.y)
+	if not riding():g.update_cam()
+
+func leave():
+	if not enabled:return
+	gate(-1)
+	if flight.active:flight.recall(flight.HOME)
+	stop_sailing()
+	if wildlife.riding:wildlife.dismount()
+	state()
+	wildlife.reset()
+	bastion.reset()
+	g.swarm.reset()
+	g.swarm.patrol()
+	binoculars=false
+	cold=0.
+	enabled=false
+	root.visible=false
+	g.city.wind.visible=true
+	g.air_loop.volume_db=-14.5
+	land.city_lighting()
+	g.cam.fov=69
+	g.player.velocity=Vector3.ZERO
+	g.arms.visible=true
+	g.sanctuary.near=""
+	for s in music:s.stop()
+	radio_t=0.
+	g.banner_time=0
+	g.msg_time=0
+	g.update_cam()
+
+func stop_sailing():
+	if boat.active:
+		var snapshot=boat.save_state()
+		snapshot.active=false
+		boat.load_state(snapshot)
+
+func travel(i):
+	if g.fighting or g.camp.field.active:
+		g.notice("请先完成本次防守或撤回外勤")
+		return
+	if in_battle():
+		g.notice("正在战斗，脱战后才能快速调动")
+		return
+	if i==0:
+		leave()
+		g.menu("")
+		g.sanctuary.home()
+		g.save()
+		return
+	enter()
+	g.menu("")
+	if wildlife.riding:wildlife.dismount()
+	if flight.active or i==1:flight.recall(flight.HOME)
+	stop_sailing()
+	binoculars=false
+	gate(-1)
+	g.swarm.reset()
+	wildlife.reset()
+	g.player.velocity=Vector3.ZERO
+	g.cam.fov=69
+	g.rise=0
+	g.pitch=-.045
+	g.yaw=0
+	g.player.position=point(i)+Vector3(0,0,8)
+	if i==1:
+		g.player.position=Vector3(326.7,.19,105.1)
+		g.yaw=-2.30
+		g.pitch=-.02
+		g.notice("E  登机     /     东侧马场可驯马，按 M 查看舆图及旅行指南",6.5)
+	elif i==12:
+		g.player.position=bastion.watch
+		g.pitch=-.45
+		g.notice("J  点燃烽火    /    K  点燃壕沟     L  重炮支援",5.5)
+	else:g.notice("接入中继站后可补给、返回和重读电文",3.)
+	g.arms.visible=true
+	g.update_cam()
+	g.banner_time=0
+	radio_t=0
+	spawn_cd=6.
+	locate()
+	g.save()
+
+func gate(i):
+	if open_gate>=0:
+		g.gates[open_gate].position.y=0
+		g.update_gate(open_gate)
+	open_gate=i
+	if i>=0:
+		g.gates[i].position.y=3.38
+		g.gates[i].get_child(0).set_deferred("disabled",true)
+		g.sound("metal",-3,.65)
+
+func edge():return maxf(absf(g.player.position.x),absf(g.player.position.z))
+
+func at_gate():
+	if g.fighting or g.camp.field.active or g.building or g.player.position.y>=3.15:return false
+	var i=g.closest()
+	return absf(edge()-80)<6.5 and absf(g.player.position.dot(g.DIR[(i+1)%4]))<3.5
+
+func interact():
+	if at_gate() and open_gate==-1:
+		var i=g.closest()
+		if not enabled and g.gate_hp[i]<g.maxgate():
+			g.repair(i)
+			return true
+		enter()
+		gate(i)
+		g.notice(g.N[i]+"已开启    越过防线后门将自动落锁")
+		return true
+	if not enabled:return false
+	if flight.interact() or boat.interact() or wildlife.interact() or bastion.interact():
+		binoculars=false
+		return true
+	if near_fire():
+		rest()
+		return true
+	if close_beacon():
+		connect_station(nearest)
+		return true
+	g.notice("靠近中继站、坐骑、飞机、营火或物资再互动")
+	return true
+
+
+func action(s):
+	g.sound("click",-6)
+	match s:
+		"wild_start":
+			g.reset_game("range_load" if g.slot_exists(slot()) else "range")
+			if not enabled:travel(1)
+		"wild_open":open_map()
+		"wild_home":travel(0)
+		"wild_plane":travel(1)
+		"wild_wall":travel(12)
+		"wild_warp":
+			if viewed in found or g.cheats[2]:travel(viewed)
+		"wild_set":
+			selected=-1 if selected==viewed else viewed
+			g.menu("")
+			g.notice("已取消航点" if selected==-1 else "目的地    /    "+NAMES[selected])
+		"wild_log":logtab=not logtab
+		"wild_music":soundtrack=not soundtrack
+		"wild_rest":
+			g.menu("")
+			rest()
+		_:
+			if s.begins_with("wild_select_"):
+				viewed=int(s.trim_prefix("wild_select_"))
+				logtab=false
+
+func override_action(s):
+	match s:
+		"map","shelter":
+			if s=="map":open_map()
+			else:travel(0)
+			return true
+		"rush":
+			g.menu("")
+			if riding() or in_battle():
+				g.notice("请在开阔处步行时呼叫尸潮")
+			else:spawn_pack(22,true)
+			return true
+		"clear":
+			for system in [bastion,wildlife]:
+				for z in system.targets.duplicate():
+					if system==wildlife and not z.mutant:continue
+					system.hit(z,50000,true,true)
+		"next":
+			g.notice("请先回到北岸城内")
+			return true
+	return false
+
+func motion(rel):
+	if boat.active:
+		boat.mouse(rel)
+		return true
+	if flight.active:
+		flight.mouse(rel)
+		return true
+	if wildlife.riding:
+		wildlife.mouse(rel)
+		return true
+	return false
+
+func key(code):
+	if code in [KEY_F9,KEY_F10] and g.page in ["","war","map","atlas","pause"]:
+		if g.fighting or g.camp.field.active:
+			g.notice("请先完成防守或撤回外勤")
+			return true
+		g.action("wild_plane" if code==KEY_F9 else "wild_wall")
+		return true
+	if g.page=="atlas" and code==KEY_M:
+		g.menu("")
+		return true
+	if not enabled:return false
+	if code==KEY_M:
+		open_map()
+		return true
+	if code in [KEY_F1,KEY_F2,KEY_F3,KEY_F4,KEY_F5,KEY_F6] and g.page in ["","atlas","pause"]:
+		travel(0)
+		return enabled or code==KEY_F5
+	if code==KEY_T:
+		if g.page=="":open_map()
+		return true
+	if code in [KEY_F8,KEY_TAB]:return false
+	if g.page!="":return false
+	if flight.active:
+		if code==KEY_E:flight.interact()
+		else:flight.key(code)
+		return true
+	if boat.active:
+		if code==KEY_E:boat.interact()
+		else:boat.key(code)
+		return true
+	if wildlife.key(code):
+		binoculars=false
+		return true
+	if wildlife.riding:return true
+	if bastion.key(code):
+		binoculars=false
+		return true
+	match code:
+		KEY_N:
+			binoculars=not binoculars
+			g.burst=0
+			g.arms.visible=not binoculars
+			return true
+		KEY_B:
+			make_camp()
+			return true
+		KEY_Q,KEY_G:
+			g.notice("M   选择目的地    /    F5   回城布防     F10   赴长垣守夜")
+			return true
+		KEY_V:
+			melee()
+			return true
+	return false
+
+func open_map():
+	viewed=selected if selected>=0 else (nearest if enabled else 1)
+	logtab=false
+	g.menu("atlas")
+
+func journal_animal(kind,mutant,hunted):
+	if not fauna.has(kind):
+		fauna[kind]=0
+		g.points(50)
+		g.notice("图鉴   /   "+kind+"    首次记录   +50 XP",3.1)
+		if fauna.size()==6:
+			g.skill_pts+=3
+			g.warning("万物生息    /    图鉴收集完成     +3 技能点")
+	if hunted:fauna[kind]+=1
+
+func near_fire():
+	return tent_pos!=null and g.player.position.distance_to(tent_pos)<4.5
+
+func close_beacon():
+	return places.beacons.has(nearest) and g.player.position.distance_to(places.beacons[nearest])<4.7
+
+func connect_station(i):
+	if not i in linked:
+		linked.append(i)
+		g.scrap+=60
+		g.kits+=1
+		g.points(64)
+		g.sound("rank",-5)
+		for a in 4:g.ammo[a]+=[40,10,12,22][a]
+		if g.camp.enabled:
+			g.camp.d.food+=3
+			g.camp.d.med+=1
+		if linked.size()%4==0:
+			g.skill_pts+=1
+			g.warning("信号成网    /    技能点  +1")
+		g.notice("信号已接通    +60 零件    +1 医疗包    +84 弹药    +64 XP",3.8)
+		g.save()
+	else:
+		if rest_cd<=0:rest()
+		else:g.notice("中继站    /    物资将在 %d 秒后补齐"%ceili(rest_cd))
+	radio=NAMES[i]+"\n"+LORE[i]
+	radio_t=8.5
+
+func make_camp():
+	if near_fire():
+		rest()
+		return
+	if in_battle() or in_water or not g.player.is_on_floor() or edge()<223.:
+		g.notice("请在远离战场的平地上扎营")
+		return
+	var p=g.player.position+Vector3.FORWARD.rotated(Vector3.UP,g.yaw)*2.65
+	p.y=height(p.x,p.z)
+	if p.y< -7. or abs(p.y-g.player.position.y)>.46 or land.slope(p.x,p.z).y<.945 or g.ray(g.player.position+Vector3.UP,(p-g.player.position).normalized(),3.9):
+		g.notice("前方坡度太陡或有遮挡")
+		return
+	if not g.spend(25):return
+	if is_instance_valid(tent):tent.queue_free()
+	tent_pos=p
+	tent=places.campfire(p)
+	g.sound("place")
+	g.notice("点燃营火    /    E  休整 6 小时并取暖",4.7)
+	g.save()
+
+func rest():
+	if rest_cd>0:
+		g.notice("还需 %d 秒才能再次休息"%ceili(rest_cd))
+		return
+	if riding() or in_battle() or g.hurt>0:
+		g.notice("危险还没有解除")
+		return
+	for z in g.swarm.live:
+		if z.pos.distance_to(g.player.position)<35:
+			g.notice("附近有感染者，请先肃清")
+			return
+	for z in wildlife.targets:
+		if z.mutant and z.pos.distance_to(g.player.position)<30:
+			g.notice("有野兽在附近徘徊")
+			return
+	if g.camp.enabled:
+		if not g.cheats[2] and g.camp.d.food<1:
+			g.notice("营地需要 1 份口粮")
+			return
+		if not g.cheats[2]:g.camp.d.food-=1
+		g.camp.d.bleed=false
+		g.camp.d.hunger=minf(100,g.camp.d.hunger+22.)
+		g.camp.d.thirst=minf(100,g.camp.d.thirst+25.)
+	advance(6.)
+	rest_cd=20.
+	g.health=g.maxhp()
+	g.stamina=100
+	cold=0.
+	g.sound("ping",-3,.94)
+	g.notice("围炉休整六小时    /    生命、体力已恢复     "+time_text())
+	g.save()
+
+func melee():
+	if melee_cd>0 or g.camp.packs.timer>0:return
+	binoculars=false
+	melee_cd=.65
+	g.shot_time=.43
+	g.burst=0
+	g.reload_time=0
+	g.arms.kick=1.45
+	g.sound("metal",-7,1.43)
+	var pos=g.cam.global_position
+	var dir=-g.cam.global_basis.z
+	var impact=g.ray(pos,dir,2.6)
+	var best=pos.distance_to(impact.position) if impact else 2.6
+	var sel
+	var group
+	for system in [bastion,wildlife,g.swarm]:
+		for z in (system.targets if system!=g.swarm else system.live):
+			var torso=z.pos+Vector3.UP*z.height*.62-pos
+			if torso.length()>best+.32 or dir.dot(torso.normalized())<.64:continue
+			best=torso.length()
+			sel=z
+			group=system
+	if sel:
+		group.hit(sel,85.,false)
+		if group==g.swarm:sel.stun=.44
+
+func raycast(a,dir,depth):
+	var res=[]
+	for owner in [wildlife,bastion]:
+		for z in owner.targets:
+			var h=z.height
+			var along=(z.pos+Vector3.UP*h*.5-a).dot(dir)
+			if along< -h or along>depth+h:continue
+			var animal=owner==wildlife
+			var centers=[z.head_pos,z.body_pos,z.tail_pos] if animal else [z.pos+Vector3.UP*h*.879,z.pos+Vector3.UP*h*.65,z.pos+Vector3.UP*h*.412,z.pos+Vector3.UP*h*.175]
+			for index in centers.size():
+				var rad=(z.head_radius if index==0 else z.radius) if animal else h*(.143 if index==0 else .207)
+				var center=centers[index]
+				var length=(center-a).dot(dir)
+				if length<.03 or length>=depth+rad:continue
+				var perpendicular=(a+dir*length).distance_squared_to(center)
+				if perpendicular>=rad*rad:continue
+				var first=maxf(0.,length-sqrt(rad*rad-perpendicular))
+				if first>depth:continue
+				depth=first
+				res=[z,depth,index==0,owner]
+	return res
+
+func splash(pos,r,power):
+	for system in [wildlife,bastion]:
+		for z in system.targets.duplicate():
+			var distance_m=z.pos.distance_to(pos)
+			if distance_m<=r:system.hit(z,power*(1-.62*distance_m/r),false,true)
+
+func constrain():
+	g.player.position.x=clampf(g.player.position.x,-2032.,2032.)
+	g.player.position.z=clampf(g.player.position.z,-2032.,2032.)
+	in_water=g.player.position.y< -9.05
+	if in_water:
+		g.player.position.y=-9.05+sin(g.clock_s*2)*.056
+		g.player.velocity.y=0.
+		g.player.velocity.x*=.94
+		g.player.velocity.z*=.94
+		g.stamina=maxf(0.,g.stamina-.11)
+
+func advance(hours):
+	hour+=hours
+	if hour>=24:
+		night_count+=1
+		hour-=24.
+func time_text():return "%02d:%02d"%[hour,int(hour*60.)%60]
+
+func locate():
+	distance=1e7
+	var here=xy(g.player.position)
+	for i in Terrain.SITES.size():
+		var a=here.distance_to(Terrain.SITES[i])
+		if a<distance:
+			nearest=i
+			distance=a
+	if nearest not in found and distance<(135 if flight.active else 72):
+		found.append(nearest)
+		g.points(32)
+		g.sound("ping",-4)
+		g.warning("发现   /   "+NAMES[nearest]+"     +32 XP")
+		if found.size()==NAMES.size():
+			g.skill_pts+=4
+			g.notice("环行北岸    /    全境勘测完成    +4 技能点")
+		elif not flight.active and not wildlife.riding and nearest not in [12,14,15]:
+			g.notice("寻找黄色天线，在中继站按 E 接通信号",4.)
+
+
+func spawn_pack(n,forced=false):
+	var p=g.player.position
+	var dir=-g.cam.global_basis.z
+	if edge()<104. and not forced:return
+	for i in mini(n,35-g.swarm.live.size()):
+		var q=p+Vector3(dir.x,0,dir.z).normalized().rotated(Vector3.UP,randf_range(-.92,.92) if forced else randf()*TAU)*randf_range(21.,38.)
+		q.y=height(q.x,q.z)
+		if q.y< -6.5 or land.slope(q.x,q.z).y<.84 or maxf(abs(q.x),abs(q.z))<94.:continue
+		if g.ray(q+Vector3.UP*5.,Vector3.DOWN,4.5):continue
+		g.swarm.spawn(0,2 if i%11==9 else (1 if i%5==3 else 0),10.,0.)
+		var z=g.swarm.live.back()
+		z.pos=q
+		z.node.position=q
+		z.check=0.
+		z.route=Vector3.ZERO
+		z.alert=forced
+	if forced:g.warning("紧急接敌    /    感染者正在靠近")
+
+func walkers(d):
+	spawn_cd-=d
+	var p=g.player.position
+	if spawn_cd<0.:
+		spawn_cd=8.6
+		if not riding() and g.swarm.live.is_empty() and not in_battle() and edge()>112. and not in_water:
+			if nearest in [1,11,12,14,15] and distance<230:return
+			var hotspot=nearest in [3,6,9,16] and distance<95.
+			if hotspot or (land.night>.36 and randf()<.34) or (edge()<202. and randf()<.68):
+				spawn_pack(7 if hotspot else 4)
+	var growl=false
+	for z in g.swarm.live.duplicate():
+		if z.pos.distance_squared_to(p)>145.*145.:
+			g.swarm.live.erase(z)
+			z.node.queue_free()
+			continue
+		z.hit=maxf(0,z.hit-d)
+		z.stun=maxf(0,z.stun-d)
+		z.attack=maxf(0,z.attack-d)
+		z.mesh.rotation.x=-z.hit*1.38
+		var delta=p-z.pos
+		var dist=delta.length()
+		var aim=Vector3(delta.x,0,delta.z).normalized()
+		if not z.alert and (dist<16 or z.hit>0 or (g.weapon!=6 and g.shot_time>0) or wildlife.riding):
+			z.alert=true
+			if not growl:
+				growl=true
+				g.sound("roar",-1,randf_range(.73,1.2),z.pos)
+		if not z.alert:
+			aim=Vector3.FORWARD.rotated(Vector3.UP,z.phase+sin(g.clock_s*.22+z.pos.x*.02)*1.6)
+		var strike=dist<1.51 and z.alert
+		if strike!=z.hitting and z.anim:
+			z.hitting=strike
+			z.anim.play("Zombie Attack" if strike else "Zombie Shamble",.18)
+		if strike and z.attack<=0:
+			z.attack=.95
+			if not flight.active and not g.ray(z.pos+Vector3.UP,delta.normalized(),maxf(.1,dist-.27)):g.wound([12,8,31][z.type])
+		if z.stun>0 or strike:continue
+		z.check-=d
+		if z.check<=0:
+			z.check=.14+randf()*.2
+			z.route=Vector3.ZERO
+			for a in [0.,.82,-.82,1.61,-1.61,2.2]:
+				var next=aim.rotated(Vector3.UP,a)
+				var pt=z.pos+next*1.45
+				var y=height(pt.x,pt.z)
+				if y< -8. or absf(y-z.pos.y)>1.36 or maxf(absf(pt.x),absf(pt.z))<83.:continue
+				if g.ray(z.pos+Vector3.UP*.83,next,1.72):continue
+				z.route=next
+				break
+		if z.route.length_squared()<.1:continue
+		var speed=z.speed if z.alert else .48
+		z.pos+=z.route*d*speed
+		z.pos.y=height(z.pos.x,z.pos.z)
+		z.node.position=z.pos
+		z.node.rotation.y=lerp_angle(z.node.rotation.y,atan2(z.route.x,z.route.z),d*6.5)
+
+func step(d):
+	advance(d/62.)
+	rest_cd-=d
+	radio_t-=d
+	melee_cd-=d
+	flight.step(d)
+	boat.step(d)
+	if not flight.active and not boat.active:
+		if wildlife.riding:wildlife.ride_step(d)
+		else:g.move_player(d)
+	if not riding() and open_gate>=0:
+		if edge()>86 or edge()<73.8 or absf(g.player.position.dot(g.DIR[(open_gate+1)%4]))>6.1:
+			gate(-1)
+	if not riding() and edge()<74. and g.player.position.y<12.:
+		leave()
+		g.notice("回到北岸社区    /    T  指挥台     G  开始防守")
+		g.save()
+		return
+	var p=g.player.position
+	if g.cheats[0]:g.health=g.maxhp()
+	g.districts.tick(d)
+	if g.camp.enabled:g.camp.packs.step(d)
+	locate()
+	trees.step(p,flight.active and flight.agl>36.)
+	wildlife.step(d)
+	bastion.step(d)
+	places.step(d)
+	walkers(d)
+	music_step(d)
+	var freezing=p.z< -1490. and not near_fire() and not close_beacon() and not riding()
+	cold=clampf(cold+d*(.72 if freezing else -4.3),0.,100.)
+	if cold>=100 and g.health>20:g.wound(1)
+	land.light(hour,p.x,p.z,p.y,bastion.active)
+	if g.health<=0:
+		g.health=g.maxhp()
+		g.scrap=maxi(0,g.scrap-45)
+		if g.camp.enabled:g.camp.d.bleed=false
+		leave()
+		g.sanctuary.home()
+		g.warning("救援队已送你回城    /    遗失最多 45 零件")
+		g.save()
+
+func draw(u):
+	var dark=Color("08161dd9")
+	var here=g.player.position
+	if flight.active:flight.draw(u)
+	if boat.active:boat.draw(u)
+	if binoculars:
+		u.draw_arc(Vector2(800,450),1020,0,TAU,170,Color("061116f8"),1342)
+		u.draw_arc(Vector2(800,450),345,0,TAU,128,Color("9abeb075"),2.)
+		for i in range(-12,13):
+			u.box(800+15*i,450,1.3,11 if i%4==0 else 5,Color("152927ce"))
+		u.txt("N   收起望远镜    /    对准动物，保持稳定以记录",800,796,18,u.WHITE,u.cn,1,true)
+		wildlife.draw(u)
+		return
+	if not flight.active and not boat.active:
+		wildlife.draw(u)
+		bastion.draw(u)
+	var walking=not riding()
+	var region=NAMES[nearest] if distance<176 else ("北境雪原" if here.z< -921 else ("南岸群岛" if here.z>1091 else ("红枫丘陵" if here.x< -310 else "青岚旷野")))
+	u.box(35,31,357,78,dark)
+	u.box(35,31,3,78,u.GREEN)
+	u.txt(region,54,65,23,u.WHITE)
+	u.txt("第 %02d 天     "%night_count+time_text(),373,62,17,u.ASH,u.cn,2)
+	u.txt("M   舆图    %02d  /  19    ·    图鉴   %d  /  6"%[found.size(),fauna.size()],55,94,16,u.ASH)
+	var compass=boat.yaw if boat.active else (g.yaw if not flight.active else flight.yaw)
+	var heading=fposmod(-rad_to_deg(compass),360.)
+	for j in range(-5,6):
+		var a=floori(heading/10.)+j
+		var x=800+(a*10.-heading)*4.7
+		if a%9==0:u.txt(["北","东","南","西"][posmod(int(a/9.),4)],x,52,19,u.AMBER,u.cn,1,true)
+		elif a%3==0:u.txt(str(posmod(a*10,360)),x,52,16,u.WHITE,u.nums,1,true)
+		else:u.box(x,43,1.4,7,u.WHITE)
+	u.tri(Vector2(800,63),0,u.AMBER,5)
+	if selected!=-1:
+		var diff=Terrain.SITES[selected]-xy(here)
+		var bearing=wrapf(rad_to_deg(atan2(diff.x,-diff.y))-heading,-180.,180.)
+		var x=800+clampf(bearing,-50,50)*4.7
+		u.draw_circle(Vector2(x,65),5,u.GREEN)
+		u.txt(("<  " if bearing< -50 else "")+NAMES[selected]+"    %d m"%int(diff.length())+("   >" if bearing>50 else ""),x,89,17,u.GREEN,u.cn,1,true)
+	if g.banner_time>0:
+		u.box(515,111,570,46,dark)
+		u.txt(g.banner,800,142,20,u.WHITE,u.cn,1)
+	if flight.active and flight.grounded:
+		u.txt("M  选择航点     ·     起飞后按 Q 巡航",1557,61,18,u.WHITE,u.cn,2,true)
+	if not walking:return
+	if g.ads:return
+	u.box(1328,31,237,78,dark)
+	u.txt("零件    %s"%("∞" if g.cheats[2] else str(g.scrap)),1345,63,18,u.AMBER)
+	u.txt("海拔  %d m"%int(here.y+8),1547,62,16,u.ASH,u.cn,2)
+	u.txt("F5   回城     F8   规则",1345,94,16,u.WHITE)
+	if cold>0.:
+		u.box(1328,118,237,58,dark)
+		u.txt("失温风险   /   B   生火",1345,146,16,u.WHITE)
+		u.bar(1345,157,202,4,cold*.01,Color("79d9ff") if cold<78 else u.RED)
+	if radio_t>0:
+		u.box(1116,200,449,141,Color("07171df2"))
+		var lines=radio.split("\n")
+		u.txt("电台摘录     /     "+lines[0],1136,238,19,u.AMBER)
+		u.txt(lines[1],1136,278,17,u.WHITE)
+		u.txt(lines[2],1136,307,17,u.WHITE)
+	if g.camp.enabled:
+		var data=g.camp.d
+		if data.bleed or data.thirst<20 or data.hunger<20:
+			u.box(35,657,330,40,dark)
+			u.txt("流血   H 处理伤口" if data.bleed else "补给不足    I 补充饮食",55,684,18,u.RED)
+		if g.camp.packs.timer>0:
+			u.txt("正在使用物品    %.1f s"%g.camp.packs.timer,800,527,19,u.WHITE,u.cn,1,true)
+	var tip=""
+	if near_fire():tip="E    围炉休息 6 小时"
+	elif boat.nearby():tip="E    驾驶帆船    /    海风 17"
+	elif flight.nearby():tip="E    登上侦察机    /    海燕 709"
+	elif close_beacon():tip="E    "+("收听电文并休息" if nearest in linked else "接通中继站    /    领取补给")
+	elif at_gate() and open_gate<0:tip="E    打开外城门"
+	elif places.beacons.has(nearest) and distance<85.:
+		var where=places.beacons[nearest]+Vector3.UP*3.7
+		var pt=g.cam.unproject_position(where)-u.origin
+		if not g.cam.is_position_behind(where) and pt.x>185 and pt.x<1350 and pt.y>174 and pt.y<613 and not in_battle():
+			u.txt("中继站   %d m"%int(here.distance_to(where)),pt.x,pt.y,16,u.GREEN if nearest in linked else u.AMBER,u.cn,1,true)
+	if tip!="":
+		u.box(595,477,410,42,dark)
+		u.txt(tip,800,505,18,u.GREEN,u.cn,1)
+
+func map_panel(u):
+	var bg=Color("09181df8")
+	var bright=u.GREEN
+	var ink=u.INK
+	var left=140
+	var top=107
+	var w=717
+	var center=Vector2(left+w*.5,top+w*.5)
+	var scale=w/4096.
+	u.box(108,42,1384,818,bg)
+	u.box(108,42,1384,3,u.AMBER)
+	u.txt("北 岸 全 境",140,86,25,u.WHITE)
+	u.txt("勘测    %02d / 19     ·     中继站    %02d / 15     ·     图鉴    %d / 6"%[found.size(),linked.size()-1,fauna.size()],857,85,17,u.ASH,u.cn,2)
+	u.draw_texture_rect(atlas,Rect2(left,top,w,w),false)
+	for i in 9:
+		u.box(left+i*w/8.,top,1,w,Color("c2efe51c"))
+		u.box(left,top+i*w/8.,w,1,Color("c2efe51c"))
+	u.border(left,top,w,w,Color("d1e4d678"))
+	var player_pt=center+xy(g.player.position)*scale
+	var target=center+Terrain.SITES[viewed]*scale
+	u.draw_dashed_line(player_pt,target,Color("102022b0"),3.6,7.)
+	u.draw_dashed_line(player_pt,target,u.AMBER,1.7,7.)
+	u.draw_arc(target,16,0,TAU,33,u.AMBER,2.6,true)
+	for i in NAMES.size():
+		var pt=center+Terrain.SITES[i]*scale
+		var chosen=i==viewed
+		var color=u.AMBER if chosen else (bright if i in found else u.WHITE)
+		var label=pt+Vector2(0,-23 if i not in [1,12,17] else 24)
+		var wide=NAMES[i].length()*16+16
+		if label.x+wide*.5>left+w:label.x=left+w-wide*.5-4.
+		if label.x-wide*.5<left:label.x=left+wide*.5+4.
+		var rect=Rect2(label-Vector2(wide*.5,12),Vector2(wide,24))
+		var clickable=rect.merge(Rect2(pt-Vector2(13,12),Vector2(26,24)))
+		var hover=clickable.has_point(u.mouse)
+		u.active["wild_select_"+str(i)]=clickable
+		u.draw_circle(pt,9.4,Color("0a191cf8"))
+		u.draw_circle(pt,6.2 if chosen else 4.3,color)
+		u.draw_rect(rect,u.AMBER if chosen or hover else Color("0c1b20db"))
+		u.txt(NAMES[i],label.x,label.y+6,16,ink if chosen or hover else color,u.cn,1)
+	u.draw_circle(player_pt,11,ink)
+	u.tri(player_pt,-g.yaw,Color("ffede1"),8.5)
+	u.box(158,790,136,24,bg)
+	u.box(166,801,500*scale,2,u.WHITE)
+	u.txt("500 m",285,808,14,u.WHITE,u.nums,2)
+	u.btn("wild_log","返回地点" if logtab else "图鉴  /  旅行手册",896,60,214,42,false,"",18)
+	u.btn("wild_music","配乐  开" if soundtrack else "配乐  关",1122,60,127,42,false,"",17)
+	u.btn("resume","继续游戏",1261,60,195,42,false,"M",18)
+	if logtab:
+		u.txt("野外手记",896,161,31)
+		for i in 6:
+			var label=ANIMALS[i]
+			var ok=fauna.has(label)
+			var x=896+i%2*287
+			var y=190+floori(i/2.)*53
+			u.box(x,y,272,45,u.MUTED)
+			u.txt(label if ok else "未记录",x+16,y+30,18,bright if ok else u.ASH)
+			u.txt("采集 × %d"%fauna[label] if ok else ["山麓","松风机场","森林","北境","雪山","高地"][i],x+255,y+29,16,u.ASH,u.cn,2)
+		var tips=["N    举起望远镜，瞄准动物 0.65 秒收录图鉴。","E    处理猎物。带上口粮，机场东面有野马。","P    呼唤已驯坐骑。骑乘时 Shift 疾驰，空格下马。","B    用 25 零件点燃营火。靠近按 E 温暖身体。","V    近身枪托攻击。冰原上留意体温和饥渴。","W   滑跑起飞。升空后 Q 巡航至所选地点。","按住右键侦察。B 空投医疗箱，G 自动返航。","J    响应长垣烽火，K 点燃壕沟，L 召唤炮击。"]
+		for i in tips.size():u.txt(tips[i],896,388+i*32,18,u.WHITE)
+	else:
+		var ok=viewed in found
+		u.txt("第 %02d 天     /     "%night_count+time_text()+"      ·      距离  %d m"%int(xy(g.player.position).distance_to(Terrain.SITES[viewed])),898,155,18,u.ASH)
+		u.txt(NAMES[viewed],893,219,40,u.WHITE)
+		u.txt("已抵达" if ok else "待勘测",1456,215,18,bright if ok else u.AMBER,u.cn,2)
+		u.box(898,247,556,1,u.LINE)
+		var log=LORE[viewed] if viewed in linked or viewed in [12,14,15] else "靠近当地的黄色天线，接通中继站。\n值班员留下了一封给返乡者的电报。"
+		u.txt("守望电台    /    %02d"%viewed,897,286,19,u.AMBER)
+		u.txt(log.split("\n")[0],897,325,19,u.WHITE)
+		u.txt(log.split("\n")[1],897,358,19,u.WHITE)
+		var sub="野外驻点   /   搜索中继站，携带 25 零件可扎营"
+		if viewed in [4,6,7,10,11,12]:sub="医疗空投站    /    飞临上空，绿色窗口出现时按 B"
+		if viewed in [4,7,16,17,18]:sub="帆船渡口   /   向南到栈桥上船，选同水域港口按 Q 巡航"
+		if viewed==1:sub="海燕 709 侦察机    /    马场在跑道东面 40 米"
+		if viewed==0:sub="守护北岸，经营社区，收复失地"
+		if viewed in [14,15]:sub="北境禁地    /    严寒、异兽出没，注意保暖"
+		u.box(897,386,557,97,Color("193034"))
+		u.txt(sub,914,423,18,bright)
+		u.txt("点选地图来标记航点。抵达或飞越后可快速前往。",914,458,17,u.ASH)
+		u.btn("wild_set","取消标记" if selected==viewed else "设为目的地",898,512,231,58,false,"",20)
+		if ok or g.cheats[2]:
+			u.btn("wild_warp","快速前往" if ok else "自由传送  ·  作弊",1141,512,314,58,true,"",20)
+		else:
+			u.box(1141,512,314,58,u.MUTED)
+			u.txt("尚未勘测",1298,548,19,u.ASH,u.cn,1)
+		if enabled:
+			u.txt("飞行 %.1f km   ·   空投 %d / 6   ·   守住长垣 %d 次"%[flight.distance*.001,flight.served.size(),bastion.watch_count],896,618,18,u.ASH)
+		else:u.txt("可在和平时步行穿过城门，或直接前往机场。",896,618,18,u.ASH)
+	u.box(897,651,557,1,u.LINE)
+	u.btn("wild_plane","松风机场",897,675,271,59,false,"F9")
+	u.btn("wild_wall","长垣守夜",1181,675,274,59,false,"F10")
+	u.btn("wild_home","返回北岸社区" if enabled else "前往北岸社区",897,752,558,67,false,"F5")
