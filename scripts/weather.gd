@@ -134,6 +134,7 @@ func tick(d):
 	drops.position=p
 	drops.multimesh.visible_instance_count=2800 if g.fast else 5800
 	mat.set_shader_parameter("density",level)
+	mat.set_shader_parameter("cabin",w.hearth.center+Vector3(0,0,-12))
 	mat.set_shader_parameter("daylight",1.-w.land.night)
 	mat.set_shader_parameter("flake",frost)
 	mat.set_shader_parameter("shield",shield)

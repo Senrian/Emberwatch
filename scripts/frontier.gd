@@ -1,6 +1,6 @@
 extends RefCounted
 const Terrain=preload("res://scripts/landscape.gd")
-const NAMES=["北岸社区","松风机场","金穗风车原","星陨观测站","静水湖港","潮汐灯塔","南湾旧镇","白帆海角","红叶谷","西岭遗迹","杉林伐木营","雪线行栈","烬岭长垣","极光塔","北境裂谷","长夜墓地","外海遗堡","湖心岛","飞鸟礁"]
+const NAMES=["北岸社区","松风机场","金穗风车原","星陨观测站","静水湖港","潮汐灯塔","南湾旧镇","白帆海角","红叶谷","西岭遗迹","杉林伐木营","雪线行栈","烬岭长垣","极光塔","北境裂谷","长夜墓地","外海遗堡","湖心岛","飞鸟礁","雪松镇","辉晶石门","雾泉谷","群星台"]
 const ANIMALS=["马鹿","野马","野猪","霜牙狼","冻脊熊","幽脊雪豹"]
 const LORE=[
 "城里有一条不成文的规矩。无论多晚，\n都要给值夜班的人留一盏灯，一碗热汤。",
@@ -21,7 +21,11 @@ const LORE=[
 "长眠于此的人没有姓名。只有靠近出口的\n第一块墓碑上，有一张画着春天的画。",
 "礁石背面的旧炮台，仍然对着大陆。\n当年这里要拦下的，原来是出港的船。",
 "一间木屋，两副钓具，三年的潮汐表。\n海那头的人说，岛上早就没人住了。",
-"每当雁群在西南方盘旋，船员就知道\n离家只剩半天航程了。今天也一样。"]
+"每当雁群在西南方盘旋，船员就知道\n离家只剩半天航程了。今天也一样。",
+"门廊下有一双干靴子，炉边留了热汤。\n北屋的钥匙在老地方。回来就好。",
+"从北坡经过时听见了合唱。同行的孩子说，\n那是风在冰柱间来回摸索音符。",
+"雪落在泉眼上，眨眼就消失了。\n母亲说山腹还藏着一个夏天。",
+"守夜人把失去的家乡刻进星盘背面。\n我们头上的星光，和故乡看到的一样。"]
 var g
 var root
 var land
@@ -30,6 +34,10 @@ var flight
 var boat
 var fish
 var weather
+var hearth
+var outpost
+var pilgrimage
+var skyray
 var bastion
 var wildlife
 var places
@@ -64,6 +72,7 @@ var fish_log=false
 func _init(game):
 	g=game
 	weather=preload("res://scripts/weather.gd").new(self)
+	outpost=preload("res://scripts/outpost.gd").new(self)
 
 func slot():return "user://verification_range.sav" if g.testing else "user://open_coast_v2.sav"
 func site_name(i):return NAMES[i]
@@ -90,6 +99,10 @@ func build():
 	bastion=preload("res://scripts/bastion.gd").new(g,self)
 	places=preload("res://scripts/places.gd").new(self)
 	weather.build()
+	hearth=preload("res://scripts/hearth.gd").new(self)
+	pilgrimage=preload("res://scripts/pilgrimage.gd").new(self)
+	outpost.build()
+	skyray=preload("res://scripts/skyray.gd").new(self)
 	for id in ["valley","storm"]:
 		var s=AudioStreamPlayer.new()
 		s.stream=load("res://assets/north/"+id+".ogg")
@@ -112,13 +125,17 @@ func music_step(d):
 func state():
 	if enabled:
 		cabinet={"bastion":bastion.save_state(),"air":flight.save_state(),"boat":boat.save_state(),"fishing":fish.save_state(),"wild":wildlife.save_state()}
-	return {"enabled":enabled,"linked":linked,"found":found,"fauna":fauna,"hour":hour,"pin":selected,"modules":cabinet,"night":night_count,"tent":tent_pos,"rest":rest_cd,"music":soundtrack,"cold":cold,"weather":weather.save_state()}
+		cabinet["pilgrimage"]=pilgrimage.save_state()
+		cabinet["ray"]={"seen":skyray.seen,"day":skyray.seen_today}
+	return {"enabled":enabled,"linked":linked,"found":found,"fauna":fauna,"hour":hour,"pin":selected,"modules":cabinet,"night":night_count,"tent":tent_pos,"rest":rest_cd,"music":soundtrack,"cold":cold,"weather":weather.save_state(),"outpost":outpost.save_state()}
 
 func restore(data):
+	outpost.restore(data.get("outpost",{}))
 	weather.restore(data.get("weather",{}))
 	cabinet=data.get("modules",{})
 	linked=data.get("linked",[0])
 	found=data.get("found",[0,1,12])
+	if 19 not in found:found.append(19)
 	fauna=data.get("fauna",{})
 	hour=data.get("hour",15.2)
 	selected=data.get("pin",-1)
@@ -136,6 +153,8 @@ func restore(data):
 
 func clear():
 	leave()
+	outpost.restore({})
+	weather.restore({})
 	cabinet={}
 	tent_pos=null
 	hour=15.2
@@ -165,6 +184,11 @@ func enter():
 	g.air_loop.volume_db=-22.
 	g.menu("")
 	bastion.load_state(cabinet.get("bastion",{}))
+	pilgrimage.load_state(cabinet.get("pilgrimage",{}))
+	hearth.refresh()
+	skyray.seen=cabinet.get("ray",{}).get("seen",false)
+	skyray.seen_today=cabinet.get("ray",{}).get("day",-1)
+	skyray.focus=0.
 	wildlife.load_state(cabinet.get("wild",{}))
 	fish.load_state(cabinet.get("fishing",{}))
 	boat.load_state(cabinet.get("boat",{}))
@@ -195,6 +219,9 @@ func leave():
 	enabled=false
 	root.visible=false
 	weather.stop()
+	hearth.stop()
+	pilgrimage.load_state(cabinet.get("pilgrimage",{}))
+	outpost.hide_field()
 	g.city.wind.visible=true
 	g.air_loop.volume_db=-14.5
 	land.city_lighting()
@@ -222,6 +249,7 @@ func travel(i):
 	if in_battle():
 		g.notice("正在战斗，脱战后才能快速调动")
 		return
+	if enabled and bastion.active and bastion.auto_started:bastion.delegate_watch()
 	if i==0:
 		leave()
 		g.menu("")
@@ -252,6 +280,12 @@ func travel(i):
 		g.player.position=bastion.watch
 		g.pitch=-.45
 		g.notice("J  点燃烽火    /    K  点燃壕沟     L  重炮支援",5.5)
+	elif i==19:
+		g.player.position=hearth.center+Vector3(0,.23,5.8)
+		g.pitch=.029
+		cold=0.
+		g.notice("雪松镇    /    北面亮灯的木屋是你的家     E 开门     O 守备与建设",5.)
+	elif i>=20:g.notice("走近探索地点，按 E 互动。完成探索可升级护卫。",4.)
 	else:g.notice("接入中继站后可补给、返回和重读电文",3.)
 	g.arms.visible=true
 	g.update_cam()
@@ -289,6 +323,9 @@ func interact():
 		g.notice(g.N[i]+"已开启    越过防线后门将自动落锁")
 		return true
 	if not enabled:return false
+	if not riding() and (hearth.interact() or pilgrimage.interact()):
+		binoculars=false
+		return true
 	if flight.interact() or boat.interact() or wildlife.interact() or bastion.interact():
 		binoculars=false
 		return true
@@ -305,6 +342,12 @@ func interact():
 func action(s):
 	g.sound("click",-6)
 	match s:
+		"wild_cabin":
+			if g.page in ["home","journey"] and not g.playing:
+				var resume=g.slot_exists(slot())
+				await g.reset_game("range_load" if resume else "range")
+				if not resume:hour=17.93
+			travel(19)
 		"wild_start":
 			g.reset_game("range_load" if g.slot_exists(slot()) else "range")
 			if not enabled:travel(1)
@@ -407,6 +450,18 @@ func key(code):
 		binoculars=false
 		return true
 	if wildlife.riding:return true
+	if code==KEY_X:
+		outpost.deploy()
+		return true
+	if code==KEY_B and hearth.protected(g.player.position):
+		g.menu("watch")
+		return true
+	if code==KEY_Q and not in_battle():
+		outpost.toggle_escort()
+		return true
+	if hearth.protected(g.player.position) and code in [KEY_Z,KEY_C,KEY_V]:
+		g.notice("镇内已收起武器")
+		return true
 	if bastion.key(code):
 		binoculars=false
 		return true
@@ -625,7 +680,7 @@ func locate():
 		if found.size()==NAMES.size():
 			g.skill_pts+=4
 			g.notice("环行北岸    /    全境勘测完成    +4 技能点")
-		elif not flight.active and not wildlife.riding and nearest not in [12,14,15]:
+		elif not flight.active and not wildlife.riding and nearest not in [12,14,15] and nearest<19:
 			g.notice("寻找黄色天线，在中继站按 E 接通信号",4.)
 
 
@@ -636,7 +691,7 @@ func spawn_pack(n,forced=false):
 	for i in mini(n,35-g.swarm.live.size()):
 		var q=p+Vector3(dir.x,0,dir.z).normalized().rotated(Vector3.UP,randf_range(-.92,.92) if forced else randf()*TAU)*randf_range(21.,38.)
 		q.y=height(q.x,q.z)
-		if q.y< -6.5 or land.slope(q.x,q.z).y<.84 or maxf(abs(q.x),abs(q.z))<94.:continue
+		if q.y< -6.5 or land.slope(q.x,q.z).y<.84 or maxf(abs(q.x),abs(q.z))<94. or hearth.protected(q,1.2):continue
 		if g.ray(q+Vector3.UP*5.,Vector3.DOWN,4.5):continue
 		g.swarm.spawn(0,2 if i%11==9 else (1 if i%5==3 else 0),10.,0.)
 		var z=g.swarm.live.back()
@@ -659,7 +714,7 @@ func walkers(d):
 				spawn_pack(7 if hotspot else 4)
 	var growl=false
 	for z in g.swarm.live.duplicate():
-		if z.pos.distance_squared_to(p)>145.*145.:
+		if z.pos.distance_squared_to(p)>145.*145. or hearth.protected(z.pos):
 			g.swarm.live.erase(z)
 			z.node.queue_free()
 			continue
@@ -698,7 +753,7 @@ func walkers(d):
 				var next=aim.rotated(Vector3.UP,a)
 				var pt=z.pos+next*1.45
 				var y=height(pt.x,pt.z)
-				if y< -8. or absf(y-z.pos.y)>1.36 or maxf(absf(pt.x),absf(pt.z))<83.:continue
+				if y< -8. or absf(y-z.pos.y)>1.36 or maxf(absf(pt.x),absf(pt.z))<83. or hearth.protected(pt,.55):continue
 				if g.ray(z.pos+Vector3.UP*.83,next,1.72):continue
 				z.route=next
 				break
@@ -738,8 +793,12 @@ func step(d):
 	bastion.step(d)
 	places.step(d)
 	walkers(d)
+	hearth.step(d)
+	skyray.tick(d)
+	pilgrimage.step(d)
+	outpost.step(d)
 	music_step(d)
-	var freezing=p.z< -1490. and not near_fire() and not close_beacon() and not riding()
+	var freezing=p.z< -1490. and not near_fire() and not close_beacon() and not riding() and not hearth.protected(p) and not wildlife.blessed() and not pilgrimage.warm()
 	cold=clampf(cold+d*(.72 if freezing else -4.3),0.,100.)
 	if cold>=100 and g.health>20:g.wound(1)
 	land.light(hour,p.x,p.z,p.y,bastion.active)
@@ -765,6 +824,7 @@ func draw(u):
 			u.box(800+15*i,450,1.3,11 if i%4==0 else 5,Color("152927ce"))
 		u.txt("N   收起望远镜    /    对准动物，保持稳定以记录",800,796,18,u.WHITE,u.cn,1,true)
 		wildlife.draw(u)
+		skyray.draw(u)
 		return
 	if fish.active:fish.draw(u)
 	elif not flight.active and not boat.active:
@@ -777,7 +837,7 @@ func draw(u):
 	u.txt(region,54,65,23,u.WHITE)
 	var sky="风雪" if bastion.active else weather.description(here,weather.now())
 	u.txt(sky+"   第 %02d 天   "%night_count+time_text(),373,62,17,u.ASH,u.cn,2)
-	u.txt("M   舆图    %02d  /  19    ·    图鉴   %d  /  6"%[found.size(),fauna.size()],55,94,16,u.ASH)
+	u.txt("M   舆图  %02d / 23    ·    O   守备    ·    图鉴  %d / 6"%[found.size(),fauna.size()],55,94,16,u.ASH)
 	var compass=boat.yaw if boat.active else (g.yaw if not flight.active else flight.yaw)
 	var heading=fposmod(-rad_to_deg(compass),360.)
 	for j in range(-5,6):
@@ -799,6 +859,12 @@ func draw(u):
 	if flight.active and flight.grounded:
 		u.txt("M  选择航点     ·     起飞后按 Q 巡航",1557,61,18,u.WHITE,u.cn,2,true)
 	if not walking:return
+	if hearth.protected(here):
+		hearth.draw(u)
+		skyray.draw(u)
+		return
+	pilgrimage.draw(u)
+	outpost.badge(u)
 	if g.ads:return
 	u.box(1328,31,237,78,dark)
 	u.txt("零件    %s"%("∞" if g.cheats[2] else str(g.scrap)),1345,63,18,u.AMBER)
@@ -854,7 +920,7 @@ func map_panel(u):
 	u.box(108,42,1384,818,bg)
 	u.box(108,42,1384,3,u.AMBER)
 	u.txt("北 岸 全 境",140,86,25,u.WHITE)
-	u.txt("勘测    %02d / 19     ·     中继站    %02d / 15     ·     图鉴    %d / 6"%[found.size(),linked.size()-1,fauna.size()],857,85,17,u.ASH,u.cn,2)
+	u.txt("勘测    %02d / 23     ·     中继站    %02d / 15     ·     图鉴    %d / 6"%[found.size(),linked.size()-1,fauna.size()],857,85,17,u.ASH,u.cn,2)
 	u.draw_texture_rect(atlas,Rect2(left,top,w,w),false)
 	for i in 9:
 		u.box(left+i*w/8.,top,1,w,Color("c2efe51c"))
@@ -903,6 +969,7 @@ func map_panel(u):
 			u.txt(label if ok else "未记录",x+16,y+30,18,bright if ok else u.ASH)
 			u.txt("采集 × %d"%fauna[label] if ok else ["山麓","松风机场","森林","北境","雪山","高地"][i],x+255,y+29,16,u.ASH,u.cn,2)
 		var tips=["N    举起望远镜，瞄准动物 0.65 秒收录图鉴。","E    处理猎物。带上口粮，机场东面有野马。","P    呼唤已驯坐骑。骑乘时 Shift 疾驰，空格下马。","B    用 25 零件点燃营火。靠近按 E 温暖身体。","V    近身枪托攻击。冰原上留意体温和饥渴。","W   滑跑起飞。升空后 Q 巡航至所选地点。","按住右键侦察。B 空投医疗箱，G 自动返航。","J    响应长垣烽火，K 点燃壕沟，L 召唤炮击。"]
+		tips[4]="X    架设与收回哨戒炮。Q    切换护卫无人机。"
 		if enabled:tips.append("Y    栈桥钓鱼     /     鱼篓 %d    ·    渔获图鉴 %d / 6"%[fish.creel,fish.records.size()])
 		for i in tips.size():u.txt(tips[i],896,388+i*32,18,u.WHITE)
 	else:
@@ -911,7 +978,7 @@ func map_panel(u):
 		u.txt(NAMES[viewed],893,219,40,u.WHITE)
 		u.txt("已抵达" if ok else "待勘测",1456,215,18,bright if ok else u.AMBER,u.cn,2)
 		u.box(898,247,556,1,u.LINE)
-		var log=LORE[viewed] if viewed in linked or viewed in [12,14,15] else "靠近当地的黄色天线，接通中继站。\n值班员留下了一封给返乡者的电报。"
+		var log=LORE[viewed] if viewed in linked or viewed in [12,14,15] or viewed>=19 else "靠近当地的黄色天线，接通中继站。\n值班员留下了一封给返乡者的电报。"
 		u.txt("守望电台    /    %02d"%viewed,897,286,19,u.AMBER)
 		u.txt(log.split("\n")[0],897,325,19,u.WHITE)
 		u.txt(log.split("\n")[1],897,358,19,u.WHITE)
@@ -921,6 +988,8 @@ func map_panel(u):
 		if viewed==1:sub="海燕 709 侦察机    /    马场在跑道东面 40 米"
 		if viewed==0:sub="守护北岸，经营社区，收复失地"
 		if viewed in [14,15]:sub="北境禁地    /    严寒、异兽出没，注意保暖"
+		if viewed==19:sub="雪松镇    /    你的木屋与仓库，自动守卫全天值守"
+		if viewed>=20:sub="北境手记    /    "+("已经记录" if viewed in outpost.visited else "抵达后按 E 探索，提升自动守备等级")
 		u.box(897,386,557,97,Color("193034"))
 		u.txt(sub,914,423,18,bright)
 		var forecast=weather.forecast(point(viewed)) if enabled and viewed!=0 else "点选地图来标记航点。抵达或飞越后可快速前往。"

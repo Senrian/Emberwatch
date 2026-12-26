@@ -13,6 +13,15 @@ var arrival=HOME+Vector3(0,.15,108)
 var watch=HOME+Vector3(0,20.15,-7.79)
 var targets=[]
 var active=false
+var auto_started=false
+var battery
+var handover_remaining=0.0
+var handover_duration=0.0
+var handover_start=1.0
+var handover_end=1.0
+var delegated_wins=0
+var delegated_losses=0
+var handover_status=""
 var g
 var world
 var root:Node3D
@@ -91,6 +100,7 @@ func _init(game,frontier):
 	_gatehouse()
 	_quarters()
 	_batteries()
+	battery=preload("res://scripts/wallbattery.gd").new(g,root,k,cache.service_rifle)
 	_landscape()
 	_weather()
 	_audio()
@@ -949,16 +959,29 @@ func _localize():
 func _on_foot():
 	return not (world.flight and world.flight.active) and not (world.wildlife and world.wildlife.riding)
 
+func _auto_enabled():
+	var office=world.get("outpost")
+	return bool(office.auto_wall) if office else false
+
+func _auto_tier():
+	var office=world.get("outpost")
+	return clampi(int(office.tier),0,3) if office else 0
+
 func in_battle():
-	return active or relics.fight
+	# An unattended local watch must never block exploration or fast travel.
+	return (active and not auto_started) or relics.fight
 
 func save_state():
-	# Resume in the quiet before an attack. Mid-siege snapshots never award an unfinished watch.
-	return {"rescues":field_rescues,"ruins":relics.save_state(),"level":fort_level,"watches":watch_count,"alarm":(22.0 if active else attack_cd),"resupply":refill_cd,"recovery":cooldown}
+	# Save passive assaults as pending duty, never as a resource-paying victory.
+	var remote=_duty_plan() if active and auto_started else _duty_snapshot()
+	return {"delegation":remote,"duty_wins":delegated_wins,"duty_losses":delegated_losses,"rescues":field_rescues,"ruins":relics.save_state(),"level":fort_level,"watches":watch_count,"alarm":(22.0 if active else attack_cd),"resupply":refill_cd,"recovery":cooldown}
 
 func load_state(data):
 	reset()
 	relics.load_state(data.get("ruins",{}))
+	delegated_wins=maxi(0,int(data.get("duty_wins",0)))
+	delegated_losses=maxi(0,int(data.get("duty_losses",0)))
+	_restore_duty(data.get("delegation",{}))
 	field_rescues=maxi(0,int(data.get("rescues",0)))
 	fort_level=clampi(int(data.get("level",0)),0,5)
 	watch_count=maxi(0,int(data.get("watches",0)))
@@ -969,6 +992,9 @@ func load_state(data):
 	oil=2+fort_level/2+int(relics.prizes[1])
 
 func reset():
+	auto_started=false
+	battery.reset()
+	_restore_duty({})
 	_reset_watch_post()
 	relics.reset(self)
 	for z in targets:
@@ -1081,10 +1107,16 @@ func key(code):
 	if not code in [KEY_J,KEY_K,KEY_L]:return false
 	_localize()
 	if distance>155 or not _on_foot():return false
+	if handover_remaining>0:
+		g.notice("守军正在接防    约 %d 秒后发回战报"%ceili(handover_remaining))
+		return true
 	if code==KEY_J:
 		if active:
-			if local.y<18 or absf(local.x)>21:_travel(watch,0,-.49)
-			else:g.notice("烽火已燃，守军正在拦截")
+			var joining=auto_started
+			auto_started=false
+			if local.y<18 or absf(local.x)>21 or absf(local.z)>10:_travel(watch,0,-.49)
+			if joining:g.notice("已接管守望    K 点火    L 齐射    O 移交防守",3.1)
+			elif local.y>=18 and absf(local.x)<=21:g.notice("烽火已燃，守军正在拦截")
 		elif cooldown>0:g.notice("守军正在换防   %d 秒"%ceili(cooldown))
 		else:_start()
 		return true
@@ -1095,19 +1127,22 @@ func key(code):
 	if code==KEY_K:
 		if oil_burn>0:g.notice("油沟正在燃烧")
 		elif oil<=0 and not g.cheats[1]:g.notice("本轮燃油已用尽")
-		else:
-			if not g.cheats[1]:oil-=1
-			oil_burn=6.41+fort_level*.46
-			_play("ignition",-3.4)
-			g.notice("油沟已点燃，趁机拦截攀墙者")
+		else:_ignite(false)
 	else:
 		if cannon_cd>0:g.notice("炮队还需 %d 秒就绪"%ceili(cannon_cd))
 		else:_bombard()
 	return true
 
-func _start():
-	if active:return
-	if local.y<18 or absf(local.x)>34 or local.z>8 or local.z< -10:
+func _ignite(automatic):
+	if not g.cheats[1]:oil-=1
+	oil_burn=6.41+fort_level*.46
+	_play("ignition",-8.4 if automatic else -3.4)
+	if not automatic:g.notice("油沟已点燃，趁机拦截攀墙者")
+
+func _start(from_alarm=false):
+	if active or handover_remaining>0:return
+	auto_started=from_alarm and _auto_enabled()
+	if not auto_started and (local.y<18 or absf(local.x)>34 or local.z>8 or local.z< -10):
 		_travel(watch,0,-.27)
 	height_target=0
 	active=true
@@ -1124,7 +1159,9 @@ func _start():
 	_signal(true)
 	_play("summons",-3.5)
 	g.warning("北境第 %d 次守望    /    寒潮抵达"%[watch_count+1])
-	g.notice("冷雾里有脚步声    等尸群接近木桩再按 K 点火",5.0)
+	if auto_started:g.notice("守军已接敌，无需登城。J 主动参战，离开营地自动移交。",4.7)
+	elif _auto_enabled():g.notice("自动哨塔已上线    K 点火    L 齐射    O 移交防守",4.1)
+	else:g.notice("冷雾里有脚步声    等尸群接近木桩再按 K 点火",5.0)
 
 func beast_damage(amount):
 	if not active or g.cheats[0]:return
@@ -1321,7 +1358,7 @@ func _fireteam():
 	var beasts=_wild()
 	if beasts and beasts.raiders()>0 and guard_phase%2==1:
 		for z in beasts.targets.duplicate():
-			if z.get("raid",false) and z.hp>0:
+			if z.get("raid",false) and z.get("mutant",false) and z.hp>0:
 				_guard_shot(4 if z.pos.x<0 else 10,z.body_pos)
 				beasts.hit(z,19+fort_level*3.0,false,true)
 				return
@@ -1360,10 +1397,11 @@ func _fireteam():
 		hit(exposed,18.0+fort_level*3.0,false,true)
 		break
 
-func _bombard():
+func _bombard(automatic_target=null):
 	var from=g.cam.global_position
 	var dir=-g.cam.global_basis.z
 	var end=from+dir*clampf((from.y-HOME.y)/maxf(.035,-dir.y),8,140)
+	if automatic_target!=null:end=automatic_target
 	var delta=end-HOME
 	if delta.z> -9 or absf(delta.x)>48 or delta.z< -123:
 		var nearest
@@ -1380,8 +1418,8 @@ func _bombard():
 		var pos=end+Vector3([-4,1,-1,4][i],0,[-2.5,-4,3,1.8][i])
 		var projectile=k.part(root,start-HOME,Vector3.ONE*.32,k.uniform("ff9926",.31,.31,2.31),"ball")
 		projectile.visible=false
-		round_payloads.append({"node":projectile,"start":start,"end":pos,"t":-i*.127,"flight":.77+pos.distance_to(start)*.006,"shot":false,"cannon":cannon})
-	g.notice("炮队齐射    /    瞄准地面可指定落点",2.41)
+		round_payloads.append({"node":projectile,"start":start,"end":pos,"t":-i*.127,"flight":.77+pos.distance_to(start)*.006,"shot":false,"cannon":cannon,"automatic":automatic_target!=null})
+	if automatic_target==null:g.notice("炮队齐射    /    瞄准地面可指定落点",2.41)
 
 func _ballistics(dt):
 	for shot in round_payloads.duplicate():
@@ -1402,9 +1440,11 @@ func _ballistics(dt):
 		var path=shot.start.lerp(shot.end,q)+Vector3.UP*(q*(1.0-q)*18.0)
 		shot.node.position=path-HOME
 		if q>=1:
-			g.explode(shot.end,.05,1)
+			if shot.automatic:_safe_impact(shot.end)
+			else:g.explode(shot.end,.05,1)
 			var radius=7.12+fort_level*.51
 			for z in targets.duplicate():
+				if not z.get("frost",false) or z.get("ward",false) or z.get("revenant",false):continue
 				var dist=z.pos.distance_to(shot.end)
 				if dist<radius:hit(z,362*(1.0-.62*dist/radius),false,true)
 			round_payloads.erase(shot)
@@ -1414,6 +1454,10 @@ func _ballistics(dt):
 func step(dt):
 	clock+=dt
 	_localize()
+	if handover_remaining>0:step_handover(dt)
+	if active and (distance>180 or local.y>91.) and (_auto_enabled() or auto_started):
+		_transfer(false)
+		return
 	if distance>334 and active:
 		_finish(false,true)
 		return
@@ -1431,21 +1475,26 @@ func step(dt):
 		door.position.y=move_toward(door.position.y,10.3,dt*4.81)
 	else:door.position.y=move_toward(door.position.y,height_target,dt*4.81)
 	if not active:
+		battery.step(dt,self,_auto_enabled(),_auto_tier())
+		if handover_remaining>0:return
 		if distance<135 and _on_foot() and local.y<37:
 			var old=attack_cd
 			attack_cd=maxf(0,attack_cd-dt)
 			if old>30 and attack_cd<=30:
 				_play("summons",-10,.83)
 				g.notice("雪原上的雾正在逼近    30 秒后守军将鸣号",4.8)
-			if attack_cd<=0 and cooldown<=0:_start()
+			if attack_cd<=0 and cooldown<=0:_start(true)
 		return
 	if g.health<=0:
 		_finish(false)
 		return
-	if distance>231 and not retreat_warning:
+	if distance>145 and _auto_enabled() and not retreat_warning:
+		retreat_warning=true
+		g.notice("离开营地后守军将自行接防，移交战不发个人奖励。",3.6)
+	elif distance>231 and not retreat_warning:
 		retreat_warning=true
 		g.notice("你正在远离长垣。再前进约 100 米将视为撤退。",4.3)
-	elif distance<211:retreat_warning=false
+	elif distance<(135 if _auto_enabled() else 211):retreat_warning=false
 	wave_tick+=dt
 	_guard_rescue(dt)
 	# Three groups fan out from the tree line. Breathers let players use the hoist and resupply.
@@ -1462,6 +1511,7 @@ func step(dt):
 			world.wildlife.raid(HOME+Vector3(16 if watch_count%2==0 else -16,0,28),2+mini(2,watch_count/3))
 			g.notice("侧翼有兽群突入    E 下城守住军需库    J 返回城头",4.6)
 	for z in targets.duplicate():_enemy_step(z,dt)
+	battery.step(dt,self,_auto_enabled(),_auto_tier())
 	guard_cd-=dt
 	if guard_cd<=0:
 		guard_cd=(.47-fort_level*.024)*(1.42 if casualty>=0 else (.61 if rally>0 else 1.0))
@@ -1476,12 +1526,16 @@ func draw(ui):
 		relics.draw(ui,self)
 		return
 	if distance>154 or not _on_foot():return
+	if handover_remaining>0:
+		_duty_hud(ui)
+		return
+	var automatic=_auto_enabled()
 	var accent=Color("8fd6fc")
 	var muted=Color("b7c8cf")
 	var gold=ui.AMBER
 	var x=35
 	var y=122
-	var h=259 if active else ((188 if relics.prizes.has(true) else 155)+(30 if field_rescues>0 else 0))
+	var h=(259 if active else ((188 if relics.prizes.has(true) else 155)+(30 if field_rescues>0 else 0)))+(30 if automatic else 0)
 	ui.box(x,y,357,h,Color("07151ee2"))
 	ui.box(x,y,3,h,gold if active else accent)
 	ui.txt(TITLE,x+17,y+31,21,ui.WHITE)
@@ -1499,17 +1553,23 @@ func draw(ui):
 		ui.txt("L   瞄准地面齐射",x+18,y+171,17,ui.WHITE)
 		ui.txt("就绪" if cannon_cd<=0 else "装填  %.1f s"%cannon_cd,x+338,y+171,17,ui.GREEN if cannon_cd<=0 else muted,ui.cn,2)
 		_rescue_hud(ui,x,y,accent)
-		ui.txt("J   返回城头" if local.y<18 or absf(local.x)>21 else "留意墙沿攀爬者和内院兽群",x+18,y+238,16,accent)
+		var line="J   返回城头" if local.y<18 or absf(local.x)>21 else "留意墙沿攀爬者和内院兽群"
+		if auto_started:line="J   主动参战    ·    离开时守军接防"
+		elif automatic:line="J   返回城头    ·    O   移交防守"
+		ui.txt(line,x+18,y+238,16,accent)
 	else:
 		ui.txt("换防中    %d 秒"%ceili(cooldown) if cooldown>0 else "J   点燃烽火，召集守军",x+18,y+65,18,gold)
 		ui.txt("下一次寒潮   %d 秒"%ceili(attack_cd) if distance<135 else "进入营地开始守望",x+18,y+98,17,muted)
 		ui.txt("已守住 %d 次    ·    军需库可加固城防"%watch_count,x+18,y+132,16,ui.WHITE)
-		if field_rescues>0:ui.txt("累计救回 %d 名守军"%field_rescues,x+18,y+h-21,16,ui.GREEN)
+		if field_rescues>0:ui.txt("累计救回 %d 名守军"%field_rescues,x+18,y+h-21-(30 if automatic else 0),16,ui.GREEN)
 		if relics.prizes.has(true):
 			var buffs=[]
 			if relics.prizes[0]:buffs.append("霜刃  装填 −2.3 秒")
 			if relics.prizes[1]:buffs.append("夜锤  燃油 +1")
 			ui.txt("    ·    ".join(buffs),x+18,y+164,16,accent)
+	if automatic:
+		ui.txt("自动哨塔  T%d"%_auto_tier(),x+18,y+h-19,16,ui.GREEN)
+		ui.txt("追踪  %d / 6"%battery.tracking if active else "O   管理守备",x+338,y+h-19,16,muted,ui.cn,2)
 	if hint!="" and not g.ads:
 		var title="E     "+hint
 		var width=ui.cn.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+36
@@ -1749,3 +1809,102 @@ func _rescue_hud(ui,x,y,accent):
 	ui.box(p.x-61,p.y-27,122,25,ui.BG)
 	ui.txt(marker,p.x,p.y-8,15,col,ui.cn,1)
 	ui.draw_circle(p,3.4,col)
+
+func _safe_impact(p):
+	# The normal explosion also touches wildlife. Automated rounds only affect the siege array in _ballistics.
+	g.sound("boom",-5,.91,p)
+	g.sparks(p+Vector3.UP*.81,"ffae57",13)
+	if g.has_method("blast_plume"):g.blast_plume(p)
+	var burst=OmniLight3D.new()
+	root.add_child(burst)
+	burst.global_position=p+Vector3.UP*1.35
+	burst.light_color=Color("ff973e")
+	burst.omni_range=13.
+	burst.light_energy=10.
+	var fade=g.create_tween()
+	fade.tween_property(burst,"light_energy",0.,.41)
+	fade.tween_callback(burst.queue_free)
+
+func _duty_snapshot():
+	if handover_remaining<=0:return {}
+	return {"left":handover_remaining,"time":handover_duration,"start":handover_start,"end":handover_end}
+
+func _duty_plan():
+	# A deterministic projection based on what's actually left at the gate. Reloading never rolls a new result.
+	var reserve=maxi(0,goal-called)
+	var pressure=reserve*1.18
+	for z in targets:
+		if not z.get("frost",false) or z.hp<=0:continue
+		var proximity=1.53 if z.stage>0 else lerpf(1.29,.9,clampf((HOME.z-z.pos.z)/101.,0.,1.))
+		pressure+=clampf(z.hp/100.,.34,5.8)*proximity
+	pressure+=_riders()*2.32
+	if reinforcement==0:pressure+=4.51
+	var start=clampf(intact/_battle_limit(),0.,1.)
+	var defense=1.+_auto_tier()*.22+fort_level*.137+mini(oil,5)*.049
+	if casualty>=0:defense-=.14
+	if rally>0:defense+=.14
+	if cannon_cd<=0:defense+=.063
+	var cost=pressure*.00862*(1.+minf(.68,watch_count*.055))/maxf(.66,defense)
+	if g.cheats[0]:cost=0.
+	var duration=clampf(11.+pressure*.71+reserve*.16-_auto_tier()*2.,12.,87.)
+	return {"left":duration,"time":duration,"start":start,"end":maxf(0.,start-cost)}
+
+func _restore_duty(data):
+	handover_duration=clampf(float(data.get("time",0.)),0.,87.)
+	handover_remaining=clampf(float(data.get("left",0.)),0.,handover_duration)
+	handover_start=clampf(float(data.get("start",1.)),0.,1.)
+	handover_end=clampf(float(data.get("end",1.)),0.,handover_start)
+	handover_status="守军接防中" if handover_remaining>0 else ""
+
+func delegate_watch()->bool:
+	if not _auto_enabled():
+		g.notice("请在管理面板开启长垣自动防守")
+		return false
+	if not active:
+		g.notice("守军已经接防" if handover_remaining>0 else "当前没有可移交的守望")
+		return false
+	_transfer(true)
+	return true
+
+func _transfer(ordered):
+	var plan=_duty_plan()
+	reset()
+	_restore_duty(plan)
+	attack_cd=132.
+	cooldown=0.
+	_localize()
+	g.notice(("已移交守军" if ordered else "已离开长垣，守军接防")+"    约 %d 秒后结算，不发个人奖励"%ceili(handover_remaining),4.1)
+	if g.has_method("save") and g.health>0:g.save()
+
+func step_handover(dt):
+	if handover_remaining<=0:return
+	handover_remaining=maxf(0.,handover_remaining-maxf(0.,dt))
+	if handover_remaining>0:return
+	# Never pay experience, scrap, ammunition or personal watch credit for an off-site defence.
+	var held=handover_end>.001
+	if held:
+		delegated_wins+=1
+		handover_status="驻军守住长垣    防线剩余 %d%%"%ceili(handover_end*100.)
+	else:
+		delegated_losses+=1
+		handover_status="长垣防线失守    驻军已撤至营地整备"
+	attack_cd=132. if held else 84.
+	cooldown=14. if held else 34.
+	if not relics.fight and not g.ads and g.msg_time<=0:g.notice("守军战报    "+handover_status,4.3)
+	if g.has_method("save") and g.health>0 and not relics.fight:g.save()
+
+func _duty_hud(ui):
+	var x=35
+	var y=122
+	var w=357
+	var t=1.-handover_remaining/maxf(.01,handover_duration)
+	var condition=lerpf(handover_start,handover_end,t)
+	ui.box(x,y,w,159,Color("07151ee2"))
+	ui.box(x,y,3,159,ui.AMBER)
+	ui.txt(TITLE,x+17,y+31,21,ui.WHITE)
+	ui.txt("守军接防    %d 秒"%ceili(handover_remaining),x+338,y+30,16,ui.AMBER,ui.cn,2)
+	ui.txt("防线耐久",x+18,y+65,16,ui.ASH)
+	ui.bar(x+100,y+53,168,9,condition,ui.GREEN if condition>.32 else ui.RED)
+	ui.txt("%d%%"%ceili(condition*100.),x+338,y+65,17,ui.WHITE,ui.nums,2)
+	ui.txt("可自由探索    ·    本轮不发个人奖励",x+18,y+99,16,ui.WHITE)
+	ui.txt("驻军已守住 %d 次    ·    失守 %d 次"%[delegated_wins,delegated_losses],x+18,y+132,16,Color("8fd6fc"))

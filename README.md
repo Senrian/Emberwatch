@@ -6,6 +6,23 @@
 
 ![北境长垣夜空](docs/aurora.png)
 
+## 2.2 雪松镇
+
+标题按 **O** 进入远行档，直接抵达长垣东侧的雪松镇。门廊下按 E 开门，床边选择醒来的时间，壁炉旁可以烤鱼。到了晚上，带着望远镜去屋外寻找星潮鳐。
+
+![雪松镇上空的星潮鳐](docs/winter_home.png)
+
+| 松火小屋 | 辉晶石门的极光灵鹿 |
+| --- | --- |
+| ![小屋](docs/hearth.png) | ![灵鹿](docs/guardian.png) |
+| **雾泉谷** | **群星台** |
+| ![温泉](docs/springs.png) | ![星台](docs/orrery.png) |
+
+- **O** 管理守军、回家、建设温室和灯道。长垣自动防守时可移交战斗，自由探索。北岸四门也有自动哨塔。
+- **Q** 在野外步行时切换无人机护卫模式。**X** 在缓坡或平台架设可随时转移的哨戒炮。
+- **M** 查看 23 个地点。在辉晶石门、雾泉谷、群星台分别按 E 互动可以升级守备。三处景点东南方向都有一只可以结缘的极光灵鹿。
+- **F12** 手动存档。标题的 **F9** 从上次远行位置继续，**O** 回到同一远行档的雪松镇。剧情、生存、爽局也可以通过局内的 O 面板回家。
+
 ## 2.1 新玩法
 
 | 雨中扎营 | 长垣初雪 |
@@ -17,7 +34,7 @@
 - **追踪与安抚**　步行按 N 观察蹄印或爪印。骑马停稳后按 H 轻拍马颈，恢复坐骑体力。
 - **风雨和营火**　M 查看目的地天气。剧情或远行模式下按 B 扎营，雨水会积存在营地。按 U 装取生水，按 I 用滤芯过滤。
 
-2.1 沿用 2.0 的本地存档。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
+2.2 沿用 2.0 和 2.1 的本地存档。切换版本前先保存并退出，以免两个版本同时写入同一个档位。
 
 ## 游戏实机
 
@@ -63,7 +80,7 @@ $godot = 'C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
 .\build.ps1 -Godot $godot
 ```
 
-脚本依次导入资源、执行城防和远野两套回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
+脚本依次导入资源、执行城防、远野与雪松镇三套回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
 
 ```powershell
 New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
@@ -74,11 +91,12 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 
 ## 运行测试
 
-完成首次导入后，在项目根目录运行。两组测试只使用专门的验证存档。完成标记中的 `failures 0` 表示全部通过。
+完成首次导入后，在项目根目录运行。三组测试只使用专门的验证存档。完成标记中的 `failures 0` 表示全部通过。
 
 ```powershell
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=tests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=wtests
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=ctests
 ```
 
 ## 存档
@@ -95,6 +113,8 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 | `frontier.gd`、`landscape.gd`、`places.gd`、`woodland.gd` | 大地图、地貌、聚落和植被 |
 | `flight.gd`、`sailing.gd`、`angling.gd`、`wildlife.gd`、`rider.gd`、`ecology.gd` | 空中巡航、航海、垂钓、坐骑和生态 |
 | `bastion.gd`、`relics.gd` | 长垣守夜、裂谷与墓地 |
+| `hearth.gd`、`outpost.gd`、`wallbattery.gd` | 雪松镇、家园建设、护卫与自动防守 |
+| `pilgrimage.gd`、`aurora_stag.gd`、`skyray.gd` | 北境探索、灵鹿和星潮鳐 |
 | `assets/` | 网格、动画、纹理、声效、配乐和地形数据 |
 
 表内的 GDScript 文件位于 `scripts/`。如需改地貌，可用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `tools/land.py`。在有图形环境的 Godot 中用 `--script res://tools/orchard.gd` 可重新生成树木模型和远景图。这两项会覆盖派生资源，普通构建可以直接使用已提交的文件。

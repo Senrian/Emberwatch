@@ -36,7 +36,7 @@ func _init(world):
 	slate.roughness=.63
 	k.mat("frost","north/snow_02",3.1)
 	for i in range(1,w.NAMES.size()):
-		if i in [12,14,15]:continue
+		if i in [12,14,15] or i>=19:continue
 		k.region=i
 		create(i,w.point(i)-Vector3.UP*.18)
 		k.flush()

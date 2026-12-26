@@ -3,8 +3,8 @@ extends RefCounted
 const DIR="res://assets/north/"
 const SIDE=1537
 const WATER=-8.
-const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740)]
-const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27]
+const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740),Vector2(648,-1560),Vector2(1296,-1832),Vector2(1024,-1192),Vector2(-680,-1740)]
+const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27,64,34,34,34]
 var world
 var g
 var root
@@ -35,6 +35,18 @@ func _init(w):
 	rng.seed=1123
 	var raw=FileAccess.get_file_as_bytes(DIR+"coast.land")
 	data=raw.to_float32_array()
+	# Blend the four new sites into the survey before building the collision
+	# grid, displacement texture, tree positions or aircraft clearance map.
+	for site in range(19,SITES.size()):
+		var center=Vector2i(SITES[site]/4.)+Vector2i(768,768)
+		var y=data[center.x+center.y*SIDE]
+		var inside=13 if site==19 else 7
+		var radius=inside+17
+		for z in range(-radius,radius+1):
+			for x in range(-radius,radius+1):
+				var i=(center.y+z)*SIDE+center.x+x
+				data[i]=lerpf(y,data[i],smoothstep(inside,radius,Vector2(x,z).length()))
+	raw=data.to_byte_array()
 	roads=FileAccess.get_file_as_bytes(DIR+"coast.trail")
 	ht_tex=ImageTexture.create_from_image(Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_RF,raw))
 	road_tex=ImageTexture.create_from_image(Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_R8,roads))

@@ -6,6 +6,7 @@ uniform float daylight;
 uniform float shield;
 uniform float density;
 uniform float drift;
+uniform vec3 cabin;
 varying float strength;
 varying float frost;
 varying float shine;
@@ -31,6 +32,8 @@ void vertex(){
 	float near_cut=mix(.7,4.6,shield);
 	strength=smoothstep(near_cut,near_cut+1.4,dist)*(1.-smoothstep(9.,14.8,dist));
 	strength*=density*(1.-smoothstep(7.8,9.5,abs(loc.y)));
+	vec3 inside=abs(CAMERA_POSITION_WORLD+loc-cabin);
+	if(inside.x<5.6 && inside.y<5.1 && inside.z<4.6)strength=0.;
 }
 void fragment(){
 	vec2 coord=UV*2.-1.;

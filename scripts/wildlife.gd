@@ -27,6 +27,7 @@ const DANGER=Color("ff8667")
 const MINT=Color("8be4c7")
 
 var ecology
+var guide_deer
 var rider_ctrl
 var riding:bool:
 	get:return rider_ctrl.riding
@@ -70,9 +71,11 @@ func _init(game,frontier):
 	voices=Node3D.new()
 	world.root.add_child(voices)
 	rider_ctrl=preload("res://scripts/rider.gd").new(self)
+	guide_deer=preload("res://scripts/aurora_stag.gd").new(self)
 
 func reset():
 	rider_ctrl.reset()
+	guide_deer.reset()
 	ecology.reset()
 	for s in voices.get_children():
 		s.stop()
@@ -335,6 +338,7 @@ func _set_state(z,state,duration):
 	z.duration=duration
 
 func _new(kind,pos,angle,group,slot=0,siege=false,coat=-1,retained_size=0.):
+	if group>=0 and _protected(pos,1.72):return null
 	var node=Node3D.new()
 	world.root.add_child(node)
 	node.global_position=pos
@@ -402,8 +406,17 @@ func _pose(z,dt):
 		if z.kind==CAT:z.body_pos=z.body_pos.lerp(z.tail_pos,.27)
 		if z.kind==WOLF or z.kind==BOAR:z.tail_pos-=f*.12
 
+func _protected(p,margin=0.):
+	# The courtyard must remain safe before the settlement has finished loading too.
+	var dx=absf(p.x-648.)
+	var dz=absf(p.z+1560.)
+	if maxf(dx,dz)<34.+margin:return true
+	if maxf(dx,dz)>100.+margin:return false
+	var hearth=world.get("hearth")
+	return hearth!=null and (hearth.protected(p,margin) or hearth.inside(p))
+
 func _habitat(p):
-	return abs(p.x)<EDGE and abs(p.z)<EDGE and maxf(abs(p.x),abs(p.z))>246. and not (p.x>=294. and p.x<=366. and abs(p.z)<220.) and p.y> -7.6 and not (abs(p.x)<576. and abs(p.z+1420.)<61.)
+	return not _protected(p,1.72) and abs(p.x)<EDGE and abs(p.z)<EDGE and maxf(abs(p.x),abs(p.z))>246. and not (p.x>=294. and p.x<=366. and abs(p.z)<220.) and p.y> -7.6 and not (abs(p.x)<576. and abs(p.z+1420.)<61.)
 
 func _site(p):
 	p.y=world.height(p.x,p.z)
@@ -430,7 +443,7 @@ func _populate():
 	var p=g.player.position
 	if spawn_cd>0.0:return
 	spawn_cd=1.68
-	if maxf(abs(p.x),abs(p.z))<178. or abs(p.x)>EDGE or abs(p.z)>EDGE or (world.flight.active and world.flight.agl>82.):return
+	if _protected(p) or maxf(abs(p.x),abs(p.z))<178. or abs(p.x)>EDGE or abs(p.z)>EDGE or (world.flight.active and world.flight.agl>82.):return
 	var local=0
 	var hostiles=0
 	for z in targets:
@@ -479,11 +492,12 @@ func _populate():
 	spawn_cd=2.4 if encounter<4 else rng.randf_range(4.8,9.8)
 
 func raid(pos:Vector3,count:int):
-	if count<=0 or maxf(absf(pos.x),absf(pos.z))<246.:return
+	if count<=0 or _protected(pos,2.) or maxf(absf(pos.x),absf(pos.z))<246.:return
 	pack_no+=1
 	for n in mini(count,12):
 		var flank=Vector3(signf(pos.x),0,0)
 		var place=pos+Vector3.BACK*(n%3-1)*1.62+flank*floorf(n/3.)*1.88
+		if _protected(place,1.72):continue
 		var kind=BEAR if n%5==4 else (CAT if n%5==3 else WOLF)
 		raid_queue.append({"kind":kind,"pos":place,"slot":n,"group":pack_no})
 	raid_delay=1.85
@@ -507,6 +521,7 @@ func _incoming(dt):
 	if raid_delay>0.:return
 	var data=raid_queue.pop_front()
 	var p=data.pos
+	if _protected(p,1.72):return
 	_new(data.kind,p,atan2(-p.x,CACHE_POS.z-p.z),data.group,data.slot,true)
 	raid_delay=.63
 
@@ -525,9 +540,10 @@ func _flat(v):
 	return Vector3(v.x,0.,v.z)
 
 func _permitted(z,p):
-	if z.group<0:
+	if z.group<0 and z.kind==HORSE:
 		var edge=maxf(absf(p.x),absf(p.z))
 		return edge>=93. and edge<EDGE and p.y>=-7.4
+	if _protected(p,1.72):return false
 	if z.raid:
 		return absf(p.x)<28. and absf(p.z+1392.)<12.
 	return _habitat(p)
@@ -619,6 +635,7 @@ func _fear(z,source,seconds):
 	_set_state(z,"flee",z.aware)
 
 func _alert(z,source,t):
+	if _protected(source):return
 	z.aware=maxf(z.aware,t)
 	z.aim=source
 	z.victim=null
@@ -701,7 +718,7 @@ func _aim_at(z,target,dt):
 	z.speed=0.
 
 func _damage(z,target,cache):
-	if z.hit_once:return
+	if z.hit_once or _protected(z.pos) or (not cache and (_protected(target) or _protected(g.player.position))):return
 	var dist=_flat(z.pos-target).length()
 	if dist>(3.93 if cache else (2.61 if z.kind==BEAR else 1.89)):return
 	if absf(target.y-z.pos.y)>1.82:return
@@ -750,13 +767,22 @@ func _attack(z,dt,target,cache):
 		if z.time<=0.:_set_state(z,"hunt",0.)
 
 func _predator(z,dt,p,distance):
+	if not z.raid and _protected(p):
+		z.aware=0.
+		z.victim=null
+		z.lift=0.
+		if z.state not in ["rest","wander"]:
+			z.anchor=z.pos
+			_set_state(z,"rest",1.5)
+		_rest(z,dt)
+		return
 	if z.pos.distance_squared_to(p)<37.*37.:_exhale(z)
 	if z.impact>.075 and z.state!="pounce":return
 	if z.state=="signal":
 		_aim_at(z,p,dt)
 		if z.time<=0.:_set_state(z,"hunt",0.)
 		return
-	var player_ok=not world.flight.active and maxf(absf(p.x),absf(p.z))>237. and p.y> -8.
+	var player_ok=not _protected(p) and not world.flight.active and maxf(absf(p.x),absf(p.z))>237. and p.y> -8.
 	var cache=z.raid and (not player_ok or absf(p.y-z.altitude)>2.7 or absf(p.x)>26. or absf(p.z+1392.)>10. or distance>17.)
 	if not z.raid and not player_ok:
 		z.victim=null
@@ -818,6 +844,9 @@ func _live(z,dt):
 	if z.dead or not is_instance_valid(z.node) or z.node.is_queued_for_deletion():return
 	var p=g.player.position
 	var distance=p.distance_to(z.pos)
+	if _protected(z.pos,1.7) and (z.group>=0 or z.kind!=HORSE):
+		_remove(z)
+		return
 	if not z.raid and (distance>174. or (world.flight.active and world.flight.agl>106.)):
 		_remove(z)
 		return
@@ -842,7 +871,7 @@ func _live(z,dt):
 
 
 func hit(z,damage,head=false,auto=false):
-	if z.dead or z.hp<=0. or damage<=0.:return
+	if z.get("spirit",false) or z.dead or z.hp<=0. or damage<=0.:return
 	if g.cheats[3]:damage=maxf(damage,9999.)
 	z.hp-=damage
 	z.impact=.136
@@ -905,6 +934,7 @@ func _loot():
 
 func interact():
 	if rider_ctrl.interact():return true
+	if guide_deer.interact():return true
 	var z=_loot()
 	if not z:return false
 	var message
@@ -963,6 +993,7 @@ func _survey(dt):
 
 func draw(ui):
 	if world.flight.active:return
+	if guide_deer.draw(ui):return
 	if rider_ctrl.draw(ui):return
 	if world.binoculars:
 		if track!=null and not track.dead:
@@ -1031,6 +1062,7 @@ func step(dt):
 	spawn_cd-=dt
 	rider_ctrl.step(dt)
 	ecology.step(dt)
+	guide_deer.step(dt)
 	_incoming(dt)
 	_populate()
 	for z in targets.duplicate():_live(z,dt)
@@ -1046,10 +1078,15 @@ func dismount():
 	rider_ctrl.dismount()
 func mouse(delta):
 	rider_ctrl.mouse(delta)
+func blessed():
+	return guide_deer.remaining>0.
 func save_state():
-	return rider_ctrl.save_state()
+	var data=rider_ctrl.save_state()
+	data["aurora"]=guide_deer.save_state()
+	return data
 func load_state(data):
 	rider_ctrl.load_state(data)
+	guide_deer.load_state(data.get("aurora",{}))
 # Hunters pursue nearby prey only while the player remains undetected.
 # Sight and gunfire can interrupt the hunt, including a pack feeding on a carcass.
 func _quarry(z,dt):

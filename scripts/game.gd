@@ -542,6 +542,7 @@ func victory():
 	if wave==7:menu("won")
 
 func wound(n):
+	if frontier.enabled and frontier.hearth.protected(player.position):return
 	if cheats[0] or hurt>.19:return
 	if camp.enabled:
 		n*=1-.06*camp.gear(2)
@@ -596,6 +597,7 @@ func throw_grenade():
 	sound("click",-4,.8)
 
 func shoot():
+	if frontier.enabled and frontier.hearth.protected(player.position):return
 	if camp.packs.timer>0:return
 	if reload_shell and weapon==1 and mag[1]>0:reload_time=0
 	if shot_time>0 or reload_time>0 or arms.change>.19:return
@@ -947,7 +949,10 @@ func preparing():
 
 func action(s):
 	if loading:return
-	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate"]:
+	if s.begins_with("post_"):
+		frontier.outpost.action(s)
+		return
+	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin"]:
 		await preparing()
 		if s=="wild_gate":
 			menu("")
@@ -1063,7 +1068,7 @@ func _input(e):
 			if e.button_index==MOUSE_BUTTON_RIGHT:building=false
 	if not e is InputEventKey or not e.pressed or e.echo:return
 	var key=e.keycode
-	if key==KEY_F12 and page in ["","pause","war","atlas","map"]:
+	if key==KEY_F12 and page in ["","pause","war","atlas","map","watch"]:
 		save(true)
 		return
 	if key==KEY_F11:
@@ -1080,11 +1085,15 @@ func _input(e):
 		else:menu("pause")
 		return
 	if page=="home":
+		if key==KEY_O:action("wild_cabin")
 		if key==KEY_F9:action("wild_start")
 		if key==KEY_ENTER:action("story_load" if slot_exists(story_path()) else "story")
 		if key==KEY_F8:action("fun")
 		return
 	if page in ["lost","won","help","restart","restore"]:return
+	if key==KEY_O and page in ["","war","pause","map","atlas","watch"] and not camp.field.active:
+		menu("" if page=="watch" else "watch")
+		return
 	if page=="" and key==KEY_F7:
 		hud_hidden=not hud_hidden
 		return
@@ -1178,7 +1187,7 @@ func move_player(d):
 	step_t-=d
 	if run>.75 and step_t<=0:
 		step_t=.29 if sprint else .42
-		sound("step",-12,randf_range(.84,1.16))
+		if not frontier.enabled or not frontier.hearth.footstep():sound("step",-12,randf_range(.84,1.16))
 	rise=move_toward(rise,0,d*.26)
 	cam.fov=lerpf(cam.fov,([48.0,58.0,23.0,48.,43.,52.,31.][weapon] if ads else (76.0 if sprint else 69.0)),minf(1,d*15))
 	update_cam()
@@ -1229,6 +1238,7 @@ func _physics_process(d):
 		if health<=0:camp.field.finish(false,true)
 		return
 	sanctuary.step(d)
+	frontier.outpost.city_step(d)
 	fort.step(d)
 	swarm.step(d)
 	if camp.enabled and not fighting and camp.d.day>=camp.d.next:
@@ -1269,6 +1279,9 @@ func _notification(what):
 
 func verify():
 	await get_tree().create_timer(.4).timeout
+	if mode in ["cedar","ctests"]:
+		await preload("res://scripts/cedar_check.gd").new().run(self)
+		return
 	if mode in ["north","wtests","guns","weather"]:
 		await preload("res://scripts/north_check.gd").new().run(self)
 		return

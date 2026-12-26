@@ -108,6 +108,8 @@ func _draw():
 			"war","pack","fieldmap":g.camp.room.draw(self)
 			"map":map_panel()
 			"atlas":g.frontier.map_panel(self)
+			"watch":g.frontier.outpost.draw(self)
+			"sleep":g.frontier.hearth.bed_menu(self)
 			"skills":talents()
 			"cheat":cheats()
 			"pause":pause_panel()
@@ -139,7 +141,7 @@ func home():
 	txt("E  M  B  E  R  W  A  T  C  H",101,326,27,AMBER,latin)
 	stripes(484,307,6,AMBER)
 	txt("城门还在，城里就有明天。",102,385,23,WHITE)
-	txt("经营社区，驾驶侦察机，越过北境长垣。",102,423,18,ASH)
+	txt("住进雪松镇，穿越北境。将守城交给哨塔和驻军。",102,423,17,ASH)
 	var has=g.slot_exists(g.story_path())
 	btn("story_load" if has else "story","继续北岸纪事" if has else "长期剧情  ·  北岸纪事",103,455,277 if has else 397,64,true,"ENTER",22)
 	if has:btn("restart","新剧情",391,455,109,64,false,"",19)
@@ -148,12 +150,12 @@ func home():
 		btn("new" if i==0 else "fun","标准生存" if i==0 else "爽局模式",103,y,241 if g.have_save(i) else 397,55,false,"NEW" if i==0 else "F8",21)
 		if g.have_save(i):btn("resume_new" if i==0 else "resume_fun","继续",355,y,145,55,false,">",20)
 	btn("wild_start","继续远行  ·  北岸全境" if g.slot_exists(g.frontier.slot()) else "开放世界  ·  飞行与远行",103,661,397,55,false,"F9",21)
-	txt("爽局   ·   无敌、无限弹药、免费建造、一击必杀",104,741,16,GREEN)
-	btn("help","操作指南",103,765,191,48,false,"?",18)
-	btn("exit","退出游戏",306,765,194,48,false,"×",18)
+	btn("wild_cabin","北境新家  ·  雪松镇",103,726,397,53,false,"O",21)
+	btn("help","操作指南",103,790,191,44,false,"?",18)
+	btn("exit","退出游戏",306,790,194,44,false,"×",18)
 	txt("SECTOR   01    /    BEI'AN       +       36° 04' N     120° 19' E",103,853,16,ASH,nums)
 	txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
-	txt("GODOT   4.8     ·     V2.1",1492,842,16,WHITE,nums,2,true)
+	txt("GODOT   4.8     ·     V2.2",1492,842,16,WHITE,nums,2,true)
 
 func settlement():
 	box(36,38,332,76,BG)
@@ -191,6 +193,7 @@ func ingame():
 			for j in 6:box(794,450+(j+1)*29*i,12,2,INK)
 	if g.frontier.enabled:
 		g.frontier.draw(self)
+		if g.frontier.hearth.protected(g.player.position) and not g.frontier.riding():return
 		if g.frontier.riding() or g.frontier.binoculars:return
 	else:city_overview()
 	if not g.building:
@@ -250,7 +253,7 @@ func ingame():
 		var hints="Q  一键布防     B  建造    E  互动    F1 – F4  调防    F5  社区    F8  爽局"
 		if g.camp.enabled:hints="T  指挥台     I  背包     E  互动     Q  布防     F5  社区     F6  北墙     F8  作弊"
 		if g.camp.field.active:hints="M  战区图 / 撤回     I  背包     E  互动     F  手电     Z  手雷"
-		if g.frontier.enabled:hints="M  舆图     E  互动     N  望远镜     B  营火     P  唤马     V  近战     F9  机场"
+		if g.frontier.enabled:hints="M  舆图    E  互动    N  望远镜    B  营火    Q  护卫    X  架炮    O  回家"
 		txt(hints,800,849,18,WHITE,cn,1)
 
 func interaction():
@@ -422,6 +425,7 @@ func pause_panel():
 	btn("speed","画质   "+("流畅" if g.fast else "高清"),817,576,260,54,false,"GPU",19)
 	btn("full","全屏 / 窗口",1094,576,261,54,false,"F11",19)
 	btn("exit","保存并退出" if g.save_allowed() else "退出，保留上次存档",817,666,538,68,false,"EXIT")
+	if not g.camp.field.active:btn("post_open","北境家园与自动守备",242,754,1113,48,false,"O",20)
 
 func help_panel():
 	panel("操作指南","F9  松风机场    F10  长垣守夜    M  城外舆图与旅行手册    N  望远镜    P  唤马    B  营火")
