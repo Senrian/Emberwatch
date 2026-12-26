@@ -1,23 +1,46 @@
 # 余烬防线 · Emberwatch
 
-**雨夜回声　/　2.7**
+**三岛灯航　/　2.8**
 
-清早在牧谷割麦，趁石炉还热，给雪松镇值夜的林乔多烤一个面包。山口要下雪了。你可以骑摩托过桥，也可以把信装上飞机，等北边的跑道灯一盏盏亮起来。
+沿着雾笛屿的栈桥走到尽头，值班室里传来三声短音。依次按亮铜面板上的灯，等第一道光束扫过海面。向东还有两座岛，天黑以后，船尾会拖出两道蓝色的光。
 
-[![余烬防线 2.6 实机片段。点击下载带配乐和环境音的 57 秒预告。](docs/emberwatch.gif)](https://github.com/Senrian/Emberwatch/releases/download/v2.6/Emberwatch-v2.6-Trailer.mp4)
+![夕阳下的雾笛屿和木栈桥，Godot 实机画面](docs/isles.png)
 
-[**下载 Windows 64 位版**](https://github.com/Senrian/Emberwatch/releases/download/v2.7/Emberwatch-v2.7-Win64.zip)　 · 　[**2.6 实机预告**](https://github.com/Senrian/Emberwatch/releases/download/v2.6/Emberwatch-v2.6-Trailer.mp4)　 · 　[**下载 2.7 源码**](https://github.com/Senrian/Emberwatch/archive/refs/tags/v2.7.zip)　 · 　[**玩法说明**](玩法说明.txt)
+[**下载游戏**](https://github.com/Senrian/Emberwatch/releases)　 · 　[**玩法说明**](玩法说明.txt)　 · 　[**构建 macOS**](#构建-macos-版本)　 · 　[**构建 Windows**](#构建-windows-版本)　 · 　[**2.6 实机预告**](https://github.com/Senrian/Emberwatch/releases/download/v2.6/Emberwatch-v2.6-Trailer.mp4)
 
-单人离线的 3D 开放世界生存与守城游戏，用 Godot 4.8 和 Forward+ 渲染。解压 Windows 版，双击 **余烬防线.exe**。第一次进入全境会显示地形、森林、聚落等 15 个加载步骤。标题页可直接选出发地点，按 **?** 查看操作指南。
+单人离线的 3D 开放世界生存与守城游戏，用 Godot 4.8 和 Forward+ 渲染。macOS 版解压后打开 **余烬防线.app**，Windows 版打开 **余烬防线.exe**。第一次进入全境会显示地形、森林、聚落等 15 个加载步骤。标题页可直接选出发地点，按 **?** 查看操作指南。
 
 | 你想去哪里 | 在标题页按 | 到了以后 |
 | --- | --- | --- |
+| 雾笛屿 | **D** | 走到引航台接收灯号，点亮灯塔，回船参加试航 |
 | 风铃牧谷 | **W** | 进面包坊、割麦磨粉，乘缆车翻越白岩山口 |
 | 日暮坂 | **S** | 调一只玻璃风铃，坐电车去海萤港收鱼，给船员煮面 |
 | 雪松镇 | **O** | 回墙内的松火小屋，找陆岚聊聊，去暗房洗一张照片 |
 | 白鹿河谷 | **R** | 沿河读信，找林火瞭望站，搭缆渡去地下水文站 |
 | 上次远行的位置 | **F9** | 以上入口共用远行进度，F12 可另存手动档 |
 | 北岸守城 | **Enter** 或 **F8** | Enter 进入剧情，F8 单开爽局。玩的时候按 F8 设置规则 |
+
+## 2.8 三岛灯航
+
+**第一盏灯**　标题页按 **D**，向正前方走。在引航台前按 **E**，记住闪烁的数字。等最后一声响过，按原顺序输入 **1、2、3**。按 **R** 重播，按 **E** 合上值班簿。每座岛的引航灯只发一次奖励，三处全部接通后额外获得一点技能。
+
+| 从栈桥望向灯塔 | 引航台收信 |
+| --- | --- |
+| ![在栈桥上靠岸](docs/pier.png) | ![按灯号顺序回传](docs/signal.png) |
+| **南岸海图** | **穿岛试航** |
+| ![三座新灯岛和原有港口](docs/seachart.png) | ![手动通过浮标门](docs/slalom.png) |
+
+**去另一座岛**　回栈桥按 **E** 上船。外海航行时按 **1 / 2 / 3** 分别巡航到雾笛屿、千帆洲和鲸落岬。自动抛锚后按 **E** 上岸，或者按 **Q** 切回手动。徒步时按 **M** 再按 **D** 打开南岸海图，可以直接去三座岛。落水后游回泊位按 **E** 上栈桥。
+
+**挑战金帆**　雾笛屿点灯后，在该岛泊位的船上按 **J** 报名，**W** 起航开始计时。依次穿过 14 对红绿浮标，**A / D** 控舵，**Shift** 加速，**S** 收帆。漏过一道需要绕回，从正面通过。按 **J** 退出。首次完航奖励零件，之后可以挑战个人最佳和分段成绩。存档保留已点亮的灯和完航纪录，正在接收的灯号与未结束的试航在读档后需重新开始。
+
+| 鲸落岬的引航光束 | 入夜后的发光尾流 |
+| --- | --- |
+| ![海岬和透镜灯](docs/east.png) | ![船尾浪花中的蓝光](docs/nocturne.png) |
+
+雨水会让码头木板和石墙变暗，侧光下能看到木纹和凹凸。看向栈桥下方，海浪会绕着打进水中的木桩起泡，桩身留着一圈潮痕。夜里到外海扬帆，船速越快，尾流里的蓝光越明显。
+
+新增岛屿位于原有海域内，单独记录灯航进度，原有 35 个勘测点和邮件编号保持不变。截图由 Godot 测试场景拍摄，使用了预设机位、时间和灯塔状态。
 
 ## 2.7 雨夜回声
 
@@ -186,7 +209,60 @@ $godot = 'C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
 & $godot --path .
 ```
 
-建议使用支持 Vulkan 的独立显卡和中文系统字体。第一次进入远野会加载整片地形、植被与聚落。Esc 菜单里可以调低画质，F11 切换全屏。
+macOS 通过 MoltenVK 使用 Metal，Windows 使用 Vulkan。首次启动需要编译着色器并加载整个地形、植被和聚落。按 **F11** 切换全屏，按 **Esc** 切换画质。高分屏默认使用自动模式，界面和文字始终保留窗口分辨率。
+
+| 画质 | 3D 场景 |
+| --- | --- |
+| 自动 | 默认以约 210 万像素为目标，最低为原尺寸的 50%。连续 4 秒平均低于 43 帧时降低开销，稳定在 58 帧以上约 24 秒后恢复 |
+| 高清 | 使用原分辨率，保留远景阴影和环境光遮蔽 |
+| 流畅 | 默认用不超过原尺寸 72% 的宽高渲染，缩短远景阴影、减少远处模型细节、关闭环境光遮蔽 |
+
+## 构建 macOS 版本
+
+在 Mac 上使用 Godot **4.8 stable 标准版**及同版本导出模板。根目录运行以下命令。也可以通过 `GODOT` 指定编辑器的可执行文件路径。
+
+```sh
+GODOT=/Applications/Godot.app/Contents/MacOS/Godot bash ./build-macos.sh
+```
+
+脚本会执行资源导入、航线、全境和外勤测试，导出通用应用，检查签名和两种架构，再用导出的程序跑一遍灯岛测试。默认目录为项目同级的 `Emberwatch-macOS`，ZIP 内含应用、玩法和署名文件。预设采用本地临时签名，未做 Apple 公证。
+
+### 画质与灯岛配置
+
+离线客户端启动时读取画质设置，首次装载全境时读取灯岛设置。两者均使用 `user://apollo.application.json`。文件采用 Apollo Config Service 的 application 命名空间响应格式，从部署端导出到存档目录即可。缺失、非数字或越界的字段回退到 `scripts/apollo.gd` 中对应的默认值或 `scripts/display_profile.gd` 中的画质默认值。游戏不需要联网，也不在安装包中保存服务凭据。
+
+```json
+{
+  "configurations": {
+    "emberwatch.display.frameLimitFps": "120",
+    "emberwatch.display.sampleSeconds": "4",
+    "emberwatch.display.recoverySeconds": "24",
+    "emberwatch.display.reduceBelowFps": "43",
+    "emberwatch.display.recoverAboveFps": "58",
+    "emberwatch.display.automaticMegapixels": "2.1",
+    "emberwatch.display.fastRenderScale": "0.72",
+    "emberwatch.display.fastLodPixels": "2.4",
+    "emberwatch.display.fastFieldShadowMeters": "112",
+    "emberwatch.display.stationDrawMeters": "720",
+    "emberwatch.display.dockedShipsMeters": "615",
+    "emberwatch.display.rockDrawMeters": "223",
+    "emberwatch.display.beachGrassMeters": "109",
+    "emberwatch.islands.pierFoamMeters": "96",
+    "emberwatch.islands.mooringMeters": "14.5",
+    "emberwatch.islands.flashSeconds": "0.65",
+    "emberwatch.islands.gapSeconds": "0.27",
+    "emberwatch.islands.sweepSeconds": "14",
+    "emberwatch.islands.consoleReachMeters": "3.25",
+    "emberwatch.islands.gateWidthMeters": "50",
+    "emberwatch.islands.goldSeconds": "205",
+    "emberwatch.islands.partsPerLamp": "24",
+    "emberwatch.islands.xpPerLamp": "90",
+    "emberwatch.islands.firstFinishParts": "60",
+    "emberwatch.islands.shoreGuideMeters": "120",
+    "emberwatch.islands.wakeIntensity": "1"
+  }
+}
+```
 
 ## 构建 Windows 版本
 
@@ -196,7 +272,7 @@ $godot = 'C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
 .\build.ps1 -Godot $godot
 ```
 
-脚本依次导入资源、执行十四组回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
+脚本依次导入资源、执行十五组回归测试、生成发行版，并复制中文说明和署名文件。默认写入项目同级的 `Emberwatch-Windows` 目录。可用 `-Output` 指定项目之外的目录，`-TestOnly` 仅运行导入与测试。也可在 Godot 的「项目 → 导出」选择 Windows，或直接执行以下命令。
 
 ```powershell
 New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
@@ -207,7 +283,7 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 
 ## 运行测试
 
-完成首次导入后，在项目根目录运行。十四组测试只使用专门的验证存档与相册。完成标记中的 `failures 0` 表示全部通过。
+完成首次导入后，在项目根目录运行。十五组测试只使用专门的验证存档与相册。完成标记中的 `failures 0` 表示全部通过。
 
 ```powershell
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=tests
@@ -224,13 +300,14 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=trtests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=atests
 & $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=dispatch
+& $godot --headless --path . --fixed-fps 60 --quit-after 9000 -- --verify=islands
 ```
 
 ## 存档
 
-默认目录为 `%APPDATA%\Godot\app_userdata\余烬防线\`。剧情、生存、爽局和开放世界远行使用四个独立档位。F12 手动存档，Esc 菜单读取手动或自动记录。手动记录不会被自动存档覆盖。主记录损坏时会尝试上一份备份。守城、剧情外勤和遗迹战斗期间保留最近的安全进度。
+macOS 存档位于 `~/Library/Application Support/Godot/app_userdata/余烬防线/`。Windows 默认目录为 `%APPDATA%\Godot\app_userdata\余烬防线\`。剧情、生存、爽局和开放世界远行使用四个独立档位。F12 手动存档，Esc 菜单读取手动或自动记录。手动记录不会被自动存档覆盖。主记录损坏时会尝试上一份备份。守城、剧情外勤和遗迹战斗期间保留最近的安全进度。
 
-标题 **W、S、R、O** 都沿用远行档，依次前往风铃牧谷、日暮坂、白鹿河谷和雪松镇。要保留之前的落脚点，可在局内先用 F12 保存。野外相册在存档目录下的 `field_album`。原图、缩略图和拍摄记录由不同进度共用，墙上挂的照片和收集进度随档保存。备份或迁移时请连同相册一起复制。
+标题 **D、W、S、R、O** 都沿用远行档，依次前往雾笛屿、风铃牧谷、日暮坂、白鹿河谷和雪松镇。要保留之前的落脚点，可在局内先用 F12 保存。野外相册在存档目录下的 `field_album`。原图、缩略图和拍摄记录由不同进度共用，墙上挂的照片和收集进度随档保存。备份或迁移时请连同相册一起复制。
 
 ## 项目结构
 
@@ -240,6 +317,7 @@ New-Item -ItemType Directory -Force ..\Emberwatch-Windows | Out-Null
 | `city.gd`、`sanctuary.gd`、`fort.gd`、`swarm.gd` | 城区、居民区、建造与尸潮 |
 | `campaign.gd`、`story.gd`、`pack.gd`、`sortie.gd` | 剧情、社区经营、物品和外勤 |
 | `frontier.gd`、`landscape.gd`、`places.gd`、`woodland.gd` | 大地图、地貌、聚落和植被 |
+| `light_isles.gd`、`light_station.gd`、`island_watch.gd`、`channel_race.gd` | 灯岛地形、灯塔与引航台、海图、灯号与试航 |
 | `flight.gd`、`sailing.gd`、`angling.gd`、`wildlife.gd`、`rider.gd`、`ecology.gd` | 空中巡航、航海、垂钓、坐骑和生态 |
 | `bastion.gd`、`relics.gd` | 长垣守夜、裂谷与墓地 |
 | `trades.gd`、`shop_art.gd`、`belvedere.gd`、`snowprints.gd`、`logfire.gd` | 商铺、工艺、扩建、雪印和炉火 |

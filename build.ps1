@@ -23,17 +23,17 @@ function Invoke-EmberwatchEngine {
     & $engine @processArgs
     if ($LASTEXITCODE -ne 0) { throw "Godot exit code $LASTEXITCODE. Check $logFile" }
     if (-not (Test-Path -LiteralPath $logFile)) { throw "Use the Godot console executable." }
-    if (Select-String -LiteralPath $logFile -Pattern '^(?:SCRIPT )?ERROR:' -Quiet) {
+    if (Select-String -LiteralPath $logFile -Pattern '^(?:SCRIPT |SHADER )?ERROR:' -Quiet) {
         throw "Engine reported errors. Check $logFile"
     }
 }
 
 Invoke-EmberwatchEngine -Parameters @("--editor","--import") -Log "import.log"
 if (-not $SkipTests) {
-    foreach ($suite in "tests","wtests","ctests","ttests","rtests","ftests","htests","ntests","stests","btests","ltests","trtests","atests","dispatch") {
+    foreach ($suite in "tests","wtests","ctests","ttests","rtests","ftests","htests","ntests","stests","btests","ltests","trtests","atests","dispatch","islands") {
         Invoke-EmberwatchEngine -Parameters @("--fixed-fps","60","--quit-after","9000","--","--verify=$suite") -Log "$suite.log"
         $log = Join-Path $Output "$suite.log"
-        if (-not (Select-String -LiteralPath $log -Pattern '^(?:(?:WORLD|CEDAR|TRADE|RIVER|CAMERA|SHELTER|NEIGHBOR|RELAY|BIKE|GUEST|SOUTH|AIRFIELD|RECOVERY)_)?TESTS_COMPLETE [1-9][0-9]* failures 0$' -Quiet)) {
+        if (-not (Select-String -LiteralPath $log -Pattern '^(?:(?:WORLD|CEDAR|TRADE|RIVER|CAMERA|SHELTER|NEIGHBOR|RELAY|BIKE|GUEST|SOUTH|AIRFIELD|RECOVERY|ISLAND)_)?TESTS_COMPLETE [1-9][0-9]* failures 0$' -Quiet)) {
             throw "Test suite incomplete or failed. Check $log"
         }
     }
