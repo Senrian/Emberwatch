@@ -481,6 +481,9 @@ func tests():
 	g.reset_game("load")
 	ok(g.mag.size()==7 and g.ammo.size()==4 and g.mag[0]==17 and g.ammo[3]==114 and g.weapon==2,"legacy defense save migration")
 	await rescues(false)
+	# The rescue scenario advances a flight by hand in one frame. Let the
+	# normal end-of-frame cleanup run after the final load, as in play.
+	await frames(5)
 	print("WORLD_TESTS_COMPLETE ",num," failures ",errors)
 	g.get_tree().quit(1 if errors else 0)
 

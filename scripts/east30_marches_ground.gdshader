@@ -79,7 +79,7 @@ void fragment(){
 	float steep=1.-slope.y;
 	float cliff=smoothstep(.107,.359,steep+rough);
 	float winter=p.y+121.*(cloud-.5)-104.*slope.z+78.*(1.-relief);
-	float snowline=smoothstep(665.,866.,winter)*(1.-smoothstep(.337,.671,steep-rough));
+	float snowline=smoothstep(738.,926.,winter)*(1.-smoothstep(.337,.671,steep-rough));
 	float high=smoothstep(297.,638.,p.y);
 	float wetbank=texture(channels,uv).r*255.;
 	float edge=1.-smoothstep(125.,146.,wetbank+11.*(grain-.5));

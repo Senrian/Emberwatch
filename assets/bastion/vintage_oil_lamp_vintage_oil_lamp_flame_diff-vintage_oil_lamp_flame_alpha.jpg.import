@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bx8o4ay8bjlnh"
-path="res://.godot/imported/vintage_oil_lamp_vintage_oil_lamp_flame_diff-vintage_oil_lamp_flame_alpha.jpg-b7d50c9f0d08c46f4b7fe868d2374811.ctex"
+path.s3tc="res://.godot/imported/vintage_oil_lamp_vintage_oil_lamp_flame_diff-vintage_oil_lamp_flame_alpha.jpg-b7d50c9f0d08c46f4b7fe868d2374811.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "99f550be43ff477f8d92c65ebfc769ad"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/bastion/vintage_oil_lamp_vintage_oil_lamp_flame_diff-vintage_oil_lamp_flame_alpha.jpg"
-dest_files=["res://.godot/imported/vintage_oil_lamp_vintage_oil_lamp_flame_diff-vintage_oil_lamp_flame_alpha.jpg-b7d50c9f0d08c46f4b7fe868d2374811.ctex"]
+dest_files=["res://.godot/imported/vintage_oil_lamp_vintage_oil_lamp_flame_diff-vintage_oil_lamp_flame_alpha.jpg-b7d50c9f0d08c46f4b7fe868d2374811.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

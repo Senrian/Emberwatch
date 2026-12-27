@@ -137,9 +137,10 @@ func front(p,t):
 	return smoothstep(start,start+.43,clock)*(1.-smoothstep(start+span-.47,start+span,clock))
 
 func snow(p):
-	if p.x>4096.:return smoothstep(498.,708.,p.y)
-	if p.z>4096.:return .0
-	return maxf(smoothstep(870.,1210.,-p.z),smoothstep(117.,155.,p.y))
+	if p.x>=14336. or p.z>4096.:return .0
+	if p.x>4096.:return smoothstep(665.,774.,p.y)
+	var ridge=1.-smoothstep(280.,530.,Vector2(p.x,p.z+1312.).length())
+	return maxf(ridge,maxf(smoothstep(2890.,3320.,-p.z),smoothstep(390.,535.,p.y)))
 
 func description(p,at):
 	var amount=front(p,at)
@@ -184,7 +185,7 @@ func tick(d):
 	if roof_timer<0.:
 		roof_timer=.22
 		cave=w.hollow.inside_now
-		covered=cave or w.stays.inside or w.hearth.inside(p) or w.wayhouse.inside(p) or not g.ray(p,Vector3.UP,13.).is_empty()
+		covered=cave or (w.academy and w.academy.sheltered(p)) or w.stays.inside or w.hearth.inside(p) or w.wayhouse.inside(p) or not g.ray(p,Vector3.UP,13.).is_empty()
 		leaf_goal=0. if covered or w.flight.active else canopy(p)
 		if w.tent_pos!=null:
 			var off=p-w.tent_pos

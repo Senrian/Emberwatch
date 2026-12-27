@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhvuxax0vk5g5"
-path="res://.godot/imported/covered_car_covered_car_metal-covered_car_rough.jpg-a821df4b9fb9d05c3096cacc463f0910.ctex"
+path.s3tc="res://.godot/imported/covered_car_covered_car_metal-covered_car_rough.jpg-a821df4b9fb9d05c3096cacc463f0910.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "93c13e8997bf70255109f93c517340d2"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/covered_car_covered_car_metal-covered_car_rough.jpg"
-dest_files=["res://.godot/imported/covered_car_covered_car_metal-covered_car_rough.jpg-a821df4b9fb9d05c3096cacc463f0910.ctex"]
+dest_files=["res://.godot/imported/covered_car_covered_car_metal-covered_car_rough.jpg-a821df4b9fb9d05c3096cacc463f0910.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

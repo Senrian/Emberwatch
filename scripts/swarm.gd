@@ -199,6 +199,7 @@ func hit(z,damage,head,auto=false,dot=false):
 		if not auto:
 			z.bait=false
 			z.alert=true
+			z.focus_time=3.6
 			if head:
 				z.stun=maxf(z.stun,.63)
 				z.wind=0.

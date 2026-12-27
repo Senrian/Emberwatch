@@ -179,11 +179,35 @@ func pavement(q,i,j,horizontal):
 func people_near(p:Vector3,radius:float)->bool:
 	var sq=radius*radius
 	for i in actors:
-		if actors[i].node.position.distance_squared_to(p)<sq:return true
+		if actors[i].node.visible and actors[i].node.position.distance_squared_to(p)<sq:return true
 	return false
+
+func evacuate():
+	waitlist.clear()
+	talk=-1
+	timer=.0
+	focus=-1
+	for r in actors.values():
+		var p=r.node.position
+		var refuge=east.watch.HOME+Vector3(clampf(p.x-east.watch.HOME.x,-9.,9.),0,-19.)
+		var best=60.*60.
+		for lot in east.props.nearby(p):
+			if not lot.inside or lot.kind in ["court","containers","crane"]:continue
+			var q=lot.entry+lot.front*.56
+			var d=p.distance_squared_to(q)
+			if d>=best or absf(q.y-p.y)>1.24:continue
+			if not w.threat.safety.clear(p,q):continue
+			best=d
+			refuge=q
+		w.threat.safety.evacuate(r,refuge)
+
+func withdraw(d):
+	for r in actors.values():
+		if r.safety.evac:w.threat.safety.tick(r,d)
 
 func pool_out(i):
 	var r=actors[i]
+	w.threat.safety.remove(r)
 	r.anim.active=false
 	r.node.visible=false
 	pool[r.suit]=r
@@ -269,6 +293,7 @@ func spawn(row):
 	r.merge({"row":row,"to_b":to_b,"phase":phase,"wait":.254,"walking":false,
 		"has_crossed":false,"social":.0,"change":3.4+fposmod(phase,3.7),"dt":.0,
 		"pace":1.015+.37*fposmod(row.id*.574,1.)},true)
+	w.threat.safety.enroll(r,"east"+str(row.id),row.name)
 	actors[row.id]=r
 
 func idle(r,turn,dt):
@@ -302,6 +327,12 @@ func tick(r,d,me):
 	if gap>27. and r.dt<.062:return
 	var dt=r.dt
 	r.dt=.0
+	if w.threat.safety.tick(r,dt):
+		if row.id==talk:
+			timer=.0
+			talk=-1
+		if row.id==focus:focus=-1
+		return
 	var talking=timer>.0 and row.id==talk
 	var friendly=not w.riding() and gap<3.07
 	if gap<8.27:
@@ -360,6 +391,7 @@ func detect():
 	var pick=-1
 	var score=.927
 	for i in actors:
+		if w.threat.safety.busy(actors[i]):continue
 		var offset=actors[i].node.position+Vector3.UP*1.397-g.cam.global_position
 		var length=offset.length()
 		if length>3.42 or length<.25:continue

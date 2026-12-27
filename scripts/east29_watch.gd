@@ -132,6 +132,7 @@ func restore(data):
 	sync_posts()
 
 func stop():
+	if active:e.life.stop()
 	for z in intruders:
 		if z.hp>0 and g.swarm.live.has(z):
 			g.swarm.live.erase(z)
@@ -277,7 +278,7 @@ func start():
 	hp=gate_max()
 	supply=128.
 	e.city.breached=false
-	e.life.stop()
+	e.life.evacuate()
 	e.city.lockdown=false
 	if local().z>28.8 or absf(local().x)>41. or local().z< -32.:
 		g.player.position=HOME+Vector3(.0,.19,23.3)
@@ -285,7 +286,7 @@ func start():
 		g.yaw=PI
 		g.pitch=.0
 		g.update_cam()
-	g.warning("居民已撤离    /    11 秒后落锁")
+	g.warning("居民正往屋里撤    /    11 秒后落锁")
 	g.sound("ping",-4,.78)
 
 func finish(won):
@@ -384,9 +385,11 @@ func step(dt):
 			if z.hp>0 and z.anim:z.anim.speed_scale=.0
 		return
 	elapsed+=dt
+	if wave<0:e.life.withdraw(dt)
 	if clock>0.:
 		clock-=dt
 		if clock>.0:return
+		if wave<0:e.life.stop()
 		wave+=1
 		next=0
 		spawn_cd=.0

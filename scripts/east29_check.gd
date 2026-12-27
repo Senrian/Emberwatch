@@ -868,7 +868,7 @@ func map_survey():
 	key(KEY_M)
 	await frames(4)
 	key(KEY_0)
-	ok(m.shown_now() and m.tab==0 and m.ids.size()==w.NAMES.size()+w.Isles.CENTRES.size()+Sites.TOWNS.size()+3,"both surveys and islands on one map")
+	ok(m.shown_now() and m.tab==0 and m.ids.size()==w.NAMES.size()+w.Isles.CENTRES.size()+Sites.TOWNS.size()+4+m.Sun.LIST.size() and m.points.has(110) and m.points.has(317),"both surveys, academy and islands on one map")
 	ok(m.span.has_point(m.points[0]) and m.span.has_point(m.points[232]),"port and north city share coordinates")
 	for id in [0,19,24,25,35,103,201,219,225,232]:
 		ok(m.invert(m.proj(m.points[id])).distance_to(m.points[id])<.005,"map round trip "+str(id))

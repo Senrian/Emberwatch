@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bom1buh4rbkm7"
-path="res://.godot/imported/petrel_tail.jpg-709a332d9e9495e22d56a95a37080935.ctex"
+path.s3tc="res://.godot/imported/petrel_tail.jpg-709a332d9e9495e22d56a95a37080935.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6985a920a70594b9636468eca1630319"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/aviation/petrel_tail.jpg"
-dest_files=["res://.godot/imported/petrel_tail.jpg-709a332d9e9495e22d56a95a37080935.ctex"]
+dest_files=["res://.godot/imported/petrel_tail.jpg-709a332d9e9495e22d56a95a37080935.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

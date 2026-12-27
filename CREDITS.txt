@@ -1,6 +1,7 @@
 EMBERWATCH  /  余烬防线
 Godot Engine 4.8. Original game design, urban layout, procedural architecture, defensive structures and placement, animation controls, UI, combat, progression and effects for this project.
 See GODOT-LICENSES.txt for engine license text and included third-party components.
+Mandarin dialogue for Li Yao, the night watchman and Shen Qing uses original fictional voices created with OpenAI Sound. Seven edited dialogue clips are included in assets/academy/voices.
 The original stereo rain ambience in assets/north/rain.ogg was synthesized with tools/rain.py from filtered noise and simulated droplets.
 The ambience and footstep effects in assets/cedar were created with OpenAI Sound for this game, trimmed, filtered and mixed for looped ambience and surface-specific movement. No raw takes are required to build.
 The sky ray mesh and animation, trophy displays and luminous antler effects were made for this project. The guardian deer uses the deer rig credited below.

@@ -224,7 +224,7 @@ func _make_mist(motion,hollows):
 	quad.material=mist
 	blanket=_mesh(quad,Vector3.ZERO)
 	blanket.ignore_occlusion_culling=true
-	blanket.custom_aabb=AABB(Vector3(-4096,-1024,-4096),Vector3(14336,4096,11264))
+	blanket.custom_aabb=AABB(Vector3(-4096,-1024,-4096),Vector3(24576,4096,11264))
 
 func _make_motes():
 	grains=ShaderMaterial.new()
@@ -365,6 +365,7 @@ func _distant_elevation(q):
 	# the same outer survey and blending interval as the rendered skyline.
 	var edge=maxf(absf(q.x),absf(q.y))
 	if peninsula and q.x>=-4096. and q.x<.0 and q.y>=4096. and q.y<=7168.:return peninsula.height(q.x,q.y)
+	if q.x>=14336.:return w.height(q.x,q.y)
 	if alpine_zone and q.x>=4096. and q.x<=14336. and q.y>=-4096. and q.y<=-1024.:return alpine_zone.height(q.x,q.y)
 	if edge<LIMIT or (q.x>=0. and q.x<=14336. and q.y>=-1024. and q.y<=7168.):return w.height(q.x,q.y)
 	if q.x>4096. and q.x<14336. and q.y>=-7168. and q.y< -1024.:

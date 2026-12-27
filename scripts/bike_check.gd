@@ -71,11 +71,11 @@ func run(game):
 	g.yaw=b.yaw
 	for j in 94:b.step(1./60.)
 	ok(b.pos.x>4056. and b.speed>1.,"cross east atlas seam")
-	b.pos=Vector3(14262.,-8.,6048.)
+	b.pos=Vector3(20406.,-8.,6048.)
 	b.yaw=-PI*.5
 	g.yaw=b.yaw
 	for j in 94:b.step(1./60.)
-	ok(b.pos.x<14296. and b.pos.x>=14292. and b.speed<1.,"world edge")
+	ok(b.pos.x<20440. and b.pos.x>=20436. and b.speed<1.,"world edge")
 	# Offset the test from the map edge. Look through the PI seam, turn
 	# without A/D and verify that looking around does not steer the bike.
 	b.pos=Vector3(1800.,-8.,1324.)

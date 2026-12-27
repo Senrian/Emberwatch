@@ -37,11 +37,12 @@ var partial={}
 var band=0
 var warming=false
 
-func _init(land):
+func _init(land,survey_only=false):
 	env=land
 	root=env.root
 	quality=env.g.fast
 	river=env.has_method("stream_at")
+	if survey_only:return
 	shape_tree.radius=.248
 	shape_tree.height=6.
 	shape_stone.radius=.55
@@ -51,10 +52,6 @@ func _init(land):
 		var leaf=obj.find_children("*","MeshInstance3D",true,false)[0]
 		meshes.append(leaf.mesh)
 		obj.free()
-	# Keep the same world sequence as the previous 22 stems × 7 samples.
-	# Ground cover uses an independent seed, even when new species are added.
-	rng.seed=8471
-	for i in 154:rng.randf()
 	make_groves()
 	_make_cover()
 
@@ -161,7 +158,42 @@ func forbidden(x,z):
 	if absf(x)<585 and z< -1245 and z> -1580:return true
 	return false
 	
-func make_groves():
+const SURVEY_PATH="res://assets/north/groves.land"
+const SURVEY_VERSION=1
+
+# The offline survey keeps all four spatial indexes together. The near
+# collision grid must be available before other regions append their trees.
+func signature():
+	return [SURVEY_VERSION,TREE_GRID,FAR_GRID,hash(env.SITES),hash(env.RADII)]
+
+func read_survey()->bool:
+	if not FileAccess.file_exists(SURVEY_PATH):return false
+	var file=FileAccess.open(SURVEY_PATH,FileAccess.READ)
+	if not file or file.get_length()<16:return false
+	var raw_size=file.get_32()
+	if raw_size<1024 or raw_size>96*1024*1024:return false
+	var bytes=file.get_buffer(file.get_length()-4).decompress(raw_size,FileAccess.COMPRESSION_ZSTD)
+	if bytes.size()!=raw_size:return false
+	var data=bytes_to_var(bytes)
+	if not data is Array or data.size()!=7 or data[0]!=signature():return false
+	if not data[1] is int or data[1]<=0 or not data[2] is int:return false
+	for i in range(3,7):
+		if not data[i] is Dictionary or data[i].is_empty():return false
+	visited=data[1]
+	rng.state=data[2]
+	stands=data[3]
+	skyline=data[4]
+	batches=data[5]
+	near=data[6]
+	return true
+
+func survey_data():
+	return [signature(),visited,rng.state,stands,skyline,batches,near]
+
+func survey_groves():
+	# Keep the same world sequence as the original 22 stems × 7 samples.
+	rng.seed=8471
+	for i in 154:rng.randf()
 	var survey=Callable(env,"survey_height" if env.has_method("survey_height") else "height")
 	for index in 119000:
 		var x=rng.randf_range(-2250,2250)
@@ -212,6 +244,13 @@ func make_groves():
 	preload("res://scripts/south_woods.gd").seed_hills(self)
 	_seed_highroad()
 	_seed_rim()
+
+func make_groves():
+	if not read_survey():
+		survey_groves()
+	else:
+		print("GROVE SURVEY ",visited)
+	_sun_groves()
 	# Tall and low tree representations are binned separately. Only the
 	# handful of 64 m patches around the player need actual branches.
 	for key in batches:
@@ -223,6 +262,19 @@ func make_groves():
 		draw_field(shade,group[0],_origin(key,FAR_GRID),0,879,false,shade_root,group[1])
 	skyline.clear()
 	batches.clear()
+
+func _sun_groves():
+	# The new, already surveyed positions do not change the original RNG.
+	var extra=FileAccess.get_file_as_bytes("res://assets/sunroad/flora.land").to_float32_array()
+	var saved=rng.state
+	rng.seed=7755
+	for i in range(0,extra.size(),5):
+		var id=int(extra[i+4])
+		var pos=Vector3(extra[i],extra[i+1],extra[i+2])
+		var scale=extra[i+3]
+		var b=Basis(Vector3.UP,rng.randf_range(.0,TAU)).scaled_local(Vector3.ONE*scale)
+		_register(id,pos,scale,b)
+	rng.state=saved
 
 func _origin(key,span)->Vector3:
 	return Vector3((key.x+.5)*span,0.,(key.y+.5)*span)
@@ -264,6 +316,10 @@ func add(id,pos,s,extension:bool=false):
 		var face=env.slope(pos.x,pos.z)
 		if face.y<.658 or (id==4 and pos.z< -1320. and face.y<.84):return
 		pos.y-=s*(.12+(1.-face.y)*.28)
+	_register(id,pos,s,b)
+	visited+=1
+
+func _register(id,pos,s,b):
 	var p=pos-Vector3.UP*s*(.17 if id<4 else .16)
 	if id<4:
 		var close=Vector2i(floori(pos.x/TREE_GRID),floori(pos.z/TREE_GRID))
@@ -281,7 +337,6 @@ func add(id,pos,s,extension:bool=false):
 		var tile=Vector2i(floori(pos.x/24.),floori(pos.z/24.))
 		if not near.has(tile):near[tile]=[]
 		near[tile].append([pos,s,id==4])
-	visited+=1
 
 func _trees(pos:Vector3,can_stream:bool):
 	var cell=Vector2i(floori(pos.x/TREE_GRID),floori(pos.z/TREE_GRID))

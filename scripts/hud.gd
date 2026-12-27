@@ -133,6 +133,21 @@ func _draw():
 	if g.page=="" and g.frontier and g.frontier.enabled and g.frontier.hearth.tea.seated:
 		g.frontier.hearth.tea.draw(self)
 		return
+	if g.page=="delve":
+		g.frontier.academy.lore.vault.draw(self)
+		return
+	if g.page=="seal":
+		g.frontier.academy.lore.vault.panel(self)
+		return
+	if g.page=="familiar":
+		g.frontier.academy.lore.panel(self)
+		return
+	if g.page=="skyride":
+		g.frontier.academy.ride.draw(self)
+		return
+	if g.page=="lesson":
+		g.frontier.academy.panel(self)
+		return
 	if g.page=="upright":
 		g.frontier.east.activities.civic.piano.draw(self)
 		return
@@ -249,6 +264,8 @@ func home():
 	btn("wild_west","西境牧谷",306,789,194,47,false,"W",19)
 	btn("help","操作指南",103,845,191,41,false,"?",18)
 	btn("exit","退出游戏",306,845,194,41,false,"×",18)
+	btn("wild_sun","日原    ·    摩托环岛与云鲸灯塔",1031,535,482,54,true,"U",21)
+	btn("wild_academy","星潮学院    ·    东翼夜巡",1031,601,482,54,false,"Y",21)
 	btn("wild_lake","白帆湖北岸",1031,666,230,56,false,"L",20)
 	btn("wild_port","西屿白城港",1273,666,240,56,false,"P",20)
 	if vignette>=0 and cover_opacity>.62:
@@ -284,6 +301,9 @@ func settlement():
 
 func ingame():
 	if g.frontier.enabled:
+		if not g.frontier.riding() and not g.frontier.binoculars and g.frontier.academy.here(g.player.position):
+			g.frontier.academy.draw(self)
+			return
 		if g.frontier.east.activities.civic.sports.active:
 			g.frontier.east.activities.civic.sports.hud(self)
 			return

@@ -21,7 +21,7 @@ void vertex() {
 	float d = length(rel);
 	float fade = smoothstep(69.,104.,d)*(1.-smoothstep(412.,668.,d));
 	fade *= smoothstep(.023,.137,rel.y/max(d,.001));
-	snow = max(smoothstep(901.,1318.,-base.z),smoothstep(94.,159.,base.y));
+	snow = base.x>=14336. || base.z>4096. ? 0. : max(smoothstep(2890.,3320.,-base.z),smoothstep(390.,535.,base.y));
 	if (fade<.01) {
 		VERTEX = base;
 	} else {

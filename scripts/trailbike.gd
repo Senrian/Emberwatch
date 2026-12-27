@@ -23,6 +23,7 @@ var vertical=0.
 var floating=false
 var splash_timer=0.
 var tracks
+var cruise
 var terrain=0
 const CONTACT=["越野","压雪","浮渡","桥面","公路","腾空"]
 var paused=false
@@ -32,6 +33,7 @@ var query=PhysicsRayQueryParameters3D.new()
 func _init(world):
 	w=world
 	g=w.g
+	cruise=preload("res://scripts/bike_cruise.gd").new(self)
 	rig=Machine.new(w.root)
 	tracks=preload("res://scripts/tireprint.gd").new(w)
 	rig.body.visible=false
@@ -100,8 +102,7 @@ func contact():
 	if pos.y>surface(pos)+.77:return 5
 	if floating:return 2
 	if w.land.apron(pos.x,pos.z):return 4
-	if pos.x>4096.:return 1 if pos.y>664. else 0
-	if pos.z< -1480. or pos.y>(334. if pos.x< -1740. else 151.):return 1
+	if w.weather.snow(pos)>.62:return 1
 	return 0
 
 func nearby():
@@ -120,6 +121,10 @@ func summon():
 		if _blocked(here+Vector3.UP,p+Vector3.UP) or _blocked(p+Vector3.UP*.65-f*1.13,p+Vector3.UP*.65+f*1.13):continue
 		pos=p
 		yaw=g.yaw+(.65 if a>0 else -.65)
+		var sun=w.sunroad
+		if here.x>14336. and sun and here.distance_to(sun.Stops.LIST[sun.nearest][1])<7.:
+			var heading=sun.approach[sun.nearest]
+			yaw=atan2(-heading.x,-heading.z)
 		called=true
 		rig.body.visible=true
 		_pose(.0)
@@ -157,6 +162,7 @@ func mount():
 func stop():
 	if not active:return
 	active=false
+	cruise.stop()
 	tracks.break_line()
 	for engine in motors:engine.stop()
 	speed=0.
@@ -192,6 +198,10 @@ func key(code):
 		else:g.camp.packs.open("bike","雨燕货箱")
 		return true
 	if active:
+		if code==KEY_H:
+			cruise.start()
+			return true
+		if code in [KEY_SPACE,KEY_A,KEY_D,KEY_S,KEY_LEFT,KEY_RIGHT,KEY_DOWN]:cruise.stop()
 		if code==KEY_E:dismount()
 		if code==KEY_V:
 			rig.mirrors=not rig.mirrors
@@ -231,7 +241,7 @@ func _pose(dt):
 	var bank=atan2(surface(pos+r*.39)-surface(pos-r*.39),.78)
 	floating=water(pos)>w.height(pos.x,pos.z)+.115
 	rig.beam.visible=active and beam
-	if w.rivers.standing_on_bridge(pos):floating=false
+	if w.rivers.standing_on_bridge(pos) or w.land.east.deck(pos,-999.)> -990.:floating=false
 	terrain=contact()
 	rig.pose(pos,yaw,speed,slope,bank,steer,active,floating,dt)
 	if not active:return
@@ -260,15 +270,24 @@ func _move(dt,dir):
 	return true
 
 func step(dt):
-	var forward=g.down(KEY_W)
-	var reverse=g.down(KEY_S)
-	var boost=forward and g.down(KEY_SHIFT)
+	var forward=g.down(KEY_W) or g.down(KEY_UP)
+	var reverse=g.down(KEY_S) or g.down(KEY_DOWN)
+	var left=g.down(KEY_A) or g.down(KEY_LEFT)
+	var right=g.down(KEY_D) or g.down(KEY_RIGHT)
+	if cruise.route>=0:
+		if left or right or reverse or g.down(KEY_SPACE):cruise.stop()
+		else:cruise.guide(dt,g.down(KEY_SHIFT))
+	var guided=cruise.route>=0
+	var boost=(forward or guided) and g.down(KEY_SHIFT)
 	var brake=g.down(KEY_SPACE) or (reverse and speed>0.) or (forward and speed<0.)
 	var top=75. if boost else 34.
 	var target=0. if brake else (top if forward else (-7. if reverse else 0.))
 	var rate=39. if brake else (5.6 if target==0. else (22. if boost else 13.))
 	# Shorter stopping distances on hard surfaces. Full throttle remains
 	# available with both panniers full, even in water and on snowy passes.
+	if guided:
+		target=cruise.speed
+		rate=31. if speed>target else 12.3
 	var grip=[1.,.78,.88,.94,1.06,.21][terrain]
 	var load_response=1.-.094*weight()/LIMIT
 	rig.braking=brake and absf(speed)>1.
@@ -277,10 +296,13 @@ func step(dt):
 	# keeps the intended world heading fixed even across the +/-PI seam.
 	var free=not g.testing and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if not free:glance=move_toward(glance,0.,dt*maxf(1.8,absf(glance)*10.))
-	var keys=float(g.down(KEY_A))-float(g.down(KEY_D))
+	var keys=float(left)-float(right)
 	var limit=minf(absf(speed)*.53,2.85/(1.+absf(speed)*.034))
 	var follow=0.
-	if speed>.01 and not free:
+	if guided:
+		follow=clampf(cruise.turn*(1.-exp(-dt*8.3)),-limit*dt,limit*dt)
+		if idle<0. and not free:look=move_toward(look,.0,dt*1.31)
+	elif speed>.01 and not free:
 		follow=clampf(look*(1.-exp(-dt*7.4)),-limit*dt,limit*dt)
 		look-=follow
 	var keyboard=clampf(keys*signf(speed)*limit*dt,-limit*dt-follow,limit*dt-follow)
@@ -295,6 +317,7 @@ func step(dt):
 				rig.bump=.12
 				g.sound("metal",-6,.68,pos)
 			speed=0.
+			cruise.stop("前方有障碍，巡航已停止")
 			break
 	idle-=dt
 	if idle<0 and absf(speed)>4. and not free:
@@ -318,4 +341,10 @@ func draw(u):
 	u.txt("雨燕   /   "+CONTACT[terrain]+"      燃料  ∞     货箱  %.1f / 180 kg"%weight(),1156,64,18,u.GREEN)
 	u.bar(1157,84,384,4,absf(speed)/75.,u.AMBER)
 	u.box(229,818,1142,51,Color("07161ae3"))
+	if cruise.route>=0:
+		u.txt("%03d km/h     %s    ·    %s      鼠标环顾     Shift 提速     H 退出巡航     A / D 或刹车接管     F 灯"%[roundi(absf(speed)*3.6),cruise.caption(),"入弯减速" if cruise.limited else "沿路巡航"],800,851,20,u.WHITE,u.cn,1)
+		return
+	if pos.x>13550.:
+		u.txt("%03d km/h    W S 行驶   A D 转向   H 土路巡航   右键环顾   Shift 加速   空格 刹车   F 灯   E 下车"%roundi(absf(speed)*3.6),800,851,19,u.WHITE,u.cn,1)
+		return
 	u.txt("%03d km/h    W S 行驶   鼠标或 A D 转向   右键环顾   Shift 加速   空格 刹车   F 灯   V 后视镜   I 货箱   E 下车"%roundi(absf(speed)*3.6),800,851,19,u.WHITE,u.cn,1)

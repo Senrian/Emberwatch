@@ -77,6 +77,8 @@ var rise=0.0
 var stamina=100.0
 var ads=false
 var save_clock=0.0
+var checkpoint_thread:Thread
+var checkpoint_stamp=""
 var screenshot_path="user://"
 var mode=""
 var sens=1.0
@@ -577,6 +579,7 @@ func wound(n):
 		n*=1-.06*camp.gear(2)
 		if randf()<.19:camp.d.bleed=true
 	health-=n*(1.-.025*skills[7])
+	if frontier.enabled:frontier.academy.ward()
 	hurt=.64
 	sound("pain",0,.81)
 
@@ -728,6 +731,10 @@ func have_save(slot=-1):
 	return slot_exists(actual_save if slot<0 else save_path(slot==1))
 
 func read_snapshot(path):
+	finish_checkpoint()
+	return checked_snapshot(path,crates.size())
+
+static func checked_snapshot(path,crate_count):
 	if not FileAccess.file_exists(path):return {}
 	var f=FileAccess.open(path,FileAccess.READ)
 	if not f or f.get_length()<12 or f.get_length()>16777216:return {}
@@ -738,7 +745,7 @@ func read_snapshot(path):
 		if not payload.has(id):return {}
 	if not payload.at is Vector3 or not payload.at.is_finite() or not payload.weapon is int:return {}
 	if payload.weapon<0 or payload.weapon>=GUNS.size():return {}
-	for item in [["skills",4],["cheats",5],["gate_hp",4],["mag",3],["ammo",3],["boxes",crates.size()],["built",0]]:
+	for item in [["skills",4],["cheats",5],["gate_hp",4],["mag",3],["ammo",3],["boxes",crate_count],["built",0]]:
 		var value=payload[item[0]]
 		if not value is Array or value.size()<int(item[1]):return {}
 	return payload
@@ -756,11 +763,7 @@ func refresh_stamps():
 func save_allowed():
 	return playing and not fighting and not camp.field.active and not frontier.in_battle() and health>0 and core_hp>0
 
-func save(manual=false):
-	if not save_allowed():
-		if manual:notice("守城、外勤或遗迹战斗中保留战前进度，结束后可手动保存")
-		return false
-	var target_path=actual_save+(".manual" if manual else "")
+func snapshot_bytes():
 	var built=[]
 	for obj in fort.items.values():built.append([obj.key,obj.type,obj.hp])
 	var boxes=[]
@@ -770,35 +773,76 @@ func save(manual=false):
 		data[key]=get(key)
 	if camp.enabled:data["story"]=camp.d
 	data["frontier"]=frontier.state()
+	if frontier.enabled and frontier.academy.lore.vault.active:
+		var vault=frontier.academy.lore.vault
+		data.at=vault.origin
+		data.yaw=vault.old_yaw
+		data.pitch=vault.old_tilt
 	data["saved_at"]=Time.get_datetime_string_from_system(false,true)
+	checkpoint_stamp=data.saved_at
+	return var_to_bytes(data)
+
+# The worker only sees serialized bytes and scalar values. Never hand it
+# a reference to the mutable inventory, live scene, or player node.
+static func write_snapshot(target_path,bytes:PackedByteArray,crate_count)->String:
 	var file=FileAccess.open(target_path+".tmp",FileAccess.WRITE)
-	if not file:
-		notice("无法写入存档")
-		return false
-	file.store_var(data)
+	if not file:return "无法写入存档"
+	# Preserve FileAccess.store_var's length-prefixed format for older saves.
+	file.store_32(bytes.size())
+	file.store_buffer(bytes)
 	file.flush()
 	file.close()
-	if read_snapshot(target_path+".tmp").is_empty():
-		notice("存档校验失败，原文件已保留")
+	if checked_snapshot(target_path+".tmp",crate_count).is_empty():
+		return "存档校验失败，原文件已保留"
+	if not checked_snapshot(target_path,crate_count).is_empty():
+		if DirAccess.copy_absolute(target_path,target_path+".bak")!=OK:
+			return "备份写入失败，原存档已保留"
+	if DirAccess.rename_absolute(target_path+".tmp",target_path)!=OK:
+		return "无法替换存档文件"
+	return ""
+
+func finish_checkpoint():
+	if not checkpoint_thread:return
+	var message=checkpoint_thread.wait_to_finish()
+	checkpoint_thread=null
+	if message=="":
+		auto_stamp=checkpoint_stamp
+	elif is_inside_tree():
+		notice(message if message is String else "自动保存失败")
+
+func periodic_checkpoint():
+	if checkpoint_thread or not save_allowed():return
+	var path=ProjectSettings.globalize_path(actual_save)
+	var bytes=snapshot_bytes()
+	save_clock=0.
+	checkpoint_thread=Thread.new()
+	if checkpoint_thread.start(write_snapshot.bind(path,bytes,crates.size()),Thread.PRIORITY_LOW)!=OK:
+		checkpoint_thread=null
+		var message=write_snapshot(path,bytes,crates.size())
+		if message=="":auto_stamp=checkpoint_stamp
+		else:notice(message)
+
+func save(manual=false):
+	finish_checkpoint()
+	if not save_allowed():
+		if manual:notice("守城、外勤或遗迹战斗中保留战前进度，结束后可手动保存")
 		return false
-	var full=ProjectSettings.globalize_path(target_path)
-	if not read_snapshot(target_path).is_empty():
-		if DirAccess.copy_absolute(full,full+".bak")!=OK:
-			notice("备份写入失败，原存档已保留")
-			return false
-	if DirAccess.rename_absolute(full+".tmp",full)!=OK:
-		notice("无法替换存档文件")
+	var target_path=ProjectSettings.globalize_path(actual_save+(".manual" if manual else ""))
+	var message=write_snapshot(target_path,snapshot_bytes(),crates.size())
+	if message!="":
+		notice(message)
 		return false
 	if manual:
-		manual_stamp=data.saved_at
+		manual_stamp=checkpoint_stamp
 		notice("已手动保存    /    "+slot_label()+"    "+manual_stamp,3.2)
 		sound("ping",-5)
 	else:
-		auto_stamp=data.saved_at
+		auto_stamp=checkpoint_stamp
 		save_clock=0
 	return true
 
 func reset_game(kind):
+	finish_checkpoint()
 	var manual=kind=="manual"
 	if manual:kind="load"
 	var recovered=false
@@ -928,6 +972,8 @@ func warp(i):
 	update_cam()
 
 func menu(name):
+	if name!="" and frontier and frontier.academy:frontier.academy.silence()
+	if page=="skyride" and name!=page:frontier.academy.ride.stop()
 	if page=="visit" and name!=page:frontier.east.visits.stop(name=="")
 	if page=="cookfire" and name!=page:frontier.east.stands.cook.clear()
 	if page=="upright" and name!=page:frontier.east.activities.civic.piano.stop()
@@ -949,7 +995,7 @@ func menu(name):
 		if frontier.southtown:frontier.southtown.set_paused(name!="")
 		if frontier.east and frontier.east.traffic:frontier.east.traffic.set_paused(name!="")
 		if frontier.east and frontier.east.passage:frontier.east.passage.pause(name!="")
-	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if page!="" or testing else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if page not in ["","delve"] or testing else Input.MOUSE_MODE_CAPTURED
 	if hud:
 		hud.active.clear()
 		hud.queue_redraw()
@@ -1000,6 +1046,15 @@ func preparing():
 
 func action(s):
 	if loading:return
+	if page=="seal":
+		frontier.academy.lore.vault.action(s)
+		return
+	if page=="familiar":
+		frontier.academy.lore.action(s)
+		return
+	if page=="lesson":
+		frontier.academy.action(s)
+		return
 	if page=="upright":
 		frontier.east.activities.civic.piano.action(s)
 		return
@@ -1051,7 +1106,7 @@ func action(s):
 	if s.begins_with("post_"):
 		frontier.outpost.action(s)
 		return
-	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river","wild_south","wild_west","wild_islands","wild_highroad","wild_east","wild_lake","wild_port"]:
+	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river","wild_south","wild_west","wild_islands","wild_highroad","wild_east","wild_lake","wild_port","wild_academy","wild_sun"]:
 		await preparing()
 		if s=="wild_gate":
 			menu("")
@@ -1155,6 +1210,9 @@ func fullscreen():
 
 func _input(e):
 	if not hud or loading:return
+	if page=="delve":
+		frontier.academy.lore.vault.input(e)
+		return
 	if page=="visit" and (e is InputEventMouseMotion or e is InputEventMouseButton):
 		if frontier.east.visits.pointer(e):return
 	if page=="atlas" and frontier and frontier.enabled and (e is InputEventMouseMotion or e is InputEventMouseButton):
@@ -1206,6 +1264,18 @@ func _input(e):
 		return
 	if page=="lodging" and frontier.enabled:
 		frontier.stays.key(key)
+		return
+	if page=="seal":
+		frontier.academy.lore.vault.key(key)
+		return
+	if page=="familiar":
+		frontier.academy.lore.key(key)
+		return
+	if page=="skyride":
+		frontier.academy.ride.key(key)
+		return
+	if page=="lesson":
+		frontier.academy.key(key)
 		return
 	if page=="upright":
 		frontier.east.activities.civic.piano.key(key)
@@ -1273,6 +1343,8 @@ func _input(e):
 		if key==KEY_E:action("wild_east")
 		if key==KEY_L:action("wild_lake")
 		if key==KEY_P:action("wild_port")
+		if key==KEY_Y:action("wild_academy")
+		if key==KEY_U:action("wild_sun")
 		if key==KEY_W:action("wild_west")
 		if key==KEY_S:action("wild_south")
 		if key==KEY_R:action("wild_river")
@@ -1367,7 +1439,7 @@ func move_player(d):
 	var move=Vector3(float(down(KEY_D))-float(down(KEY_A)),0,float(down(KEY_S))-float(down(KEY_W))).normalized().rotated(Vector3.UP,yaw)
 	var photographing=frontier.enabled and frontier.photo.active
 	var drafting=frontier.enabled and frontier.wayhouse.previewing
-	var signalling=frontier.enabled and (frontier.isles.panel>=0 or frontier.hamlets.busy or frontier.east.activities.civic.sports.active)
+	var signalling=frontier.enabled and (frontier.academy.here(player.position) or frontier.isles.panel>=0 or frontier.hamlets.busy or frontier.east.activities.civic.sports.active)
 	ads=not signalling and not photographing and not drafting and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not building and reload_time<=0 and not testing
 	var sneaking=frontier.enabled and down(KEY_CTRL) and not drafting
 	var sprint=not sneaking and not photographing and down(KEY_SHIFT) and not ads and move.length()>.1 and stamina>1
@@ -1432,11 +1504,16 @@ func move_player(d):
 	else:last_shot=true
 
 func _physics_process(d):
+	if page=="delve":
+		frontier.academy.lore.vault.step(d)
+		return
 	if page!="":return
 	clock_s+=d
 	feedback_step(d)
 	save_clock+=d
-	if save_clock>=24 and not fighting:save()
+	if save_clock>=24 and not fighting:
+		if testing:save()
+		else:periodic_checkpoint()
 	hurt=maxf(0,hurt-d)
 	hit_timer-=d
 	reticle=maxf(0,reticle-d*1.45)
@@ -1473,12 +1550,15 @@ func _physics_process(d):
 
 func _process(d):
 	if not hud:return
+	if checkpoint_thread and not checkpoint_thread.is_alive():finish_checkpoint()
 	frontier.score.step(d)
 	if not testing and page=="" and display.sample(d):display.apply(self)
 	msg_time-=d
 	if page=="cookfire":frontier.east.stands.cook.step(d)
 	if page=="visit":frontier.east.visits.step(d)
 	if page=="stone":frontier.east.board.step(d)
+	if page=="skyride":frontier.academy.ride.step(d)
+	if page=="lesson":frontier.academy.tick(d)
 	if page=="upright":frontier.east.activities.civic.piano.step(d)
 	if page=="supper" and frontier.enabled:frontier.hamlets.supper.scene_step(d)
 	if page=="neighbor" and frontier.enabled:frontier.road.scene_step(d)
@@ -1494,6 +1574,7 @@ func _process(d):
 	hud.queue_redraw()
 
 func _exit_tree():
+	finish_checkpoint()
 	if is_instance_valid(air_loop):air_loop.stop()
 	if frontier:
 		if frontier.east and frontier.east.atlas and frontier.east.atlas.world:frontier.east.atlas.world.free_task()
@@ -1510,6 +1591,12 @@ func _notification(what):
 
 func verify():
 	await get_tree().create_timer(.4).timeout
+	if mode in ["sun","sunshots","journeys","paved"]:
+		await preload("res://scripts/sun_check.gd").new().run(self)
+		return
+	if mode in ["academy","academyshots","lore","loreshots"]:
+		await preload("res://scripts/academy_check.gd").new().run(self)
+		return
 	if mode in ["filmshots","ftests"]:
 		await preload("res://scripts/camera_check.gd").new().run(self)
 		return

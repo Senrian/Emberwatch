@@ -4,7 +4,9 @@ render_mode cull_disabled, depth_draw_always, ambient_light_disabled, fog_disabl
 // The coast survey, sailing draft, cork and swimming controller all use -8 metres.
 uniform sampler2D elevation : filter_linear, repeat_disable;
 uniform sampler2D east : filter_linear, repeat_disable;
+uniform sampler2D sunroad : filter_linear, repeat_disable;
 float ocean_floor(vec2 p){
+	if (p.x>=14336.) return textureLod(sunroad,(p-vec2(14334.,-4098.))/vec2(6148.,11268.),0.).r;
 	if ((p.x>4096. && p.y>=-1024.) || (p.y>4096. && p.x>=0.))
 		return textureLod(east,(p+vec2(2.,1026.))/vec2(14340.,8196.),0.).r*4.;
 	return textureLod(elevation,(p+4098.)/8196.,.0).r;

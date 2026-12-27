@@ -75,6 +75,10 @@ var airways
 var ridge
 var stays
 const EastMap=preload("res://scripts/east29_sites.gd")
+const Academy=preload("res://scripts/academy.gd")
+var academy
+const Sun=preload("res://scripts/sun_stops.gd")
+var sunroad
 var east
 var hamlets
 var relay
@@ -149,17 +153,21 @@ func _init(game):
 
 func slot():return "user://verification_range.sav" if g.testing else "user://open_coast_v2.sav"
 func site_name(i):
+	if Sun.valid(i):return Sun.LIST[i-Sun.FIRST][0]
+	if i==Academy.ID:return "星潮学院"
 	if i in Air.EAST_IDS:return Air.TITLES[4+Air.EAST_IDS.find(i)]
 	return EastMap.name_of(i) if EastMap.valid(i) else Isles.NAMES[i-Isles.FIRST] if i in Isles.BERTHS else NAMES[i]
 func height(x,z):return land.height(x,z)
 func point(i):
+	if Sun.valid(i):return Sun.LIST[i-Sun.FIRST][1]+Vector3.UP*.17
+	if i==Academy.ID:return Academy.ORIGIN
 	if EastMap.valid(i):return EastMap.arrival(self,i)
 	var pos=Terrain.SITES[i]
 	return Vector3(pos.x,height(pos.x,pos.y)+.18,pos.y)
 func xy(p):return Vector2(p.x,p.z)
 func riding():return enabled and (flight.active or wildlife.riding or boat.active or fish.active or (bike and bike.active) or (east and east.cycle and east.cycle.moving) or transit())
 func transit():return (east and east.passage and east.passage.active) or (east and east.traffic and east.traffic.active) or (alpine and alpine.active) or (southtown and southtown.active)
-func indoor():return enabled and ((east and east.inside(g.player.position)) or (stays and stays.inside) or (relay and relay.visiting) or (alpine and alpine.inside(g.player.position)) or (southtown and southtown.inside(g.player.position)) or hearth.protected(g.player.position))
+func indoor():return enabled and ((academy and academy.here(g.player.position)) or (east and east.inside(g.player.position)) or (stays and stays.inside) or (relay and relay.visiting) or (alpine and alpine.inside(g.player.position)) or (southtown and southtown.inside(g.player.position)) or hearth.protected(g.player.position))
 func in_battle():return enabled and ((east and east.guard and east.guard.rescue.active) or (east and east.watch and east.watch.active) or (bastion.in_battle() if bastion.has_method("in_battle") else bastion.active))
 
 # Normal play yields between construction steps so Windows keeps pumping
@@ -254,6 +262,8 @@ func _build_section(phase):
 		_:
 			east.build(phase-17)
 			if phase==LOAD_STEPS.size()-1:
+				academy=Academy.new(self)
+				sunroad=preload("res://scripts/sunroad.gd").new(self)
 				east.atlas.world.request()
 				print("NORTH LOADED ",Time.get_ticks_msec()-load_start," ms")
 
@@ -271,6 +281,8 @@ func state():
 		cabinet["relay"]=relay.state()
 		cabinet["hamlets"]=hamlets.state()
 		cabinet["east"]=east.state()
+		cabinet["academy"]=academy.state()
+		cabinet["sunroad"]=sunroad.state()
 		cabinet["rescue"]=rescue.state()
 		cabinet["guest"]=stays.state()
 		cabinet["alpine"]=alpine.state()
@@ -378,6 +390,8 @@ func enter():
 	alpine.restore(cabinet.get("alpine",{}))
 	if southtown:southtown.restore(cabinet.get("southtown",{}))
 	east.restore(cabinet.get("east",{}))
+	academy.restore(cabinet.get("academy",{}))
+	sunroad.restore(cabinet.get("sunroad",{}))
 	if tent_pos!=null and not is_instance_valid(tent):
 		tent=places.campfire(tent_pos)
 		weather.basin()
@@ -391,6 +405,7 @@ func enter():
 
 func leave():
 	if not enabled:return
+	if academy:academy.silence()
 	photo.stop()
 	mail.cancel()
 	hollow.stop()
@@ -483,6 +498,7 @@ func travel(i,scenic=false):
 		g.save()
 		return
 	enter()
+	if academy:academy.silence()
 	photo.stop()
 	mail.cancel()
 	hollow.stop()
@@ -523,8 +539,11 @@ func travel(i,scenic=false):
 	g.rise=0
 	g.pitch=-.045
 	g.yaw=0
-	if i>=0 and i not in Isles.BERTHS and i not in Air.EAST_IDS and not EastMap.valid(i):g.player.position=point(i)+Vector3(0,0,8)
-	if i in Air.EAST_IDS:
+	if i>=0 and not Sun.valid(i) and i!=Academy.ID and i not in Isles.BERTHS and i not in Air.EAST_IDS and not EastMap.valid(i):g.player.position=point(i)+Vector3(0,0,8)
+	if Sun.valid(i):sunroad.arrive(i-Sun.FIRST)
+	elif i==Academy.ID:
+		academy.arrive()
+	elif i in Air.EAST_IDS:
 		var arrival=airways.arrival(i)
 		g.player.position=arrival.pos
 		g.yaw=arrival.yaw
@@ -651,7 +670,7 @@ func interact():
 		g.notice(g.N[i]+"已开启    越过防线后门将自动落锁")
 		return true
 	if not enabled:return false
-	if not riding() and (east.interact() or isles.interact() or rescue.interact() or hamlets.interact() or threat.search() or road.interact() or (neighbors.interact()) or studio.interact() or stays.interact() or alpine.interact() or (southtown and southtown.interact()) or relay.interact() or airways.interact() or wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
+	if not riding() and (academy.interact() or east.interact() or isles.interact() or rescue.interact() or hamlets.interact() or threat.search() or road.interact() or (neighbors.interact()) or studio.interact() or stays.interact() or alpine.interact() or (southtown and southtown.interact()) or relay.interact() or airways.interact() or wayhouse.interact() or lookout.interact() or mail.interact() or ferry.interact() or hollow.interact() or hearth.interact() or pilgrimage.interact()):
 		binoculars=false
 		return true
 	if flight.interact() or boat.interact() or wildlife.interact() or bastion.interact():
@@ -683,12 +702,12 @@ func action(s):
 				isles.chart=not isles.chart
 		"wild_light_0","wild_light_1","wild_light_2":
 			if enabled:isles.choose(int(s.get_slice("_",2)))
-		"wild_cabin","wild_river","wild_south","wild_west","wild_islands","wild_highroad","wild_east","wild_lake","wild_port":
+		"wild_cabin","wild_river","wild_south","wild_west","wild_islands","wild_highroad","wild_east","wild_lake","wild_port","wild_academy","wild_sun":
 			if g.page in ["home","journey"] and not g.playing:
 				var resume=g.slot_exists(slot())
 				await g.reset_game("range_load" if resume else "range")
-				if not resume:hour={"wild_lake":15.85,"wild_port":16.33,"wild_east":14.37,"wild_highroad":16.72,"wild_islands":17.46,"wild_river":16.14,"wild_west":15.38,"wild_south":16.85}.get(s,17.93)
-			travel({"wild_lake":234,"wild_port":241,"wild_east":201,"wild_highroad":41,"wild_islands":Isles.FIRST,"wild_river":23,"wild_west":28,"wild_south":25}.get(s,19))
+				if not resume:hour={"wild_sun":15.6,"wild_academy":17.34,"wild_lake":15.85,"wild_port":16.33,"wild_east":14.37,"wild_highroad":16.72,"wild_islands":17.46,"wild_river":16.14,"wild_west":15.38,"wild_south":16.85}.get(s,17.93)
+			travel({"wild_sun":301,"wild_academy":Academy.ID,"wild_lake":234,"wild_port":241,"wild_east":201,"wild_highroad":41,"wild_islands":Isles.FIRST,"wild_river":23,"wild_west":28,"wild_south":25}.get(s,19))
 		"wild_start":
 			g.reset_game("range_load" if g.slot_exists(slot()) else "range")
 			if not enabled:travel(1)
@@ -851,6 +870,9 @@ func key(code):
 		return true
 	if code in [KEY_F8,KEY_TAB]:return false
 	if g.page!="":return false
+	if code==KEY_E and threat and threat.safety.aid():return true
+	if sunroad.key(code):return true
+	if academy.key_field(code):return true
 	if east.key(code):return true
 	if transit():
 		if code==KEY_E:
@@ -1276,7 +1298,7 @@ func step(d):
 	skyray.tick(d)
 	pilgrimage.step(d)
 	outpost.step(d)
-	var freezing=hearth.trades.heat<=0. and (p.y>565. if p.x>4096. else p.z< -1490.) and not near_fire() and not close_beacon() and not riding() and not hearth.protected(p) and not relay.safe(p) and not wayhouse.inside(p) and not lookout.sheltered() and not wildlife.blessed() and not pilgrimage.warm()
+	var freezing=hearth.trades.heat<=0. and weather.snow(p)>.69 and not near_fire() and not close_beacon() and not riding() and not hearth.protected(p) and not relay.safe(p) and not wayhouse.inside(p) and not lookout.sheltered() and not wildlife.blessed() and not pilgrimage.warm()
 	cold=clampf(cold+d*(.72*(1.-.05*g.skills[10]) if freezing else -4.3),0.,100.)
 	if cold>=100 and g.health>20:g.wound(1)
 	land.light(hour,p.x,p.z,p.y,bastion.active)
@@ -1288,6 +1310,8 @@ func step(d):
 	avians.step(d)
 	mail.step(d)
 	hollow.step(d)
+	academy.step(d)
+	sunroad.step(d)
 	photo.step(d)
 	if g.health<=0 and east.guard.rescue.active:east.guard.rescue.leave("fall")
 	if g.health<=0 and east.watch.active:east.watch.finish(false)
@@ -1402,7 +1426,10 @@ func draw(u):
 	pilgrimage.draw(u)
 	outpost.badge(u)
 	threat.draw(u)
-	if east.here():east.hud(u)
+	sunroad.hud(u)
+	if east.here():
+		east.hud(u)
+		academy.lore.outdoor(u)
 	if g.ads:return
 	u.box(1328,31,237,78,dark)
 	u.txt("零件    %s"%("∞" if g.cheats[2] else str(g.scrap)),1345,63,18,u.AMBER)

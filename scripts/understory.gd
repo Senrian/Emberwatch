@@ -98,10 +98,10 @@ func _triangle(samples:PackedFloat32Array,stride:int,a:float,b:float,unit:float)
 	return Vector3((q-v)*unit,q+(v-q)*(1.-a)+(u-q)*(1.-b),(q-u)*unit)
 
 func _snow(h:float,z:float,x:float)->float:
-	var old=maxf(smoothstep(84.,149.,h),smoothstep(876.,1293.,-z))
-	if x>=-1984.:return old
-	var alpine=maxf(smoothstep(278.,366.,h),smoothstep(1263.,1644.,-z))
-	return lerpf(old,alpine,smoothstep(1984.,2179.,-x)*(1.-smoothstep(1760.,1992.,z)))
+	if x>=14336. or z>4096.:return .0
+	if x>4096.:return smoothstep(665.,774.,h)
+	var ridge=1.-smoothstep(280.,530.,Vector2(x,z+1312.).length())
+	return maxf(ridge,maxf(smoothstep(2890.,3320.,-z),smoothstep(390.,535.,h)))
 
 func _plant(id:int,x:float,z:float,t:Vector3,span:float,rise:float,tint:Color,sink:float=.012):
 	# Keep trunks upright but incline the feet of clumps, logs and rubble.
@@ -176,11 +176,58 @@ func _debris(tile:Vector2i,roots:Array):
 			elif winter<.25 or rng.randf()<.22:
 				_plant(leaves,mid.x,mid.z,t,span,1.,c,0.)
 
+# Use the new sheet's own triangulation. A short-distance patch takes
+# three frames to grow and is deterministic on the ride back.
+func _sun_meadow(tile:Vector2i,band:int):
+	var sheet=land.sun
+	var route=land.world.get("sunroad")
+	if not sheet or not route:return
+	var stop=-1
+	for i in route.anchors.size():
+		var q=route.anchors[i]-origin
+		if q.x*q.x+q.z*q.z<90.*90.:
+			stop=i
+			break
+	rng.seed=posmod(tile.x*68767+tile.y*79147,17831983)+band*84617
+	var grid_size=16 if fast else 24
+	var stride=24./grid_size
+	var sand=smoothstep(1250.,2850.,-origin.z)*smoothstep(15100.,16500.,origin.x)
+	for k in range(band,grid_size*grid_size,3):
+		var x=origin.x-12.+(k%grid_size+rng.randf())*stride
+		var z=origin.z-12.+(floori(float(k)/grid_size)+rng.randf())*stride
+		if x<=14336. or x>=20479. or z<=-4096. or z>=7167.:continue
+		if x<15076. and absf(z-3200.)<9.:continue
+		if stop>=0:
+			var center=route.anchors[stop]
+			var local=Vector2(x-center.x,z-center.z).rotated(route.angles[stop]+PI)
+			if absf(local.x)<22. and absf(local.y)<22.:continue
+			if absf(local.x)<3.4 and local.y>0. and local.y<38.:continue
+		var a=(x-14336.)*.25
+		var b=(z+4096.)*.25
+		var i=floori(b)*sheet.STRIDE+floori(a)
+		var roads_here=sheet.track
+		var gap=.25*lerpf(lerpf(roads_here[i],roads_here[i+1],a-floorf(a)),lerpf(roads_here[i+sheet.STRIDE],roads_here[i+sheet.STRIDE+1],a-floorf(a)),b-floorf(b))
+		if gap<4.94:continue
+		var t=_triangle(sheet.data,sheet.STRIDE,a,b,.25)
+		if t.y< -4.5 or t.x*t.x+t.z*t.z>.56:continue
+		var patch=noise.get_noise_2d(x*12.48,z*12.48)
+		if rng.randf()>(.84+patch*.66)*(1.-sand*.89):continue
+		var size=clampf(.97+patch*.98,.34,1.44)
+		var tone=Color(clampf(.25+sand*.68+patch*.47,.0,1.),.0,rng.randf(),.94)
+		var sp=rng.randf()
+		if sp<.054 or sand>.67:_plant(Kit.RUBBLE,x,z,t,.134*size,.117*size,tone,.023)
+		elif sp<.19 and patch>.03:_plant(Kit.DAISY if x>17150. else Kit.STAR,x,z,t,1.21,size*1.18,tone)
+		elif sp<.212 and patch<-.12:_plant(Kit.FERN,x,z,t,.77,size*1.34,tone)
+		else:_plant(Kit.GRASS,x,z,t,1.31,size,tone,.007)
+
 func cover(tile:Vector2i,roots:Array,band:int,partial:Dictionary):
 	var hamlets=land.world.get("hamlets")
 	var paths=hamlets.paths if hamlets else null
 	origin=Vector3(tile.x*SIZE+12.,0.,tile.y*SIZE+12.)
 	groups=partial
+	if origin.x>14322.:
+		_sun_meadow(tile,band)
+		return groups
 	if maxf(absf(origin.x),absf(origin.z))>4112.:return groups
 	if absf(origin.x)<220 and absf(origin.z)<220:return groups
 	if absf(origin.x-648.)<=30. and absf(origin.z+1560.)<=30.:return groups

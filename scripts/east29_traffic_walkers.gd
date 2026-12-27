@@ -30,13 +30,16 @@ func capture(region,clock,roads_only=true):
 	if not life or not life.get("actors") is Dictionary:return
 	ready=true
 	for actor in life.actors.values():
+		if not actor.node.visible:continue
 		var p:Vector3=actor.node.position
 		if roads_only and absf(p.y-Plan.BASE)>1.89:continue
 		var row=actor.row
 		var crossing=row.role=="cross"
 		if roads_only and not crossing and Plan.closest(p,1.04)>.0:continue
 		var v=Vector3.ZERO
-		if crossing:
+		if actor.has("safety") and actor.safety.flee:
+			if actor.walking:v=actor.safety.heading*3.83
+		elif crossing:
 			# Watch people about to step off the kerb as well as people
 			# who have already left it, even if the light is now amber.
 			if actor.has_crossed or (actor.wait<.23 and phase(clock,row.control==1)<=CLIP):

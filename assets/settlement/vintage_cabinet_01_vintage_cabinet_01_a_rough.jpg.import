@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bn2ry7rhy3oga"
-path="res://.godot/imported/vintage_cabinet_01_vintage_cabinet_01_a_rough.jpg-19d4d929d1209167fd659933245bcdb8.ctex"
+path.s3tc="res://.godot/imported/vintage_cabinet_01_vintage_cabinet_01_a_rough.jpg-19d4d929d1209167fd659933245bcdb8.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "52f5d2115b6f59c849e41683c52f3d46"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/settlement/vintage_cabinet_01_vintage_cabinet_01_a_rough.jpg"
-dest_files=["res://.godot/imported/vintage_cabinet_01_vintage_cabinet_01_a_rough.jpg-19d4d929d1209167fd659933245bcdb8.ctex"]
+dest_files=["res://.godot/imported/vintage_cabinet_01_vintage_cabinet_01_a_rough.jpg-19d4d929d1209167fd659933245bcdb8.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

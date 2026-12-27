@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cmye03wg00kgo"
-path="res://.godot/imported/flower_heliophila_flower_heliophila_nor_gl.jpg-b0cf082e0bbab8bee569fa59890bdb37.ctex"
+path.s3tc="res://.godot/imported/flower_heliophila_flower_heliophila_nor_gl.jpg-b0cf082e0bbab8bee569fa59890bdb37.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b8470ad4b29cd1f3a113387399327670"
@@ -14,18 +15,18 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/north/flower_heliophila_flower_heliophila_nor_gl.jpg"
-dest_files=["res://.godot/imported/flower_heliophila_flower_heliophila_nor_gl.jpg-b0cf082e0bbab8bee569fa59890bdb37.ctex"]
+dest_files=["res://.godot/imported/flower_heliophila_flower_heliophila_nor_gl.jpg-b0cf082e0bbab8bee569fa59890bdb37.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

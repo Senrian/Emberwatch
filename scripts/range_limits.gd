@@ -10,7 +10,7 @@ const ATLAS_ORIGIN=Vector2(-4096.,-4096.)
 
 # The original 8192 m square remains the reference frame for the northern
 # map. The surrounding regions now complete one continuous rectangle.
-const CHINA_EAST=14296.
+const CHINA_EAST=20440.
 const SEA_SOUTH=7128.
 
 static func contains(p:Vector3,margin:float=0.)->bool:

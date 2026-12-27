@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rdv6uf1bfvh1"
-path="res://.godot/imported/wild-boar_rig_basecolor.jpg-34a04869ea50bbd63467b421818e82ae.ctex"
+path.bptc="res://.godot/imported/wild-boar_rig_basecolor.jpg-34a04869ea50bbd63467b421818e82ae.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ab99390d0c57a9426483ddec43a20df7"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/wildlife/wild-boar_rig_basecolor.jpg"
-dest_files=["res://.godot/imported/wild-boar_rig_basecolor.jpg-34a04869ea50bbd63467b421818e82ae.ctex"]
+dest_files=["res://.godot/imported/wild-boar_rig_basecolor.jpg-34a04869ea50bbd63467b421818e82ae.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

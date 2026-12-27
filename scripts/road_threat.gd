@@ -11,6 +11,8 @@ const INTERVAL=[1.05,1.21,1.68]
 const NAMES=["游荡者","奔袭者","重型感染者"]
 var w
 var g
+var safety
+var escort
 var decoy=Vector3.ZERO
 var source=Vector3.ZERO
 var flight=0.
@@ -27,6 +29,8 @@ var last_arrival=-1
 func _init(world):
 	w=world
 	g=w.g
+	safety=preload("res://scripts/street_safety.gd").new(world)
+	escort=preload("res://scripts/east_escort.gd").new(self)
 	token=g.k.part(w.root,Vector3.ZERO,Vector3(.035,.071,.035),g.k.uniform("c5974c",.83,.21),"pipe")
 	token.visible=false
 	token.cast_shadow=0
@@ -39,6 +43,7 @@ func clear_remains():
 	search_time=0.
 
 func reset():
+	escort.stop()
 	clear_remains()
 	g.swarm.arrivals.clear()
 	last_arrival=-1
@@ -86,6 +91,7 @@ func distract():
 	g.sparks(decoy,"e5bd71",3)
 
 func step(d):
+	escort.step(d)
 	if not g.swarm.arrivals.is_empty():admit()
 	if not remains.is_empty():scavenge(d)
 	next_roar-=d
@@ -142,6 +148,9 @@ func spawn(q,kind,alert):
 	z.bait=false
 	z.flank=signf(sin(z.phase))
 	z.field=true
+	z.civil=-1
+	z.rethink=.0
+	z.focus_time=.0
 	var band=preload("res://scripts/regional_threat.gd")
 	var alert_level=band.level(w,q)
 	z.hp*=[1.32,1.52,1.13][kind]*band.ARMOUR[alert_level]
@@ -236,6 +245,17 @@ func walk(z,d,p):
 			z.alert=true
 			z.check=0.
 			shout(z)
+	var pick=safety.choose(z,d,dist,loud)
+	if pick>=0:
+		if not safety.available(pick):
+			z.civil=-1
+			z.wind=.0
+			z.stun=.42
+			return
+		p=safety.actors[pick].node.position
+		delta=p-z.pos
+		dist=delta.length()
+		aim=Vector3(delta.x,0,delta.z).normalized()
 	if z.anim:z.anim.speed_scale=.26 if z.stun>0. else [1.68,2.72,1.63][kind]
 	var range_m=RANGE[kind]
 	var close=dist<range_m and z.alert
@@ -255,7 +275,8 @@ func walk(z,d,p):
 			z.attack=INTERVAL[kind]
 			# Commit to the initial direction. Sidesteps and a step back work.
 			if dist<range_m+.16 and (z.fang.dot(aim)>.52 or dist<.45) and not w.flight.active and not w.relay.safe(p) and not w.hollow.inside_now and not w.wayhouse.safe(p) and not g.ray(z.pos+Vector3.UP,delta.normalized(),maxf(.1,dist-.27)):
-				g.wound(DAMAGE[kind])
+				if pick>=0:safety.wound(pick,z.pos,kind)
+				else:g.wound(DAMAGE[kind])
 			else:z.stun=.49
 		return
 	if z.hitting and z.anim:
@@ -351,6 +372,8 @@ func scavenge(d):
 	tw.tween_callback(corpse.queue_free)
 
 func draw(u):
+	safety.draw(u)
+	escort.draw(u)
 	if w.riding() or w.indoor() or w.in_battle():return
 	if focus()!=null:
 		u.box(607,491,386,49,Color("08151de8"))

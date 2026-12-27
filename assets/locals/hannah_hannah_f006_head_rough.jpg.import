@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dxn0shtclwaea"
-path="res://.godot/imported/hannah_hannah_f006_head_rough.jpg-3ba6369a21cd20af7234d5c72efe82bc.ctex"
+path.s3tc="res://.godot/imported/hannah_hannah_f006_head_rough.jpg-3ba6369a21cd20af7234d5c72efe82bc.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "63ce6dd0abaae8e31acc8c1b914ab104"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/locals/hannah_hannah_f006_head_rough.jpg"
-dest_files=["res://.godot/imported/hannah_hannah_f006_head_rough.jpg-3ba6369a21cd20af7234d5c72efe82bc.ctex"]
+dest_files=["res://.godot/imported/hannah_hannah_f006_head_rough.jpg-3ba6369a21cd20af7234d5c72efe82bc.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

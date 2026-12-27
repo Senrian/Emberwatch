@@ -34,6 +34,7 @@ const WATCHED=[0,12,19,25,35,36,41,42,44,48,201,202,203,204,205,206,208,211,218,
 const RED=[3,6,9,13,14,15,16,20,33,37,45,46,212,214,215,216,227,230,236,238,240]
 
 static func refuge(q:Vector2,margin:float=.0)->bool:
+	if Rect2(815,571,90,85).grow(margin).has_point(q) or Rect2(855,655,10,102).grow(margin).has_point(q):return true
 	if q.x<4170. and q.y<4420.:return false
 	for area in QUIET:
 		if area.grow(margin).has_point(q):return true
@@ -85,6 +86,8 @@ static func level(world,p:Vector3)->int:
 	return outer(Vector2(p.x,p.z),world.land.night>.36)
 
 static func describe(id:int)->String:
+	if id>=301 and id<=317:return "驿站四周有巡护。沿土路骑行，在路牌旁按 E 盖章。"
+	if id==110:return "穿过引星桥，依次在书库和炼金教室取印，再去礼堂开启观星塔。"
 	if id==201:return "双岗哨炮守南门。可在值班室接管夜防。"
 	if id==12:return "长垣有驻军。烽火升起时可接手指挥。"
 	if id==224:return "家属院有围墙和门岗。出院前检查补给。"

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bcia82hhiprg4"
-path="res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-86a83ee5684ef2caa3ee0b9c7e31aef6.ctex"
+path.s3tc="res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-86a83ee5684ef2caa3ee0b9c7e31aef6.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b0b5bad67a42437b7ff5c948a0a9e241"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tree_small_02_tree_small_02_diff.jpg"
-dest_files=["res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-86a83ee5684ef2caa3ee0b9c7e31aef6.ctex"]
+dest_files=["res://.godot/imported/tree_small_02_tree_small_02_diff.jpg-86a83ee5684ef2caa3ee0b9c7e31aef6.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

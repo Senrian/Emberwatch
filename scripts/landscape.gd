@@ -39,6 +39,7 @@ var last_refined=Vector2(1.e9,1.e9)
 var hot_tiles={}
 var east
 var marches
+var sun
 var ibera
 var viaduct
 var flora
@@ -83,6 +84,7 @@ func _init(w):
 	marches=preload("res://scripts/east30_marches.gd").new(self)
 	viaduct=preload("res://scripts/east30_viaduct.gd").new(self)
 	ibera=preload("res://scripts/east30_ibera.gd").new(self)
+	sun=preload("res://scripts/sun_tiles.gd").new()
 	east.ibera=ibera
 	east.marches=marches
 	east.viaduct=viaduct
@@ -96,6 +98,7 @@ func _init(w):
 	marches.build(self)
 	ibera.build(self)
 	viaduct.build(self)
+	sun.build(self)
 	sky()
 	
 func apron(x,z):
@@ -139,6 +142,7 @@ func survey_height(x:float,z:float)->float:
 	return altitude(survey,x,z,ORIGINAL)
 
 func height(x:float,z:float)->float:
+	if x>=14336.:return sun.height(x,z)
 	if x<0. and z>4096.:return ibera.height(x,z)
 	if x>4096. and z< -1024.:return marches.height(x,z)
 	if x>4096. or z>4096. and x>=0.:return east.height(x,z)
@@ -182,6 +186,7 @@ func stream_at(x:float,z:float)->bool:
 	return info.x<4. or info.z<2.35
 
 func trail(x:float,z:float)->float:
+	if x>=14336.:return sun.trail(x,z)
 	var span=INF
 	if z< -229. and ((x>3250. and x<4220.) or (x>11570. and x<11985.)):
 		span=viaduct.trail(x,z)
@@ -293,7 +298,7 @@ func terrain():
 	sea.position.y=WATER
 	# Vertices are projected around the camera in the water shader. A
 	# mesh-space bound at the origin culled the sea when looking east.
-	sea.custom_aabb=AABB(Vector3(-8100.,-4.,-8100.),Vector3(26800.,8.,19500.))
+	sea.custom_aabb=AABB(Vector3(-8100.,-4.,-8100.),Vector3(34000.,8.,19500.))
 	sea.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(sea)
 

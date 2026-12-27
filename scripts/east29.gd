@@ -159,6 +159,7 @@ func prime():
 	w.land.east.contact(w.land,Vector2(p.x,p.z),true)
 	w.land.marches.contact(w.land,Vector2(p.x,p.z),true)
 	w.land.ibera.contact(w.land,Vector2(p.x,p.z),true)
+	w.land.sun.contact(w.land,Vector2(p.x,p.z),true)
 	if canopy and canopy.has_method("prime"):canopy.prime(p)
 	props.art.stream_at(p,68.)
 	fields.load_near(p,36.)
@@ -181,6 +182,7 @@ func stop():
 	canopy.stop()
 	w.land.marches.stop()
 	w.land.ibera.stop()
+	w.land.sun.stop()
 	fields.stop()
 	props.art.sleep()
 	if county:county.stop()
@@ -199,7 +201,7 @@ func enter(id,scenic=false):
 	if atlas.destination==id:atlas.destination=-1
 	welcome=5.7
 	var line="E 互动   ·   8 摩托   ·   M 舆图"
-	if id==201:line="前面是家    ·    身后是公交站    ·    路边有车    ·    0 饭盒"
+	if id==201:line="前面是家    ·    K 东岸异闻簿    ·    0 饭盒"
 	elif id<207:line="1 路环线   ·   E 候车    ·    M 舆图"
 	g.notice(row[0]+"    /    "+line,5.3)
 	if scenic:walks.arrive(id)
@@ -220,6 +222,7 @@ func locate():
 		atlas.destination=-1
 
 func name_of_place():
+	if g.player.position.x>14336. and w.sunroad:return w.sunroad.area_name()
 	if distance<132.:return Sites.name_of(nearest)
 	var p=w.xy(g.player.position)
 	if p.x<.0 and p.y>4096.:
@@ -247,6 +250,8 @@ func step(dt):
 	w.land.ibera.contact(w.land,w.xy(g.player.position))
 	w.land.marches.step(dt)
 	w.land.ibera.step(dt)
+	w.land.sun.contact(w.land,w.xy(g.player.position))
+	if g.player.position.x>12400.:w.land.sun.step(dt)
 	w.land.viaduct.step(dt)
 	traffic.step(dt)
 	watch.step(dt)
@@ -346,7 +351,7 @@ func badge():
 	if guard.rescue.active:return "J    接应巡山队   ·   调整哨炮与交班"
 	if guard.closest():return "J    门岗值班室   ·   火力与门禁"
 	if watch.near():return "J    金桂苑值班室   ·   守门与自动防御"
-	return "M   世界舆图    %02d / %02d     ·     0   随身饭盒"%[visited.size(),Sites.TOWNS.size()]
+	return "M 舆图  %02d / %02d    ·    K 东岸异闻簿"%[visited.size(),Sites.TOWNS.size()]
 
 func pin(u,here_p,heading):
 	if walks.guide(u,here_p,heading):return true

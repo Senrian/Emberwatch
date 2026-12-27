@@ -50,6 +50,9 @@ func _span(side):
 				var y=w.height(x+j,z+d)
 				high=maxf(high,y)
 				low=minf(low,y)
+		# Cedar viaduct runs obliquely beneath the patrol path at x 3418.
+		# Lift the crest instead of intersecting the deck with a solid wall.
+		if absf(x-3418.)<=21.:high=maxf(high,176.)
 		floors.append(low-5.)
 		heights.append(104. if n==0 else high+17.4)
 		knots.append(Vector3(x,b.HOME.y,z)-b.HOME)
@@ -68,7 +71,11 @@ func _span(side):
 		var slope=atan2((heights[n+1]-heights[n])*side,span)
 		var floor_y=minf(floors[n],floors[n+1])-b.HOME.y
 		var gate=absf(q.x-GATES[index])<=4. or absf(q.x-GATES[2])<=4.
-		if gate:floor_y=maxf(w.height(q.x,q.z+b.HOME.z)-b.HOME.y+6.8,top-10.)
+		var viaduct=absf(q.x-3418.)<=8.01
+		if viaduct:
+			gate=true
+			floor_y=184.8-b.HOME.y
+		elif gate:floor_y=maxf(w.height(q.x,q.z+b.HOME.z)-b.HOME.y+6.8,top-10.)
 		k.at(q,yaw)
 		# Extend the vertical flanks into adjacent piers. The crest itself is
 		# a separate inclined slab rather than a staircase of high ledges.
@@ -92,6 +99,9 @@ func _span(side):
 				var p=lip+Vector3(j*span*.242,.728+j*span*.242*tan(slope),0)
 				k.b(p,Vector3(1.81,.85,.72),"9d9895","mortar")
 				k.b(p+Vector3.UP*.449,Vector3(1.98,.114,.84),"f5f5fe","snow")
+			if viaduct:
+				k.b(Vector3(0,floor_y+.38,z*5.13),Vector3(8.19,.72,.94),"605850","mortar")
+				k.b(Vector3(0,floor_y+.11,z*5.62),Vector3(4.46,.138,.13),"ffd398","glow")
 			if not gate:
 				k.b(Vector3(0,(top+floor_y)*.5-1.64,5.063*z),Vector3(1.503,top-floor_y-3.,1.47),"746e69","mortar")
 				k.b(Vector3(0,top-3.886,5.061*z),Vector3(1.94,.71,1.821),"635c5c","rock")

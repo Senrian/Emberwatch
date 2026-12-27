@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://csp015npvul5x"
-path="res://.godot/imported/hannah_hannah_f006_body_color.jpg-6b9d50286cda398a24b833d9738a760d.ctex"
+path.bptc="res://.godot/imported/hannah_hannah_f006_body_color.jpg-6b9d50286cda398a24b833d9738a760d.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5559cfe67bdbb13cd7aa4a8542702296"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/locals/hannah_hannah_f006_body_color.jpg"
-dest_files=["res://.godot/imported/hannah_hannah_f006_body_color.jpg-6b9d50286cda398a24b833d9738a760d.ctex"]
+dest_files=["res://.godot/imported/hannah_hannah_f006_body_color.jpg-6b9d50286cda398a24b833d9738a760d.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

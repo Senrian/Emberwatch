@@ -132,22 +132,22 @@ void fragment(){
 	}
 	float wet=gravel*(1.-smoothstep(-.08,.38,margin+.22*(mud-.5)+.19*(freckles-.5)));
 
-	// East of the saddle the historic tree and snow lines stay unchanged.
+	// Retain snow on the high ridge and in the sheltered northern settlement.
 	float alpine=smoothstep(1984.,2179.,-coord.x)*(1.-smoothstep(1760.,1992.,coord.y));
 	vec2 lake=abs(coord-vec2(-2724.,1056.));
 	float tarn=(1.-smoothstep(172.,195.,lake.x))*(1.-smoothstep(287.,318.,lake.y));
 	float scree=tarn*(1.-smoothstep(72.39,75.38,surface.y+freckles*.832));
 	float ledge=tarn*(1.-smoothstep(.016,.53,surface.y-72.+.21*(freckles-.5)));
-	float snowline=smoothstep(127.,174.,surface.y+26.*n+14.*(freckles-.5)+frost*35.-alluvium*9.);
-	float north=smoothstep(884.,1320.,-surface.z+154.*(n-.5));
-	float highline=smoothstep(288.,369.,surface.y+39.*(n-.44)+22.*(freckles-.5)+44.*frost);
-	float polar=mix(max(north,snowline),max(highline,smoothstep(1263.,1644.,-coord.y)),alpine);
+	float snowline=smoothstep(412.,544.,surface.y+26.*n+14.*(freckles-.5)+frost*35.-alluvium*9.);
+	float north=max(smoothstep(2890.,3320.,-surface.z+154.*(n-.5)),1.-smoothstep(280.,530.,length(coord-vec2(0.,-1312.))));
+	float highline=smoothstep(410.,540.,surface.y+39.*(n-.44)+22.*(freckles-.5)+44.*frost);
+	float polar=mix(max(north,snowline),max(highline,north),alpine);
 	float ice=polar*smoothstep(.68,.924,slope.y+.12*n+.085*(freckles-.5))*(1.-.89*gravel);
 	if(alpine>.001){
 		// Protected snow pockets at the foot of the exposed headwalls.
 		float shade=clamp(enclosure*2.12+.22*slope.z+.41*(freckles-.51),-.31,.68);
 		float altitude=surface.y+shade*65.+34.*(n-.5)+frost*51.;
-		float drift=smoothstep(276.,383.,altitude);
+		float drift=smoothstep(416.,555.,altitude);
 		float throat=1.-smoothstep(.164,.634,slope.y);
 		float drift_cap=smoothstep(.137,.739,slope.y+shade*.594+.293*drift-.121*throat);
 		ice=mix(ice,max(ice,drift*(.118+.882*drift_cap)),alpine);
@@ -156,7 +156,7 @@ void fragment(){
 	// avalanche fans, with exposed ribs of dark bedrock between them.
 	float lip=clamp(.49*ravine+.21*crevice-.11+.069*slope.z,-.265,.51);
 	float blanket=smoothstep(.41,.745,slope.y+lip+(.155*n+.093*freckles-.137));
-	float packed=max(north,smoothstep(183.,293.,surface.y+43.*n+38.*frost));
+	float packed=max(north,smoothstep(423.,551.,surface.y+43.*n+38.*frost));
 	ice=mix(ice,blanket*packed,stone_mask*(1.-gravel)*.915);
 	float beach=1.-smoothstep(-5.,1.7,surface.y+1.7*n);
 	float dune=lee*smoothstep(-6.93,-4.96,surface.y+2.1*(freckles-.32)+1.21*(n-.48));

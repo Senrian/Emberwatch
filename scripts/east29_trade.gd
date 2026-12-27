@@ -243,6 +243,10 @@ func reset():
 
 func open(counter):
 	if g.page!="" or w.riding() or w.in_battle():return false
+	var seller=east.life.actors.get(counter.get("id",-1))
+	if seller and w.threat.safety.busy(seller):
+		g.notice("店主正在避难，等街上安全后再来。")
+		return true
 	refresh()
 	place=counter
 	note=""

@@ -123,6 +123,8 @@ func _prepare_materials():
 	gem_mat.shader.code="""
 shader_type spatial;
 render_mode cull_disabled;
+uniform vec3 vein_color = vec3(.035,.52,.71);
+uniform vec3 rock_color = vec3(.11,.24,.295);
 varying vec3 p;
 float grain(vec3 v) {
 	vec3 f = fract(v * vec3(.11369,.13787,.09987));
@@ -146,8 +148,8 @@ void fragment() {
 	float rim=pow(1.-abs(dot(normalize(NORMAL),VIEW)),2.);
 	float tip=smoothstep(.0,.97,COLOR.b);
 	float pulse=.82+.18*sin(TIME*3.1+p.z*7.2);
-	ALBEDO=mix(vec3(.009,.015,.026),vec3(.11,.24,.295),veins*tip)+.06*fracture;
-	EMISSION=vec3(.035,.52,.71)*pulse*(fracture*.47+.084+rim*.26);
+	ALBEDO=mix(vec3(.009,.015,.026),rock_color,veins*tip)+.06*fracture;
+	EMISSION=vein_color*pulse*(fracture*.47+.084+rim*.26);
 	METALLIC=.55;
 	ROUGHNESS=.21+.26*veins;
 	SPECULAR=.44;
@@ -158,6 +160,7 @@ void fragment() {
 	iris_mat.shader.code="""
 shader_type spatial;
 render_mode unshaded;
+uniform vec3 iris = vec3(.012,.53,.74);
 varying vec3 local;
 void vertex() {local = VERTEX*2.;}
 void fragment(){
@@ -167,7 +170,7 @@ void fragment(){
 	float pupil=smoothstep(.28,.38,r);
 	float radial=sin(atan(oval.y,oval.x)*28.+r*8.);
 	float glint=1.-smoothstep(.03,.165,length(oval-vec2(-.22,.23)));
-	vec3 ice=vec3(.012,.53,.74)*(1.36+.57*radial+.19*sin(TIME*2.7));
+	vec3 ice=iris*(1.36+.57*radial+.19*sin(TIME*2.7));
 	float side=smoothstep(-.14,.37,local.z);
 	ALBEDO=vec3(.01,.03,.046)+ice*limbus*pupil*side+2.*vec3(glint*side);
 }
@@ -267,6 +270,7 @@ func _mutate(z):
 		var ridge=MeshInstance3D.new()
 		mount.add_child(ridge)
 		ridge.mesh=_ridge(kind,section)
+		if z.has("plates"):ridge.material_override=z.plates
 		ridge.visibility_range_end=103
 		ridge.visibility_range_end_margin=5
 	var head=_attach(skeleton,"head")
@@ -277,6 +281,7 @@ func _mutate(z):
 		var eye=MeshInstance3D.new()
 		head.add_child(eye)
 		eye.mesh=eye_mesh
+		if z.has("iris"):eye.material_override=z.iris
 		eye.position=p
 		eye.scale=Vector3(.025,.015,.019)*(1.46 if kind==BEAR else 1.)
 		eye.rotation.y=.24 if p==eyes[1] else -.24

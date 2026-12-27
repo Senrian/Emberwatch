@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2v302fk57nxl"
-path="res://.godot/imported/exterior_aircon_unit_exterior_aircon_unit_rusted_01_metal-exterior_aircon_unit_rusted_01_rough.jpg-da5f7ee3824ae0cfbf50df3c8e1099d4.ctex"
+path.s3tc="res://.godot/imported/exterior_aircon_unit_exterior_aircon_unit_rusted_01_metal-exterior_aircon_unit_rusted_01_rough.jpg-da5f7ee3824ae0cfbf50df3c8e1099d4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7a2ab60513f922dea3ddc4531710121a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/exterior_aircon_unit_exterior_aircon_unit_rusted_01_metal-exterior_aircon_unit_rusted_01_rough.jpg"
-dest_files=["res://.godot/imported/exterior_aircon_unit_exterior_aircon_unit_rusted_01_metal-exterior_aircon_unit_rusted_01_rough.jpg-da5f7ee3824ae0cfbf50df3c8e1099d4.ctex"]
+dest_files=["res://.godot/imported/exterior_aircon_unit_exterior_aircon_unit_rusted_01_metal-exterior_aircon_unit_rusted_01_rough.jpg-da5f7ee3824ae0cfbf50df3c8e1099d4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

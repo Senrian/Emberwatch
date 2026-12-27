@@ -13,13 +13,14 @@ const Isles=preload("res://scripts/light_isles.gd")
 const Land=preload("res://scripts/landscape.gd")
 const Edge=preload("res://scripts/range_limits.gd")
 const Risk=preload("res://scripts/regional_threat.gd")
-const SCOPE=Rect2(-4096,-4096,18432,11264)
+const Sun=preload("res://scripts/sun_stops.gd")
+const SCOPE=Rect2(-4096,-4096,24576,11264)
 const FRAME=Rect2(48,109,1120,684.4444444)
 const MAX_ZOOM=48.
-const TABS=["全境","北岸","澄湾","江南","南海","锦江","湖山","西屿"]
-const KEYS=["0","N","1","2","3","4","5","6"]
-const BOXES=[SCOPE,Rect2(-4096,-4096,8192,8192),Rect2(6128,740,1760,1430),Rect2(3980,-1024,6080,4512),Rect2(765,3180,9060,3208),Rect2(9470,-1024,4866,7036),Rect2(3950,-4096,10418,3195),Rect2(-4096,3950,4290,3218)]
-const PRIORITY=[0,201,234,241,12,19,35,37,41,45,47,48,25,28,42,205,209,211,214,218,221,223,224,226,228,230,231,233,237,238,239,242,243,244,245]
+const TABS=["全境","北岸","澄湾","江南","南海","锦江","湖山","西屿","日原"]
+const KEYS=["0","N","1","2","3","4","5","6","7"]
+const BOXES=[SCOPE,Rect2(-4096,-4096,8192,8192),Rect2(6128,740,1760,1430),Rect2(3980,-1024,6080,4512),Rect2(765,3180,9060,3208),Rect2(9470,-1024,4866,7036),Rect2(3950,-4096,10418,3195),Rect2(-4096,3950,4290,3218),Rect2(14336,-4096,6144,11264)]
+const PRIORITY=[0,301,307,311,316,201,234,241,12,19,35,37,41,45,47,48,25,28,42,205,209,211,214,218,221,223,224,226,228,230,231,233,237,238,239,242,243,244,245]
 const CREAM=Color("f3eedf")
 const GREEN=Color("76dec2")
 const DARK=Color("101f26")
@@ -67,6 +68,8 @@ var directory
 var folio
 var task=-1
 
+const Academy=preload("res://scripts/academy.gd")
+
 func _init(controller):
 	a=controller
 	w=controller.w
@@ -77,6 +80,8 @@ func _init(controller):
 	for i in Isles.CENTRES.size():add_point(i+Isles.FIRST,Isles.CENTRES[i])
 	for i in East.TOWNS.size():add_point(i+East.FIRST,East.pos(i+East.FIRST))
 	for j in Air.EAST_IDS.size():add_point(Air.EAST_IDS[j],Air.EAST_MAP[j])
+	for i in Sun.LIST.size():add_point(Sun.FIRST+i,Sun.point(i))
+	add_point(Academy.ID,w.xy(Academy.ORIGIN))
 	for x in range(-4060,4057,33):
 		edge_lines.append(Vector2(x,preload("res://scripts/ridgewall.gd").line(x)))
 	update_view()
@@ -87,6 +92,7 @@ func add_point(id,point):
 	names[id]=w.site_name(id)
 
 func tab_for(id):
+	if Sun.valid(id):return 8
 	if id in Air.EAST_IDS:return AIR_REGION[id]
 	return East.zone(id)+2 if East.valid(id) else 1
 
@@ -110,6 +116,12 @@ func present():
 			special=air_id
 			a.active=false
 			break
+	if w.academy and w.academy.here(g.player.position):
+		special=Academy.ID
+		a.active=false
+	if pc.x>14336. and w.sunroad:
+		special=Sun.FIRST+w.sunroad.nearest
+		a.active=false
 	if tab!=0 and current() not in rows:tab=tab_for(current())
 	build_rows()
 	if not span.has_point(points[current()]):go(points[current()],zoom)
@@ -123,8 +135,14 @@ func request():
 func decode():
 	var value=Image.new()
 	if value.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/highroad/world.land"))==OK:
-		value.generate_mipmaps()
-		pending_image=value
+		var island=Image.new()
+		if island.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/sunroad/relief.land"))!=OK:return
+		island.convert(value.get_format())
+		var atlas=Image.create_empty(value.get_width()+island.get_width(),value.get_height(),false,value.get_format())
+		atlas.blit_rect(value,Rect2i(Vector2i.ZERO,value.get_size()),Vector2i.ZERO)
+		atlas.blit_rect(island,Rect2i(Vector2i.ZERO,island.get_size()),Vector2i(value.get_width(),0))
+		atlas.generate_mipmaps()
+		pending_image=atlas
 
 func acquire():
 	if ready or not requested or not WorkerThreadPool.is_task_completed(task):return
@@ -152,7 +170,9 @@ func build_rows(center_on_selection=true):
 	if center_on_selection:row_top=clampi(rows.find(id)-2,0,maxi(0,rows.size()-5))
 
 func update_view():
-	var size=SCOPE.size/zoom
+	var extent=SCOPE.size.x/zoom
+	var size=Vector2(extent,minf(SCOPE.size.y,extent*FRAME.size.y/FRAME.size.x))
+	map=Rect2(Vector2(FRAME.position.x,FRAME.get_center().y-.5*size.y*FRAME.size.x/extent),Vector2(FRAME.size.x,size.y*FRAME.size.x/extent))
 	var half=size*.5
 	focus=focus.clamp(SCOPE.position+half,SCOPE.end-half)
 	span=Rect2(focus-half,size)
@@ -207,7 +227,11 @@ func guide(u,player,heading):
 	var relative=wrapf(rad_to_deg(atan2(d.x,-d.y))-heading,-180.,180.)
 	var x=800.+clampf(relative,-50.,50.)*4.7
 	diamond(u,Vector2(x,65.),6.,GOLD)
-	var label=Air.TITLES[w.airways.choice] if w.airways.choice>=4 else directory.label(pin)
+	var label=Air.TITLES[w.airways.choice] if w.airways.choice>=4 else (names[Academy.ID] if pin==points[Academy.ID] else directory.label(pin))
+	for i in Sun.LIST.size():
+		if pin==Sun.point(i):
+			label=Sun.LIST[i][0]
+			break
 	u.txt(("‹  " if relative< -50. else "")+label+"  %d m"%int(d.length())+("  ›" if relative>50. else ""),x,89,17,GOLD,u.cn,1,true)
 	return true
 
@@ -219,7 +243,7 @@ func select(id:int,reveal=true):
 		a.choose(id-East.FIRST)
 	else:
 		a.active=false
-		if id in Isles.BERTHS or id in Air.EAST_IDS:special=id
+		if Sun.valid(id) or id==Academy.ID or id in Isles.BERTHS or id in Air.EAST_IDS:special=id
 		else:w.viewed=id
 	if tab!=0 and id not in rows:
 		tab=tab_for(id)
@@ -258,7 +282,7 @@ func track():
 		elif id in Air.EAST_IDS:
 			w.airways.pick(id)
 			pin=points[id]
-		elif id in Isles.BERTHS:pin=points[id]
+		elif Sun.valid(id) or id==Academy.ID or id in Isles.BERTHS:pin=points[id]
 		else:w.selected=id
 	g.save()
 	g.notice("已取消路线" if chosen else "目标   /   "+names[id])
@@ -268,6 +292,9 @@ func target_id():
 	if w.selected>=0:return w.selected
 	if pin_visible():
 		if w.airways.choice in [4,5,6]:return Air.EAST_IDS[w.airways.choice-4]
+		if pin==points[Academy.ID]:return Academy.ID
+		for i in Sun.LIST.size():
+			if pin==Sun.point(i):return Sun.FIRST+i
 		for i in Isles.BERTHS:
 			if pin==points[i]:return i
 	return -1
@@ -310,6 +337,11 @@ func key(code):
 	if not shown_now():return false
 	if folio.active:return folio.key(code)
 	match code:
+		KEY_7:change_tab(8)
+		KEY_Y:
+			change_tab(1)
+			select(Academy.ID)
+			go(points[Academy.ID],14.)
 		KEY_K:folio.open()
 		KEY_0,KEY_HOME:change_tab(0)
 		KEY_L:directory.cycle()
@@ -440,9 +472,9 @@ func segment(u,p,q,tint,width=1.,dash=.0):
 
 func overlay(u):
 	if not exposure:
-		var im=Image.create_empty(288,176,false,Image.FORMAT_RGBA8)
+		var im=Image.create_empty(384,176,false,Image.FORMAT_RGBA8)
 		for y in 176:
-			for x in 288:
+			for x in 384:
 				var p=SCOPE.position+Vector2(x+.5,y+.5)*64.
 				if not Edge.contains(Vector3(p.x,0.,p.y)) or w.height(p.x,p.y)< -7.9:continue
 				var level=Risk.base(p)
@@ -483,6 +515,18 @@ func topography(u):
 		var loc=proj(Isles.CENTRES[i])
 		var r=Isles.RADII[i]*scale
 		if map.grow(-r).has_point(loc):u.draw_circle(loc,r,Color("71967c"))
+	var campus=points[Academy.ID]
+	if zoom>3.:
+		var land=Rect2(proj(campus-Vector2(44,43)),Vector2(88.,82.)*scale).intersection(map)
+		if land.has_area():
+			u.draw_rect(land,Color("958d64"))
+			u.draw_rect(land,Color("ead2a6"),false,1.)
+			if zoom>10.:
+				for hall in [-1,0,1]:
+					var front=proj(campus+Vector2(24*hall,3))
+					var back=proj(campus+Vector2(24*hall,-32))
+					segment(u,back,front,Color("514b42"),16*scale)
+		segment(u,proj(campus+Vector2(0,39)),proj(campus+Vector2(0,140)),Color("e1c695"),maxf(1.55,scale*8.))
 	directory.batches(u)
 	if zoom>10.:parking(u)
 	if a.bus_layer:transit(u)
@@ -531,6 +575,8 @@ func transit(u):
 			u.draw_circle(p,2.7,SEA)
 
 func mint(id):
+	if Sun.valid(id):return w.sunroad and w.sunroad.seen.has(id)
+	if id==Academy.ID:return w.academy and w.academy.visited
 	if id in Air.EAST_IDS:return (w.airways.visits&(1<<(4+Air.EAST_IDS.find(id))))!=0
 	if East.valid(id):return a.east.visited.has(id)
 	if id in Isles.BERTHS:return w.isles.lit(id-Isles.FIRST)
@@ -546,8 +592,18 @@ func badges(u):
 	elif pin_visible():endpoint=proj(pin)
 	elif East.valid(a.east.walks.goal):endpoint=proj(w.xy(a.east.walks.locations[a.east.walks.goal].at))
 	if endpoint.is_finite():
-		segment(u,player,endpoint,INK,4.65)
-		segment(u,player,endpoint,GOLD,2.35,7.)
+		var path=w.sunroad.navigation.plan(w.xy(g.player.position),route) if Sun.valid(route) else PackedVector2Array()
+		if path.size()>1:
+			var prev=player
+			for k in path.size():
+				var here=proj(path[k])
+				if k<path.size()-1 and here.distance_squared_to(prev)<11.:continue
+				segment(u,prev,here,INK,5.6)
+				segment(u,prev,here,GOLD,2.74)
+				prev=here
+		else:
+			segment(u,player,endpoint,INK,4.65)
+			segment(u,player,endpoint,GOLD,2.35,7.)
 		if map.grow(-12.).has_point(endpoint):
 			diamond(u,endpoint,10.,INK)
 			diamond(u,endpoint,7.,GOLD)
@@ -561,7 +617,7 @@ func badges(u):
 	var priority=[id]
 	if previous>=0 and previous!=id:priority.append(previous)
 	if route>=0 and not route in priority:priority.append(route)
-	for index in PRIORITY:
+	for index in [Academy.ID]+PRIORITY:
 		if index not in priority:priority.append(index)
 	for j in ids:
 		var p=proj(points[j])
@@ -653,6 +709,8 @@ func paragraph(u,value,x,y,width,font,ink,count):
 	if not line.is_empty():u.txt(line,x,y,font,ink)
 
 func label_for(id):
+	if Sun.valid(id):return "日原环线   /   %02d"%(1+id-Sun.FIRST)
+	if id==Academy.ID:return "湖上学院"
 	if East.valid(id):return East.TOWNS[id-East.FIRST][4]
 	if id in Isles.BERTHS:return "三岛航标"
 	if id in [1,31,32,33,34] or id in Air.EAST_IDS:return "通航机场"
@@ -663,6 +721,8 @@ func label_for(id):
 	return "北岸"
 
 func caption(id):
+	if Sun.valid(id):return Sun.LIST[id-Sun.FIRST][2]
+	if id==Academy.ID:return "静水湖的旧书院。钟声从书页间升起，浮烛照着通往塔顶的星盘。"
 	if id in Air.EAST_IDS:return AIR_LOG[id]
 	if East.valid(id):return East.TOWNS[id-East.FIRST][5]
 	if id in Isles.BERTHS:return Isles.LOGS[id-Isles.FIRST]
@@ -695,7 +755,7 @@ func info(u):
 	for j in 4:u.box(left+220.+13*j,295.-j*2,9.,9.+j*2,tint if j<risk else Color("496066"))
 	u.txt(Risk.NAME[risk],right,304,16,tint,u.cn,2)
 	var airport=id in Air.EAST_IDS or Air.entry(id) or id==1
-	paragraph(u,"按空格标记航线，升空后按 G 自动降落。可从其他机场飞来投递航邮。" if airport else Risk.describe(id),left,333,324.,15,DIM,2)
+	paragraph(u,"按空格标记航线，升空后按 G 自动降落。可从其他机场飞来投递航邮。" if airport else ("空格标记驿站，骑车按 H 沿金线导航。路口自动转向，到站自动停车。" if Sun.valid(id) else Risk.describe(id)),left,333,324.,15,DIM,2)
 	var okay=id==0 or id in Isles.BERTHS or East.valid(id) or w.fast_link(id) or g.cheats[2]
 	tab_button(u,"wild_arrival","传送" if okay else "循迹前往",Rect2(left,377,159,44),true,"Enter")
 	tab_button(u,"wild_waypoint","取消标记" if target_id()==id else ("标记航线" if airport else "标记"),Rect2(left+168,377,159,44),false,"Space")
@@ -706,6 +766,12 @@ func info(u):
 	elif airport:tab_button(u,"wild_next_airport","切换机场",Rect2(left,428,327,40),false,"A")
 	elif id in Isles.BERTHS:tab_button(u,"wild_lights","查看航标航线",Rect2(left,428,327,40),false,"D")
 	elif id in [23,24]:tab_button(u,"wild_chart","打开白鹿河邮路",Rect2(left,428,327,40),false,"R")
+	elif Sun.valid(id):
+		var km=w.sunroad.navigation.length if target_id()==id else .0
+		var count=w.sunroad.stamps.size()
+		var road="沿路 %.2f km"%(.001*km) if km>0. else "8 召车   E 上车   H 巡航"
+		u.txt(road+"   ·   盖章 %d / 17"%count,left,453,16,GOLD)
+	elif id==Academy.ID:u.txt("Y   定位学院    ·    入校后 J 回门楼",left,453,16,GOLD)
 	elif id>=35:tab_button(u,"wild_book","打开邻里手艺簿",Rect2(left,428,327,40),false,"9")
 	else:tab_button(u,"wild_log","打开旅行手册",Rect2(left,428,327,40))
 	u.txt(TABS[tab]+"目的地",left,506,17,CREAM)
@@ -796,7 +862,7 @@ func draw(u):
 	u.txt("世 界 舆 图",48,77,28,CREAM)
 	u.txt("第 %02d 天    "%w.night_count+w.time_text(),219,75,17,DIM)
 	for i in TABS.size():
-		tab_button(u,"wild_region_"+str(i),TABS[i],Rect2(357.+i*86.,46.,81.,44.),tab==i,KEYS[i])
+		tab_button(u,"wild_region_"+str(i),TABS[i],Rect2(351.+i*77.,46.,73.,44.),tab==i,KEYS[i])
 	tab_button(u,"wild_local","定位",Rect2(1050.,46.,118.,44.),false,"F")
 	tab_button(u,"wild_service","班车",Rect2(1187.,46.,113.,44.),a.bus_layer,"B")
 	tab_button(u,"wild_topo","风险",Rect2(1309.,46.,113.,44.),show_risk,"C")
@@ -805,7 +871,7 @@ func draw(u):
 	badges(u)
 	cartouche(u)
 	info(u)
-	u.txt("拖动平移  ·  滚轮缩放  ·  左键选址  ·  右键标点" if zoom>=3. else "拖动平移   ·   滚轮缩放   ·   右键标点   ·   双击放大",48.,850.,16,DIM)
+	u.txt("7  日原环线  ·  Y  学院  ·  滚轮缩放  ·  左键选址  ·  右键标点" if zoom>=3. else "7  日原环线  ·  Y  学院  ·  拖动平移  ·  右键标点  ·  双击放大",48.,850.,16,DIM)
 	var extra=[]
 	if w.rescue.host>=0:extra.append(["wild_job","救援","J"])
 	if w.stays.valid_home():extra.append(["wild_guest","住处","H"])

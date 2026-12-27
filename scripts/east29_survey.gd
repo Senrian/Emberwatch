@@ -43,6 +43,14 @@ func _init(land):
 	assert(f.get_length()==COUNT*9+HEADER)
 	extrema=f.get_buffer(HEADER).to_float32_array()
 	data=f.get_buffer(COUNT*4).to_float32_array()
+	# Cut the western embankment back below the deck. Apply it to the
+	# source survey so the bike, terrain shader and player share the cut.
+	for z in range(3176,3225,4):
+		var edge=smoothstep(9.,24.,absf(z-3200.))
+		for x in range(13636,13932,4):
+			var index=((z+1024)>>2)*STRIDE+(x>>2)
+			var level=lerpf(31.,30.82,smoothstep(13636.,13680.,x))/SCALE
+			data[index]=lerpf(minf(level,data[index]),data[index],edge)
 	track=f.get_buffer(COUNT)
 	var ink=Image.create_from_data(STRIDE,Plan.ROWS,false,Image.FORMAT_RGBA8,f.get_buffer(COUNT*4))
 	f.close()
@@ -166,6 +174,8 @@ func arch(id:int,t:float)->float:
 	return .045+lerpf(b[4],b[5],t)+b[6]*smoothstep(.0,1.,f)
 
 func deck(p:Vector3,floor_y:float)->float:
+	if p.x>=13570. and p.x<=15143. and absf(p.z-3200.)<=5.66 and p.y>28.:return maxf(floor_y,31.13)
+	if p.x>=14336.:return floor_y
 	if ibera and p.x<0. and p.z>4096.:return ibera.deck(p,floor_y)
 	if p.z< -229. and p.x>3200.:
 		if marches and p.z< -1024.:floor_y=marches.deck(p,floor_y)

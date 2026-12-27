@@ -28,6 +28,7 @@ func _init(host):
 
 func stop():
 	for r in walkers:
+		w.threat.safety.remove(r)
 		r.anim.active=false
 		r.node.visible=false
 		r.anim.stop()
@@ -112,6 +113,7 @@ func spawn(j):
 		"phase":key*.718,"to_b":j%2==0 or not near_midday,"wait":.46+fposmod(key*.311,2.1),
 		"walking":false,"seen":false,"name":title,"gaze":0.,
 		"friction":0.,"routine":0,"from":j}
+	w.threat.safety.enroll(r,"village%d_%d"%[active,j],title)
 	walkers.append(r)
 
 func face_to(r,dist,near):
@@ -142,6 +144,9 @@ func tick(r,d,night,wet):
 		if r.anim.active:r.anim.active=false
 		return
 	if not r.anim.active:r.anim.active=true
+	if w.threat.safety.tick(r,d):
+		if r.from==speaker:chat=.0
+		return
 	var current=r.from==speaker and chat>0.
 	var meet=dist<3.15 and not w.riding() and not h.busy
 	var slow=night or wet
@@ -199,6 +204,7 @@ func focus():
 	var best=-1
 	var score=.926
 	for r in walkers:
+		if w.threat.safety.busy(r):continue
 		var delta=r.node.position+Vector3.UP*1.426-g.cam.global_position
 		var length=delta.length()
 		if length>3.32 or length<.32:continue
