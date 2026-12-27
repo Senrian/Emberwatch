@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 # Only the silhouette is resident. Request finer meshes in the background.
 # Boats and hikers share a cropped, 8 m collision grid. The hollow room,
 # skylight and sea arch stay open on every level.
@@ -48,7 +49,7 @@ func _switch(piece):
 	if piece.stage==tier:return
 	if not piece.levels[tier]:
 		var path=PATH+"karst_%d_%d.res"%[piece.id,tier]
-		if not queued.has(path) and ResourceLoader.load_threaded_request(path,"ArrayMesh")==OK:
+		if not queued.has(path) and StreamJobs.request(path,"ArrayMesh")==OK:
 			queued[path]=[piece,tier]
 		return
 	piece.visual.mesh=piece.levels[tier]
@@ -63,7 +64,7 @@ func _collect():
 		var work=queued[path]
 		queued.erase(path)
 		if status==ResourceLoader.THREAD_LOAD_LOADED:
-			var mesh=ResourceLoader.load_threaded_get(path)
+			var mesh=StreamJobs.take(path)
 			var piece=work[0]
 			if piece.target==work[1]:
 				piece.levels[work[1]]=mesh

@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 # Three small airports. The collision floor and marker coordinates stay live.
 # The terminal, runways and cargo train stream from four reusable mesh packs.
 const F=preload("res://scripts/east30_airfield.gd")
@@ -58,7 +59,7 @@ func _request(name):
 	if ResourceLoader.has_cached(path):
 		ready[name]=load(path)
 		return
-	if ResourceLoader.load_threaded_request(path)==OK:requested[name]=path
+	if StreamJobs.request(path)==OK:requested[name]=path
 
 func _show(position,force=false):
 	for row in builds:
@@ -66,7 +67,7 @@ func _show(position,force=false):
 	for name in requested.keys():
 		var path=requested[name]
 		if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS and not force:continue
-		ready[name]=ResourceLoader.load_threaded_get(path)
+		ready[name]=StreamJobs.take(path)
 		requested.erase(name)
 	for i in range(builds.size()-1,-1,-1):
 		var row=builds[i]

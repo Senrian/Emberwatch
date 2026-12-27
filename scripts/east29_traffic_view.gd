@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 const MATERIALS=preload("res://assets/east29_traffic/road_materials.tres")
 const Flow=preload("res://scripts/east29_traffic_flow.gd")
 const Rig=preload("res://scripts/east29_traffic_rig.gd")
@@ -62,14 +63,14 @@ func _init(world):
 	# shells never wait on them, and the same maps are shared by all rigs.
 	var path=ASSETS+"crew.res"
 	if ResourceLoader.has_cached(path):crew_pack=load(path)
-	else:crew_pending=ResourceLoader.load_threaded_request(path)==OK
+	else:crew_pending=StreamJobs.request(path)==OK
 
 func _request(key):
 	var path=ASSETS+key+".res"
 	if ResourceLoader.has_cached(path):
 		resources[key]=load(path)
 		return
-	if ResourceLoader.load_threaded_request(path)==OK:pending[key]=path
+	if StreamJobs.request(path)==OK:pending[key]=path
 
 func city_ready():
 	for key in ["streets","walk"]:
@@ -86,7 +87,7 @@ func _bundle(key,urgent=false):
 		if not urgent and status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return null
 		pending.erase(key)
 		if status==ResourceLoader.THREAD_LOAD_LOADED or status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			resources[key]=ResourceLoader.load_threaded_get(path)
+			resources[key]=StreamJobs.take(path)
 			return resources[key]
 	if not urgent:return null
 	var path=ASSETS+key+".res"
@@ -102,7 +103,7 @@ func poll_assets():
 	var stage=ResourceLoader.load_threaded_get_status(path)
 	if stage==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
 	crew_pending=false
-	if stage==ResourceLoader.THREAD_LOAD_LOADED:crew_pack=ResourceLoader.load_threaded_get(path)
+	if stage==ResourceLoader.THREAD_LOAD_LOADED:crew_pack=StreamJobs.take(path)
 
 func resource(kind,urgent=true,job=0):return _bundle("van" if job in Flow.Job.VAN else MODELS[kind],urgent)
 

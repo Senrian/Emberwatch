@@ -25,18 +25,29 @@ func frames(n):
 func run(game):
 	g=game
 	w=g.frontier
+	if g.mode=="sunshots":await g.snapshot("suntitle")
 	g.reset_game("range")
 	g.cheats[0]=true
 	g.cheats[2]=true
-	w.travel(201)
-	await frames(6)
+	g.menu("home")
+	g.playing=false
+	press(KEY_U)
+	await frames(12)
 	s=w.sunroad
+	ok(w.enabled and s!=null and g.player.position.distance_to(Stops.LIST[0][1])<1.,"U starts at the island")
+	g.cheats[0]=true
+	g.cheats[2]=true
+	w.east.atlas.world.clear_pin()
+	s.restore({})
+	if g.mode=="sun":
+		w.travel(201)
+		await frames(6)
 	if g.mode=="sunshots":await photos()
 	elif g.mode=="journeys":await journeys()
 	elif g.mode=="paved":await scenic()
 	else:
 		await tests()
-		ok(count>=104,"entire road test completed")
+		ok(count>=133,"entire road test completed")
 	print("SUN_TESTS_COMPLETE ",count," failures ",faults)
 	g.get_tree().quit(1 if faults else 0)
 
@@ -62,7 +73,9 @@ func tests():
 		var p=s.signs[i]
 		g.player.position=p+p.direction_to(q)*1.42+Vector3.UP*.18
 		await frames(8)
+		var before_stamp=g.scrap
 		press(KEY_E)
+		ok(g.scrap==before_stamp+14,"first visit pays once "+str(i))
 		ok(s.stamps.has(301+i),"station stamp "+str(i))
 		var scrap=g.scrap
 		press(KEY_E)
@@ -183,7 +196,9 @@ func scenic():
 				s.stream(bike.pos)
 				await frames(1)
 			var before=bike.pos
+			w.ridge.step(1./30.)
 			w.east.guard.step(1./30.)
+			if absf(bike.pos.x-3418.)<58. and absf(bike.pos.z+1309.)<80. and step%3==0:await frames(1)
 			if absf(bike.pos.x-10112.)<80. and (absf(bike.pos.z-39.)<65. or absf(bike.pos.z-241.)<65.) and step%3==0:
 				await frames(1)
 			bike.step(1./30.)

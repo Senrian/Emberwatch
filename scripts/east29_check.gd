@@ -20,7 +20,8 @@ func run(game):
 	ok(Bounds.contains(Vector3(4100,2,900)) and Bounds.contains(Vector3(2144,15,4344)),"both sheets connected")
 	ok(Bounds.contains(Vector3(4211,0,-1040)) and Bounds.contains(Vector3(12887,0,-3900)),"open alpine border")
 	ok(Bounds.contains(Vector3(14,0,4301)) and Bounds.contains(Vector3(-2880,0,6538)),"southwest open sea and island")
-	for p in [Vector3(4211,0,-4070),Vector3(-4057,0,4301),Vector3(14350,0,0),Vector3(6068,0,7223),Vector3(-4211,0,0)]:
+	ok(Bounds.contains(Vector3(14350,0,0)) and Bounds.contains(Vector3(19488,173,-1824)),"Sunroad is east of old coast")
+	for p in [Vector3(4211,0,-4070),Vector3(-4057,0,4301),Vector3(20450,0,0),Vector3(6068,0,7223),Vector3(-4211,0,0)]:
 		ok(not Bounds.contains(p) and Bounds.contains(Bounds.clamp_position(p,3.),3.),"outside world edge "+str(p))
 	ok(e.fields.visits<e.fields.stream.accepted/2 and e.fields.stream.accepted>60,"distant farms sleep on arrival")
 	ok(e.props.art.occupied.size()<e.props.lots.size(),"local facades only")

@@ -133,6 +133,13 @@ func run(game):
 		place(gate.ground+Vector3(0,.24,-26.))
 		await frames(67)
 		ok(not gate.open and gate.node.position.distance_to(gate.base)<.2,"automatic closure")
+	place(w.ridge.PASS+Vector3(-5.,.02,11.))
+	await frames(55)
+	ok(w.ridge.gap>.98 and w.ridge.unlocked,"cedar road open under patrol deck")
+	place(w.ridge.PASS+Vector3(12.,1.,-26.))
+	await frames(55)
+	ok(w.ridge.gap<.01 and not w.ridge.unlocked,"cedar defence closed")
+	check_wall()
 	print("BIKE_TESTS_COMPLETE ",total," failures ",failures)
 	g.get_tree().quit(1 if failures else 0)
 

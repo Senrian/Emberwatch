@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 const Guide=preload("res://scripts/east29_traffic_soundings.gd")
 const RAFTS=Guide.RAFTS
 const SOURCE="res://assets/east29_traffic/shore.res"
@@ -231,7 +232,7 @@ func _poll_shore():
 	var state=ResourceLoader.load_threaded_get_status(SOURCE)
 	if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
 	loading=false
-	if state==ResourceLoader.THREAD_LOAD_LOADED:bundle=ResourceLoader.load_threaded_get(SOURCE)
+	if state==ResourceLoader.THREAD_LOAD_LOADED:bundle=StreamJobs.take(SOURCE)
 
 func _approach(b,p,active):
 	var at=Vector2(p.x,p.z)
@@ -243,11 +244,11 @@ func _approach(b,p,active):
 	if not active and within>1084.*1084.:return false
 	if not bundle and not loading:
 		if ResourceLoader.has_cached(SOURCE):bundle=load(SOURCE)
-		else:loading=ResourceLoader.load_threaded_request(SOURCE)==OK
+		else:loading=StreamJobs.request(SOURCE)==OK
 	if not active and within>652.*652.:return false
 	if not bundle and (active or within<217.*217.):
 		if loading:
-			bundle=ResourceLoader.load_threaded_get(SOURCE)
+			bundle=StreamJobs.take(SOURCE)
 			loading=false
 		else:bundle=load(SOURCE)
 	if not node and bundle:init_scene(b)

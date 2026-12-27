@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 const Bounds=preload("res://scripts/range_limits.gd")
 # Independent roaming wildlife and predators on the open frontier.
 # Only the reachable neighbourhood is populated. The bastion has a separate assault group.
@@ -67,7 +68,7 @@ var warning_time=0.0
 # the life of this world so a new herd never reads a GLB on the riding frame.
 static func queue_models():
 	for name in FILES:
-		ResourceLoader.load_threaded_request(PATH+name+".glb","PackedScene")
+		StreamJobs.request(PATH+name+".glb","PackedScene")
 
 func _init(game,frontier):
 	g=game
@@ -77,7 +78,7 @@ func _init(game,frontier):
 		var path=PATH+FILES[id]+".glb"
 		var status=ResourceLoader.load_threaded_get_status(path)
 		if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS or status==ResourceLoader.THREAD_LOAD_LOADED:
-			models[id]=ResourceLoader.load_threaded_get(path)
+			models[id]=StreamJobs.take(path)
 		else:
 			models[id]=load(path)
 	_prepare_materials()

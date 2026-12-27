@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 # Lens animation, view framing and suspended loads live apart from the
 # ledger. Reloading a voyage never relies on a node surviving the trip.
 const W=preload("res://scripts/east29_traffic_piers.gd")
@@ -33,10 +34,10 @@ func _request(start):
 		var state=ResourceLoader.load_threaded_get_status(SOURCE)
 		if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
 		loading=false
-		if state==ResourceLoader.THREAD_LOAD_LOADED:parts=ResourceLoader.load_threaded_get(SOURCE)
+		if state==ResourceLoader.THREAD_LOAD_LOADED:parts=StreamJobs.take(SOURCE)
 	elif start:
 		if ResourceLoader.has_cached(SOURCE):parts=load(SOURCE)
-		else:loading=ResourceLoader.load_threaded_request(SOURCE)==OK
+		else:loading=StreamJobs.request(SOURCE)==OK
 
 func _new(b,parent,key,at,reach):
 	var node=MeshInstance3D.new()

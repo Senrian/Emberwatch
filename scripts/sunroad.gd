@@ -119,7 +119,10 @@ func arrive(i):
 	w.cold=0.
 	w.land.sun.contact(w.land,w.xy(p),true)
 	stream(p)
-	g.notice(Stops.LIST[i][0]+"    /    8 召回摩托    E 上车    H 沿土路巡航    ·    到路牌旁按 E 盖章",5.)
+	var hint="到路牌旁按 E 盖章"
+	if post.LIST.has(i):hint="柜台 G 接岛邮"
+	if i==7:hint="塔下按 E 登塔"
+	g.notice(Stops.LIST[i][0]+"    /    8 召回摩托    E 上车    H 巡航    ·    "+hint,5.)
 
 func label(parent,text,at,size):
 	var plaque=Label3D.new()

@@ -32,6 +32,7 @@ func _init(world):
 	b=w.bastion
 	k=b.k
 	for s in [-1,1]:_span(s)
+	_overpass()
 	print("RIDGE ",blocks," curtain spans, ",towers," towers, ",snappedf(covered,.1)," m")
 
 func _span(side):
@@ -181,13 +182,69 @@ func _gate(i,heights):
 		k.part(barrier,Vector3(0,-depth*.441+depth*.285*j,0),Vector3(11.32,.33,.579),k.mats.rust)
 	gates.append({"node":barrier,"base":origin,"rise":depth+.08,"ground":q,"top":deck,"open":false})
 
+# Paired pocket doors slide into the wall. A single rising gate would
+# protrude through the patrol deck above this very deep road cutting.
+const PASS=Vector3(3418.,177.8,-1309.)
+var shutters=[]
+var gap=.0
+var unlocked=false
+func _overpass():
+	var base=140.
+	for s in [-1,1]:
+		var leaf=AnimatableBody3D.new()
+		leaf.name="CedarGateWest" if s<0 else "CedarGateEast"
+		leaf.sync_to_physics=false
+		w.root.add_child(leaf)
+		var h=184.85-base
+		var p=Vector3(0,.5*h,0)
+		k.solid(p,Vector3(12.03,h,.42),leaf)
+		k.part(leaf,p,Vector3(12.,h,.39),k.mats.steel)
+		for j in 12:
+			k.part(leaf,p+Vector3(j-5.5,0,0),Vector3(.121,h,.47),k.mats.rust)
+		for n in 9:k.part(leaf,Vector3(0,h-.57-n*2.,0),Vector3(12.,.21,.51),k.mats.plank)
+		for side in [-1,1]:
+			for kx in 7:
+				k.part(leaf,Vector3(kx*1.62-4.86,39.6,side*.274),Vector3(.91,.13,.04),k.mats.glow)
+		leaf.position=Vector3(PASS.x+s*6.,base,PASS.z)
+		shutters.append(leaf)
+	for sign_z in [-1,1]:
+		k.at(PASS-b.HOME)
+		var plaque=Vector3(0,8.89,sign_z*5.37)
+		k.b(plaque,Vector3(11.42,1.84,.32),"243539","steel")
+		k.label3("杉 岭 车 关",plaque+Vector3(0,0,.19*sign_z),.93,"ffdd9b",PI if sign_z<0 else 0.)
+	b._flush(2350)
+	k.at()
+
+func _move_shutters(t):
+	gap=t
+	for j in shutters.size():
+		var node=shutters[j]
+		node.position.x=PASS.x+(-1 if j==0 else 1)*(6.+smoothstep(.0,1.,t)*12.12)
+		node.force_update_transform()
+
+func _pass(dt,p):
+	var q=p-PASS
+	var riding=w.bike and w.bike.active
+	var approach=absf(q.x)<(43. if riding else 13.) and absf(q.z)<(78. if riding else 20.)
+	var clear=absf(q.x)<14. and absf(q.z)<9.
+	var wanted=approach and q.y<7. and not w.flight.active and not b.active
+	if clear and q.y<7. and not w.flight.active:wanted=true
+	if wanted!=unlocked:
+		unlocked=wanted
+		g.sound("metal",-8.,.63,PASS)
+	var aim=1. if wanted else .0
+	if aim!=gap:_move_shutters(move_toward(gap,aim,dt*1.63))
+
 func stop():
+	unlocked=false
+	_move_shutters(.0)
 	for door in gates:
 		door.node.position=door.base
 		door.open=false
 
 func step(dt):
 	var p=g.player.position
+	_pass(dt,p)
 	for door in gates:
 		var q=p-door.ground
 		var near=absf(q.x)<6.44 and absf(q.z)<20. and p.y<door.top-6.3

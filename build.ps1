@@ -57,5 +57,9 @@ if (-not $TestOnly) {
     foreach ($image in "star-tide.png","sun-drive.png","sun-whale.png","sun-map.png") {
         Copy-Item -LiteralPath (Join-Path $root "docs\$image") -Destination $guideImages -Force
     }
+    Copy-Item -LiteralPath (Join-Path $root "docs\日原骑行图册.html") -Destination $guideImages -Force
+    $roadPhotos = Join-Path $guideImages "roadshots"
+    New-Item -ItemType Directory -Path $roadPhotos -Force | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $root "docs\roadshots") -File -Filter "*.jpg" | Copy-Item -Destination $roadPhotos -Force
     Write-Output "Windows x86_64 build ready at $exe"
 }

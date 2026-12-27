@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 const MATERIALS=preload("res://assets/east29_traffic/road_materials.tres")
 # A single shared GRP hull, five liveries and individually actuated twin
 # motors. No runtime mesh construction is needed for a boat at a pier.
@@ -101,9 +102,9 @@ func _poll_crew(start):
 		var state=ResourceLoader.load_threaded_get_status(CREW)
 		if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
 		awaiting=false
-		if state==ResourceLoader.THREAD_LOAD_LOADED:backdrop=ResourceLoader.load_threaded_get(CREW)
+		if state==ResourceLoader.THREAD_LOAD_LOADED:backdrop=StreamJobs.take(CREW)
 	elif ResourceLoader.has_cached(CREW):backdrop=load(CREW)
-	elif start:awaiting=ResourceLoader.load_threaded_request(CREW)==OK
+	elif start:awaiting=StreamJobs.request(CREW)==OK
 
 func _crew(rig):
 	_poll_crew(true)

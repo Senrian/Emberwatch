@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 # Streaming and walkable geometry for the tidal basin and oyster village.
 # Collision is independent of the scenery stream. Even a restore on the
 # fourth flight or the far finger pontoon starts on the correct surface.
@@ -35,9 +36,9 @@ func _load(request):
 			var status=ResourceLoader.load_threaded_get_status(path)
 			if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
 			pending.erase(path)
-			if status==ResourceLoader.THREAD_LOAD_LOADED:books[path]=ResourceLoader.load_threaded_get(path)
+			if status==ResourceLoader.THREAD_LOAD_LOADED:books[path]=StreamJobs.take(path)
 		elif ResourceLoader.has_cached(path):books[path]=load(path)
-		elif request and ResourceLoader.load_threaded_request(path)==OK:pending[path]=true
+		elif request and StreamJobs.request(path)==OK:pending[path]=true
 
 func _coat(b):
 	if surfaces:return

@@ -1,4 +1,5 @@
 extends "res://scripts/east29_buildings.gd"
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 # Parcel colliders, homes and the low skyline are stable. Detailed facades,
 # interiors and typography have a smaller movable working set. A pending
 # queue is discarded on teleport so obsolete loads cannot steal the frame.
@@ -39,11 +40,11 @@ func prefetch(stream,near:bool):
 		var key=row.row[0].prefix+("_near" if near else "_mid")
 		if meshes.has(key) or waiting_meshes.has(key):continue
 		var path=DIR+key+".res"
-		if ResourceLoader.load_threaded_request(path,"Mesh")==OK:waiting_meshes[key]=path
+		if StreamJobs.request(path,"Mesh")==OK:waiting_meshes[key]=path
 
 func _mesh(key:String):
 	if waiting_meshes.has(key):
-		meshes[key]=ResourceLoader.load_threaded_get(waiting_meshes[key])
+		meshes[key]=StreamJobs.take(waiting_meshes[key])
 		waiting_meshes.erase(key)
 	return super._mesh(key)
 

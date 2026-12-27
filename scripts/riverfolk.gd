@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 # Non-combat field encounters, kept separate from the six hunted species.
 # The two rigged GLBs are Grab3D CC0 assets, simplified with gltfpack.
 # https://grab3d.com/models/animals/river-otter/
@@ -94,7 +95,7 @@ func _resource(slot:int,nearby:bool):
 		unused[slot]=.0
 		if not models[slot] and not pending[slot]:
 			if g.testing:models[slot]=load(FILES[slot])
-			else:pending[slot]=ResourceLoader.load_threaded_request(FILES[slot],"PackedScene")==OK
+			else:pending[slot]=StreamJobs.request(FILES[slot],"PackedScene")==OK
 	else:
 		unused[slot]+=.51
 		if unused[slot]>19.:models[slot]=null
@@ -103,7 +104,7 @@ func _resource(slot:int,nearby:bool):
 	if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
 	pending[slot]=false
 	if state==ResourceLoader.THREAD_LOAD_LOADED:
-		models[slot]=ResourceLoader.load_threaded_get(FILES[slot])
+		models[slot]=StreamJobs.take(FILES[slot])
 
 func _ground(p:Vector3)->Vector3:
 	return Vector3(p.x,w.height(p.x,p.z),p.z)

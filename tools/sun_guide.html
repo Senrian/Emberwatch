@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日原骑行图册 · 余烬防线</title>
+<style>
+:root{color-scheme:dark;--night:#101d22;--ink:#eae4ce;--dim:#9eb4b2;--gold:#f3bd70;--sea:#6adbc2;--line:#2d4247}
+*{box-sizing:border-box}
+body{margin:0;background:var(--night);color:var(--ink);font:15px/1.62 "Microsoft YaHei UI","PingFang SC",sans-serif}
+main{max-width:1300px;margin:auto;padding:0 clamp(14px,3.8vw,65px) 44px}
+header,nav,.row,.meta,.foot,.legend{display:flex;align-items:center;gap:12px}
+header{padding:25px 0 22px;justify-content:space-between;border-bottom:1px solid var(--line)}
+.mark{display:inline-flex;align-items:center;font-weight:700;letter-spacing:3px;gap:14px}
+.mark svg{width:36px;stroke:var(--gold);fill:none;stroke-width:2.3}
+small,.meta,.legend,footer,figcaption{color:var(--dim);font-size:13px}
+.mono,.count,.k,.eyebrow{font-family:Consolas,"Microsoft YaHei UI",monospace;font-variant-numeric:tabular-nums}
+.eyebrow{color:var(--gold);letter-spacing:2px;font-size:13px}
+button,select{font:inherit;color:inherit;background:#182b31;border:1px solid #3c555a;padding:8px 13px;cursor:pointer;border-radius:4px}
+button:hover,select:hover{border-color:var(--gold);color:var(--gold)}
+button:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.heading{display:flex;align-items:end;justify-content:space-between;padding:20px 0 22px;gap:20px}
+h1{font-family:"SimSun","Songti SC",serif;margin:0;font-size:clamp(32px,4vw,48px);letter-spacing:4px;line-height:1.25}
+.heading span{display:block;margin-top:6px;color:var(--dim)}
+.layout{display:grid;grid-template-columns:minmax(320px,.94fr) minmax(0,2fr);gap:clamp(20px,3vw,45px)}
+.atlas{position:relative;background:#184251;align-self:start;border:1px solid #3e585c}
+#chart{display:block;width:100%;height:auto}
+#chart g{cursor:pointer}
+#chart g:hover .pt,#chart g:focus-visible .pt{fill:white}
+#chart g:focus{outline:none}
+#chart text {font:600 232px "Microsoft YaHei UI",sans-serif;fill:#fff5da;paint-order:stroke;stroke:#12222b;stroke-width:71;stroke-linejoin:round}
+#chart .pt{stroke:#132127;stroke-width:46}
+#chart .number{font:700 211px Consolas,monospace;stroke:none;fill:#0f2229}
+#chart .active text:not(.number){fill:#ffd080}
+.compass{position:absolute;top:9px;right:13px;color:#f8e6c2;font:600 13px/1.2 Consolas;text-align:center}
+.scale{position:absolute;bottom:53px;left:12px;border-bottom:2px solid var(--ink);width:16.28%;font:12px/2 Consolas;text-shadow:1px 1px #000}
+.legend{justify-content:space-between;padding:10px 12px;background:#13282f;flex-wrap:wrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.cur{color:var(--gold)}
+figure{margin:0;position:relative;overflow:hidden;background:#1a333b;aspect-ratio:16/9}
+#photo{width:100%;height:100%;object-fit:cover;display:block}
+figcaption{position:absolute;bottom:14px;left:16px;padding:5px 11px;background:#0b1720dc;color:white;letter-spacing:1px}
+#nextFrame{position:absolute;bottom:14px;right:16px;background:#0b1720de;border:1px solid #e3d3a877;padding:5px 11px;font-size:13px}
+h2{font-size:clamp(26px,3vw,40px);margin:0 0 2px;line-height:1.36;letter-spacing:3px}
+section .row{justify-content:space-between;margin:18px 0 6px;flex-wrap:wrap}
+p{margin:8px 0 13px}
+#lore{color:#c5d1c9}
+#field{border-left:2px solid var(--gold);padding:2px 0 2px 16px;color:var(--ink);min-height:27px}
+#extra{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
+#distance{font-size:17px;color:var(--sea)}
+#via{font-size:14px;color:#b7caca;margin:2px 0 0}
+.seal{font-weight:600;color:#13232a;background:var(--gold);border-color:var(--gold)}
+.seal[aria-pressed=true]{background:transparent;color:var(--sea);border-color:#508c84}
+.seal:hover{color:white;background:#386257}
+nav button{line-height:1.4;min-width:39px}
+nav button:first-child,nav button:last-child{font-size:20px;padding:5px 10px}
+.foot{padding:17px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:20px 0 13px;flex-wrap:wrap;gap:20px}
+.foot span{white-space:nowrap;color:#c5d1c9}
+kbd{display:inline-block;color:#ffe0a0;background:#20343b;border:1px solid #465957;border-radius:4px;font:600 14px/1.65 Consolas,"Microsoft YaHei";padding:0 7px;margin-right:6px}
+footer{display:flex;justify-content:space-between;gap:14px}
+#stampNote{color:var(--sea)}
+@media(max-width:860px){.layout{grid-template-columns:1fr}.atlas{width:min(100%,425px);margin:auto;order:2}.heading,header{align-items:start;flex-wrap:wrap}.heading{gap:12px}.heading span{font-size:14px}.heading>div{width:100%}nav{width:100%;justify-content:space-between}nav select{flex:1}select{max-width:70vw}footer{display:block}header{padding:15px 0}.foot{gap:12px}#chart text{font-size:245px}}
+</style>
+<main>
+<header>
+<div class="mark"><svg viewBox="0 0 36 34" aria-hidden="true"><path d="M2 27L18 3l16 24H2zm7 0 9-13 9 13M18 21v11"/></svg>余烬防线 <span class="eyebrow">EMBERWATCH</span></div>
+<small>北岸联合守备队　/　远行档案　03.03</small>
+</header>
+<div class="heading">
+<div><h1>日原骑行图册</h1><span>从春汀驿出发，沿着土路去看风车、古寺与云鲸。</span></div>
+<nav aria-label="驿站切换"><button id="prev" aria-label="上一站">←</button><select id="choose" aria-label="目的地"></select><button id="next" aria-label="下一站">→</button></nav>
+</div>
+<div class="layout">
+<aside class="atlas">
+<svg id="chart" viewBox="0 0 6144 11264" aria-label="日原道路地图">
+<image href="roadshots/chart.jpg" width="6144" height="11264"/><g id="roads"></g><g id="line"></g><g id="markers"></g>
+</svg>
+<div class="compass">N<br>▲</div><div class="scale">1 km</div>
+<div class="legend"><span><i style="background:#6adbc2"></i>起点</span><span><i style="background:#f3bd70"></i>目的地</span><span>点击地图选站</span></div>
+</aside>
+<section aria-live="polite">
+<figure><img id="photo" alt=""><figcaption id="capture"></figcaption><button id="nextFrame"></button></figure>
+<div class="row"><div><div id="kicker" class="eyebrow"></div><h2 id="title"></h2></div>
+<button id="stamp" class="seal" type="button"></button></div>
+<p id="lore"></p><p id="field"></p>
+<div id="extra"><div class="row"><label>从　<select id="start" aria-label="起点"></select>　出发</label><strong id="distance"></strong></div>
+<div id="via"></div></div>
+</section></div>
+<div class="foot"><span><kbd>U</kbd>标题页直达</span><span><kbd>M</kbd><kbd>7</kbd>日原地图</span><span><kbd>空格</kbd>标记目的地</span><span><kbd>8</kbd>召车</span><span><kbd>E</kbd>上车</span><span><kbd>H</kbd>巡航</span><span><kbd>Shift</kbd>提速</span><span><kbd>空格</kbd>刹车</span></div>
+<footer><span>页内打卡只记录在本机浏览器里。游戏里需要走近印台按 E 盖章。路线里程按实测道路取整。</span><span id="stampNote"></span></footer>
+</main>
+<script>
+const {stops,edges}=/*SURVEY*/null
+const $=id=>document.getElementById(id)
+const number=i=>String(i+1).padStart(2,'0')
+const names=stops.map(s=>s[0])
+const labels=['晚星客栈','朱门与竹林','架空水道','赤壁神殿','山岗风车群','荒原金字塔','旋转星环','夜航灯塔','街角茶社','树冠萤灯','石砌剧场','海风与穹顶','山寺五层塔','风帆星轨','月廊喷泉','茶庄小院','残垣与石柱']
+const extras={0:[['post','晚星客栈柜台'],['seaway','南窑跨海桥'],['drive','环岛土路']],7:[['whale','云鲸母子'],['beacon','入夜后的灯塔']]}
+const tips={
+0:'从正门走到佟婶的柜台。E 喝菌菇汤，G 接一罐桂花蜜，骑车送往白帆商埠。',
+4:'往东是北线沙海。也可以把目标定在云帆观象台，沿中轴穿越整座岛。',
+6:'试试黄昏到达。站在石阵中心仰望，黄铜环转过夜空，能看到里面的光球。',
+7:'走到塔下外梯，按 E 上塔。注视成年云鲸约两秒，首次观察得 1 技能点。再按 E 回地面。',
+8:'季舟在遮阳棚后的柜台。E 交付桂花蜜，G 带上手绘海图，穿过内陆前往桃源渡。',
+11:'从港口向北走中轴，途经观象台、月牙泉廊、桃源渡和山巅遗城，最后到风车山坡。',
+15:'在茶庄找到阿穗。E 交付海图，G 接春茶。把茶送回春汀驿，三条线都完成可得 2 技能点。'
+}
+const instructions='走近路旁的印台按 E 盖章，再按一次读留言。第一次盖章可获得 14 个零件并恢复体力。'
+const opts=names.map((v,i)=>'<option value="'+i+'">'+number(i)+'　'+v+'</option>').join('')
+$('choose').innerHTML=$('start').innerHTML=opts
+const stars=new Set()
+try{JSON.parse(localStorage.getItem('sunroad.guide')||'[]').forEach(i=>stars.add(i))}catch{}
+let selected=7,frame=0,start=0
+const el=(tag,attributes,holder)=>{
+ const e=document.createElementNS('http://www.w3.org/2000/svg',tag)
+ for(const [key,value] of Object.entries(attributes))e.setAttribute(key,value)
+ holder.append(e)
+ return e
+}
+const svgpath=(group,edge,color,width)=>el('polyline',{points:edge[3].map(p=>p.join(',')).join(' '),stroke:color,'stroke-linejoin':'round',fill:'none','stroke-width':width},group)
+edges.forEach(edge=>svgpath($('roads'),edge,'#fff2c39c',24))
+function route(from,to){
+ const cost=stops.map(()=>Infinity),last=[],used=new Set()
+ cost[from]=0
+ while(used.size<stops.length){
+  let q=-1
+  for(let i=0;i<cost.length;i++)if(!used.has(i)&&(q===-1||cost[i]<cost[q]))q=i
+  if(q===to)break
+  used.add(q)
+  for(const e of edges){
+   const next=e[0]===q?e[1]:e[1]===q?e[0]:-1
+   if(next<0||cost[next]<=cost[q]+e[2])continue
+   cost[next]=cost[q]+e[2]
+   last[next]=[q,e]
+  }
+ }
+ const legs=[],ids=[to]
+ for(let i=to;i!==from;){legs.unshift(last[i][1]);i=last[i][0];ids.unshift(i)}
+ return {meters:cost[to],legs,ids}
+}
+function chart(){
+ $('markers').replaceChildren()
+ $('line').replaceChildren()
+ const path=route(start,selected)
+ for(const edge of path.legs)svgpath($('line'),edge,'#10222c',110)
+ for(const edge of path.legs)svgpath($('line'),edge,'#ffbf62',60)
+ $('distance').textContent=path.meters?(path.meters/1000).toFixed(2)+' 公里':'已在本站'
+ $('via').textContent=path.ids.length>1?path.ids.map(i=>names[i]).join('　→　'):'选择另一站，地图会显示推荐路线。'
+ stops.forEach(([name,x,y],i)=>{
+  const side=x>4250?-1:1
+  const box=el('g',{tabindex:0,role:'button','aria-label':name,class:i===selected?'active':''},$('markers'))
+  box.onclick=()=>select(i)
+  box.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();select(i)}}
+  if(stars.has(i))el('circle',{cx:x,cy:y,r:261,fill:'none',stroke:'#8af2db','stroke-width':32},box)
+  el('circle',{cx:x,cy:y,r:192,fill:i===selected?'#ffbf62':i===start?'#6adbc2':'#f7f2da',class:'pt'},box)
+  el('text',{x,y:y+72,'text-anchor':'middle',class:'number'},box).textContent=number(i)
+  const dy=([4,5,14].includes(i)?-365:i>=13?485:80)
+  const anchor=dy!==80?'middle':side===1?'start':'end'
+  el('text',{x:x+(dy!==80?0:side*278),y:y+dy,'text-anchor':anchor},box).textContent=name
+ })
+}
+function picture(){
+ const list=[['stop'+String(selected).padStart(2,'0'),labels[selected]],...(extras[selected]||[])]
+ const pic=list[frame%list.length]
+ $('photo').src='roadshots/'+pic[0]+'.jpg'
+ $('photo').alt=pic[1]
+ $('capture').textContent='游戏实景　/　'+pic[1]
+ $('nextFrame').hidden=list.length===1
+ $('nextFrame').textContent='换一张　'+(frame%list.length+1)+' / '+list.length
+}
+function seals(){
+ $('stamp').textContent=stars.has(selected)?'✓　已打卡':'＋　在图册打卡'
+ $('stamp').setAttribute('aria-pressed',stars.has(selected))
+ $('stampNote').textContent='图册打卡　'+stars.size+' / 17'
+}
+function select(index){
+ selected=(index+stops.length)%stops.length
+ frame=0
+ const [name,x,y,alt,note]=stops[selected]
+ $('choose').value=String(selected)
+ $('title').textContent=name
+ $('kicker').textContent='驿站 '+number(selected)+' / 17　·　海拔 '+alt+' m'
+ $('lore').textContent=note
+ $('field').textContent=tips[selected]||instructions
+ picture();seals();chart()
+}
+$('choose').onchange=e=>select(+e.target.value)
+$('start').onchange=e=>{start=+e.target.value;chart()}
+$('prev').onclick=()=>select(selected-1)
+$('next').onclick=()=>select(selected+1)
+$('nextFrame').onclick=()=>{frame++;picture()}
+$('stamp').onclick=()=>{
+ if(stars.has(selected))stars.delete(selected);else stars.add(selected)
+ try{localStorage.setItem('sunroad.guide',JSON.stringify([...stars]))}catch{}
+ seals();chart()
+}
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT')return
+ if(e.key==='ArrowLeft')select(selected-1)
+ if(e.key==='ArrowRight')select(selected+1)
+}
+select(7);frame=1;picture()
+</script>
+</html>

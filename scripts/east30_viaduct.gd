@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 # Inland high roads leading to the two frontier gates. The survey is resident
 # for navigation, plant exclusion and wheel contact. Structural details stream
 # by branch, independently of the physics mesh.
@@ -178,14 +179,14 @@ func _request(key):
 	if loading.has(key):return
 	var path=DIR+key+".res"
 	if ResourceLoader.has_cached(path):resident[key]=load(path)
-	elif ResourceLoader.load_threaded_request(path)==OK:loading[key]=path
+	elif StreamJobs.request(path)==OK:loading[key]=path
 
 func _poll():
 	for key in loading.keys():
 		var path=loading[key]
 		var state=ResourceLoader.load_threaded_get_status(path)
 		if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
-		if state==ResourceLoader.THREAD_LOAD_LOADED:resident[key]=ResourceLoader.load_threaded_get(path)
+		if state==ResourceLoader.THREAD_LOAD_LOADED:resident[key]=StreamJobs.take(path)
 		loading.erase(key)
 
 func _queue(part,q):

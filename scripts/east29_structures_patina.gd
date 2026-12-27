@@ -1,4 +1,5 @@
 extends RefCounted
+const StreamJobs=preload("res://scripts/stream_jobs.gd")
 # A regular city lot may carry one additional close-up pass. Its geometry
 # stays under the streamed Near item; detaching an interior removes both.
 const EFFECT=preload("res://scripts/east29_structures_patina.gdshader")
@@ -38,7 +39,7 @@ func _bind_mask(image:Image):
 func _request(key:String,type:String):
 	if loading.has(key):return
 	var path=ROOT+key+".res"
-	if ResourceLoader.load_threaded_request(path,type)==OK:
+	if StreamJobs.request(path,type)==OK:
 		loading[key]=path
 	else:
 		push_warning("Unable to request optional detail "+path)
@@ -47,7 +48,7 @@ func _fetch(key:String):
 	var path=loading[key]
 	if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return null
 	loading.erase(key)
-	return ResourceLoader.load_threaded_get(path)
+	return StreamJobs.take(path)
 
 func mount(parent:MeshInstance3D,prefix:String):
 	# Streaming catalogues prepare the shader during area setup. All bytes
@@ -95,7 +96,7 @@ func close():
 	# Release every threaded request, including one initiated in the last
 	# game frame. A teleport only frees nodes and never waits for a request.
 	for path in loading.values():
-		ResourceLoader.load_threaded_get(path)
+		StreamJobs.take(path)
 	loading.clear()
 	pending.clear()
 	library.clear()

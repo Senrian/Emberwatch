@@ -171,7 +171,9 @@ func build_rows(center_on_selection=true):
 
 func update_view():
 	var extent=SCOPE.size.x/zoom
-	var size=Vector2(extent,minf(SCOPE.size.y,extent*FRAME.size.y/FRAME.size.x))
+	# On an ultrawide survey, preserving the entire vertical extent on
+	# the first wheel step would re-centre the cursor's latitude.
+	var size=Vector2(extent,minf(SCOPE.size.y/sqrt(zoom),extent*FRAME.size.y/FRAME.size.x))
 	map=Rect2(Vector2(FRAME.position.x,FRAME.get_center().y-.5*size.y*FRAME.size.x/extent),Vector2(FRAME.size.x,size.y*FRAME.size.x/extent))
 	var half=size*.5
 	focus=focus.clamp(SCOPE.position+half,SCOPE.end-half)

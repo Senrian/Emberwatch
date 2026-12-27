@@ -1575,6 +1575,7 @@ func _process(d):
 
 func _exit_tree():
 	finish_checkpoint()
+	preload("res://scripts/stream_jobs.gd").finish()
 	if is_instance_valid(air_loop):air_loop.stop()
 	if frontier:
 		if frontier.east and frontier.east.atlas and frontier.east.atlas.world:frontier.east.atlas.world.free_task()
