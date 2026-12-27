@@ -136,7 +136,7 @@ func key(code):
 			if code==KEY_R:replay()
 			elif code>=KEY_1 and code<=KEY_3:answer(1+code-KEY_1)
 		return true
-	if not b.active or b.port in b.LAKE:return false
+	if not b.active or b.port in b.LAKE or b.motor():return false
 	if b._retrieving>=0:return false
 	if code==KEY_J:
 		if not lit(0):g.notice("先去雾笛屿接通引航灯，再回船上按 J")
@@ -190,7 +190,7 @@ func draw(u):
 	if race.gate>=0:
 		race.draw(u)
 		return
-	if b.active and b.port not in b.LAKE:
+	if b.active and b.port not in b.LAKE and not b.motor():
 		var hint = "1 雾笛屿    2 千帆洲    3 鲸落岬"
 		if race.at_start() and lit(0):hint = "J 穿岛试航    ·    2 / 3 继续巡航"
 		u.box(1203,31,362,79,u.BG)
@@ -224,9 +224,9 @@ func sea_chart():
 	if soundings:return soundings
 	var img = Image.create(656,191,false,Image.FORMAT_RGB8)
 	for row in img.get_height():
-		var z = roundi((1550.+(156.+2.*row-321.)/.41)*.25)+768
+		var z = roundi((1550.+(156.+2.*row-321.)/.41)*.25)+1024
 		for col in img.get_width():
-			var x = roundi(((144.+2.*col-800.)/.41)*.25)+768
+			var x = roundi(((144.+2.*col-800.)/.41)*.25)+1024
 			var cell = z*w.land.SIDE+x
 			var h = w.land.data[cell]-Isles.WATER
 			var colour: Color
@@ -269,7 +269,7 @@ func draw_chart(u):
 		u.txt(str(i+1),pt.x,pt.y+7,20,colour,u.nums,1)
 		u.txt(Isles.NAMES[i],pt.x,pt.y-40,18,u.WHITE,u.cn,1)
 		var x = 144+442*i
-		var sail = b.active and b.port not in b.LAKE
+		var sail = b.active and b.port not in b.LAKE and not b.motor()
 		var label = ("巡航至" if sail else "前往")+Isles.NAMES[i]+("    ·    已点亮" if lit(i) else "    ·    待修复")
 		u.btn("wild_light_"+str(i),label,x,557,427,62,false,str(i+1),19)
 	u.box(166,471,159,48,u.BG)
@@ -290,7 +290,7 @@ func choose(i):
 	if race.gate>=0 or b._retrieving>=0:
 		g.notice("请先结束试航或打捞")
 		return
-	if b.active and b.port not in b.LAKE:
+	if b.active and b.port not in b.LAKE and not b.motor():
 		g.menu("")
 		b._set_course(Isles.FIRST+i)
 	else:w.travel(Isles.FIRST+i)

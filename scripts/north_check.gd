@@ -369,9 +369,17 @@ func tests():
 	await frames(5)
 	g.cheats=[true,true,true,true,false]
 	g.action("rush")
-	ok(g.swarm.live.size()>1,"field horde")
+	var reserved=w.threat.strength()
+	ok(reserved>1 and not g.swarm.arrivals.is_empty(),"field horde queues on reload")
+	var outside=true
+	for pending in g.swarm.arrivals:
+		if w.relay.safe(pending.pos,4.) or w.hearth.protected(pending.pos):outside=false
+	ok(outside,"field horde reserves outside shelter")
+	await frames(5)
+	ok(g.swarm.live.size()>1 and g.swarm.live.size()<=6,"field horde arrives over multiple frames")
 	g.action("clear")
-	ok(g.swarm.live.is_empty(),"horde purge")
+	await frames(3)
+	ok(w.threat.strength()==0,"horde purge includes pending arrivals")
 	w.travel(1)
 	g.player.position=Vector3(349,.05,-42)
 	g.yaw=0.

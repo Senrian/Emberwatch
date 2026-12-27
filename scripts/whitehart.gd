@@ -105,6 +105,8 @@ func watercourse(first,last):
 	root.add_child(mesh)
 
 func wet_level(p):
+	if p.x<.0 and p.z>4096.:return land.ibera.water_at(p.x,p.z)
+	if p.x>4096. and p.z< -1024.:return land.marches.water_at(p.x,p.z)
 	if not land.sector.has_point(Vector2(p.x,p.z)):return -8.
 	var fields=land.stream_sample(p.x,p.z)
 	if fields.x>.38 or fields.y< -8.:return -8.

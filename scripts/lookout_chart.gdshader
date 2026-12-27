@@ -11,7 +11,7 @@ void fragment(){
 	vec2 anchor=vec2(.623,.487);
 	vec2 p=(paper-anchor)*vec2(1470.,1030.)+vec2(-1368.,104.);
 	vec2 local=(p+vec2(1792.5,256.5))/vec2(1025.,769.);
-	float h=texture(elevation,(p+vec2(3074.))/6148.).r;
+	float h=texture(elevation,(p+vec2(4098.))/8196.).r;
 	vec4 valley=texture(basin,local);
 	float low=min(min(local.x,local.y),min(1.-local.x,1.-local.y));
 	float hill=mix(h,valley.r,smoothstep(.0,.035,low));

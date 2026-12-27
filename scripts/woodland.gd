@@ -23,6 +23,9 @@ var last_sun=Vector4.ZERO
 var stands={}
 var skyline={}
 var crown_bin={}
+var crown_queue=[]
+var stale_grass={}
+var detail_frame=-1
 var grove_center=Vector2i(999,999)
 var climates=[]
 var last_climate=Vector3(-1,-1,-1)
@@ -207,6 +210,8 @@ func make_groves():
 	# historic draw, before assembling near and distant representations.
 	preload("res://scripts/westalpine.gd").seed_hills(self)
 	preload("res://scripts/south_woods.gd").seed_hills(self)
+	_seed_highroad()
+	_seed_rim()
 	# Tall and low tree representations are binned separately. Only the
 	# handful of 64 m patches around the player need actual branches.
 	for key in batches:
@@ -242,7 +247,7 @@ func add(id,pos,s,extension:bool=false):
 		stretch*=Vector3(spread,rise,spread)
 	var b=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled_local(stretch)
 	# The survey can reserve new water without re-rolling unrelated groves.
-	if not extension and (pos.x< -1984. or pos.z>=2032.):return
+	if not extension and (pos.x< -1984. or pos.z>=2032. or pos.z< -2048. or pos.x>2048.):return
 	if env.has_method("apron") and env.apron(pos.x,pos.z):return
 	if river and env.stream_at(pos.x,pos.z):return
 	if pos.x>=-1100. and pos.x<=-1068. and pos.z>=320. and pos.z<=365.:return
@@ -253,6 +258,12 @@ func add(id,pos,s,extension:bool=false):
 	# Keep the lighthouse cliff strata clear of the two floating moss clusters.
 	if id==5 and pos.x>1510. and pos.x<1640. and pos.z>958. and pos.z<1004.:
 		if pos.y>0. and pos.y<41. and env.slope(pos.x,pos.z).y<.56:return
+	if id>=4 and pos.y>45.:
+		# Orange coastal granite belongs at the foot of the mountain. On
+		# a steep snowy face the uphill half of a boulder all but disappears.
+		var face=env.slope(pos.x,pos.z)
+		if face.y<.658 or (id==4 and pos.z< -1320. and face.y<.84):return
+		pos.y-=s*(.12+(1.-face.y)*.28)
 	var p=pos-Vector3.UP*s*(.17 if id<4 else .16)
 	if id<4:
 		var close=Vector2i(floori(pos.x/TREE_GRID),floori(pos.z/TREE_GRID))
@@ -272,27 +283,35 @@ func add(id,pos,s,extension:bool=false):
 		near[tile].append([pos,s,id==4])
 	visited+=1
 
-func _trees(pos:Vector3):
+func _trees(pos:Vector3,can_stream:bool):
 	var cell=Vector2i(floori(pos.x/TREE_GRID),floori(pos.z/TREE_GRID))
-	if cell==grove_center:return
-	grove_center=cell
-	for key in crown_bin.keys():
-		if absi(key.x-cell.x)>2 or absi(key.y-cell.y)>2:
-			crown_bin[key].queue_free()
-			crown_bin.erase(key)
-	for i in range(-2,3):
-		for j in range(-2,3):
-			var q=cell+Vector2i(i,j)
-			if not stands.has(q) or crown_bin.has(q):continue
-			var layer=Node3D.new()
-			crown_bin[q]=layer
-			root.add_child(layer)
-			for id in 4:
-				draw_field(crowns[id],stands[q][id],_origin(q,TREE_GRID),0,161,true,layer)
-			var at=_origin(q,TREE_GRID)
-			var scrub=detail.fringe(q,at,stands[q])
-			for id in scrub:
-				draw_field(detail.kit.meshes[id],scrub[id][0],at,0,155,true,layer,scrub[id][1])
+	if cell!=grove_center:
+		grove_center=cell
+		crown_queue.clear()
+		for key in crown_bin.keys():
+			if absi(key.x-cell.x)>2 or absi(key.y-cell.y)>2:
+				crown_bin[key].queue_free()
+				crown_bin.erase(key)
+		for i in range(-2,3):
+			for j in range(-2,3):
+				var q=cell+Vector2i(i,j)
+				if stands.has(q) and not crown_bin.has(q):crown_queue.append(q)
+		var player=Vector2(pos.x,pos.z)
+		crown_queue.sort_custom(func(a,b):
+			return (Vector2(a)*TREE_GRID+Vector2(32,32)).distance_squared_to(player)<(Vector2(b)*TREE_GRID+Vector2(32,32)).distance_squared_to(player))
+	# The far canopy is already visible. Replace the nearest patch first,
+	# even on diagonal crossings, and leave physics to the independent grid.
+	if not can_stream or crown_queue.is_empty():return
+	var q=crown_queue.pop_front()
+	var at=_origin(q,TREE_GRID)
+	var layer=Node3D.new()
+	crown_bin[q]=layer
+	root.add_child(layer)
+	for id in 4:
+		draw_field(crowns[id],stands[q][id],at,0,161,true,layer)
+	var scrub=detail.fringe(q,at,stands[q])
+	for id in scrub:
+		draw_field(detail.kit.meshes[id],scrub[id][0],at,0,155,true,layer,scrub[id][1])
 
 func _weather():
 	if not quality:
@@ -339,10 +358,12 @@ func _set_quality():
 	shade_root.visible=not quality
 	detail.kit.set_quality(quality)
 	for mat in climates:mat.set_shader_parameter("tree_range",63. if quality else 93.)
-	for batch in [grass_bin,crown_bin]:
-		for layer in batch.values():layer.queue_free()
-		batch.clear()
-	grove_center=Vector2i(999,999)
+	# The stems and saplings have identical placement in both presets.
+	# Keep them, and swap each grass tile only once its replacement is ready.
+	for layer in crown_bin.values():
+		for node in layer.get_children():node.lod_bias=.61 if quality else .88
+	stale_grass.clear()
+	for tile in grass_bin:stale_grass[tile]=true
 	center=Vector2i(999,999)
 	pending.clear()
 	partial={}
@@ -382,7 +403,11 @@ func step(pos,high):
 	elif detail.lodge.is_finite():refresh_lodge(detail.lodge)
 	if env.g.fast!=quality:_set_quality()
 	_weather()
-	_trees(pos)
+	# Multiple physics ticks can run before a single draw on a slow GPU.
+	var frame=Engine.get_process_frames()
+	var can_stream=frame!=detail_frame
+	detail_frame=frame
+	_trees(pos,can_stream)
 	if high:
 		if center.x==999:return
 		pending.clear()
@@ -392,7 +417,7 @@ func step(pos,high):
 	var cell=Vector2i(floori(pos.x/24.),floori(pos.z/24.))
 	detail.walk(pos)
 	if cell==center:
-		if not pending.is_empty():_fill(3 if warming else 1)
+		if can_stream and not pending.is_empty():_fill(2 if warming else 1)
 		return
 	warming=absi(cell.x-center.x)>1 or absi(cell.y-center.y)>1
 	band=0
@@ -404,6 +429,7 @@ func step(pos,high):
 			if abs(key.x-cell.x)>2 or abs(key.y-cell.y)>2:
 				dict[key].queue_free()
 				dict.erase(key)
+				stale_grass.erase(key)
 	for node in grass_bin.values():node.visible=true
 	for i in range(-2,3):
 		for j in range(-2,3):
@@ -418,15 +444,15 @@ func step(pos,high):
 					cs.position=item[0]+Vector3.UP*item[1]*(.21 if item[2] else 2.89)
 					cs.scale=Vector3.ONE*item[1]
 					body.add_child(cs)
-			if not grass_bin.has(q):pending.append(q)
+			if not grass_bin.has(q) or stale_grass.has(q):pending.append(q)
 	var player=Vector2(pos.x,pos.z)
 	pending.sort_custom(func(a,b):
 		return (Vector2(a)*24.+Vector2(12.,12.)).distance_squared_to(player)<(Vector2(b)*24.+Vector2(12.,12.)).distance_squared_to(player))
-	_fill(12 if warming else 1)
+	if can_stream:_fill(3 if warming and not grass_bin.has(cell) else 1)
 
 func _fill(count:int):
-	# Only commit a finished layer. On foot, spread one tile across three
-	# frames. Fast travel builds the four closest tiles before the first draw.
+	# Finish just the arrival tile on a long jump. Collisions for the full
+	# 5x5 neighbourhood are always built immediately in step().
 	for i in count:
 		if pending.is_empty():return
 		var tile=pending.front()
@@ -438,6 +464,10 @@ func _fill(count:int):
 		pending.pop_front()
 		var origin=_origin(tile,24)
 		var layer=Node3D.new()
+		if grass_bin.has(tile):
+			grass_bin[tile].visible=false
+			grass_bin[tile].queue_free()
+		stale_grass.erase(tile)
 		grass_bin[tile]=layer
 		root.add_child(layer)
 		for id in groups:
@@ -445,3 +475,65 @@ func _fill(count:int):
 			var cast=id==detail.kit.LOG
 			var stop=64. if id==detail.kit.GRASS else (58. if id<=detail.kit.SEDGE else 49.)
 			draw_field(detail.kit.meshes[id],data[0],origin,0,stop,cast,layer,data[1])
+
+func _seed_highroad():
+	# Private stream after existing surveys. Keep the old tree layout intact.
+	var local=RandomNumberGenerator.new()
+	local.seed=29471
+	for i in 47800:
+		var x=local.randf_range(-3040.,3040.) if i<25200 else local.randf_range(2050.,3040.)
+		var z=local.randf_range(-3040.,-2049.) if i<25200 else local.randf_range(-2048.,3040.)
+		if absf(z+2832.)<140. and Vector2((x-632.)/1.84,z+2832.).length()<138.:continue
+		var h=env.height(x,z)
+		if h< -7.5 or env.trail(x,z)<8.6:continue
+		var rock=h>375. or h< -3. or env.slope(x,z).y<.78
+		var cover=env.noise.get_noise_2d(x,z)*.72+env.noise.get_noise_2d(z*3.,x*3.)*.34
+		if rock:
+			if local.randf()<.81:continue
+			add(6 if h< -3. else 4,Vector3(x,h,z),local.randf_range(1.3,6.1),true)
+		elif cover>local.randf_range(-.24,.48):
+			var kind=3 if z< -1170. or h>210. else (2 if z< -345. else 1)
+			if z>1742. and z<1804. and absf(x-(2627.-.32*(z-1733.)))<9.5:continue
+			if z>100. and z<956. and h>20. and absf(x-2496.)<109.:continue
+			add(kind,Vector3(x,h,z),local.randf_range(.48,1.15),true)
+
+func _seed_rim():
+	# Vary the canopy limit by exposure and by region. A separate sequence
+	# avoids moving trees in existing journeys. Do not cover the spring pools
+	# or the dawn view towards the braided channel off the island.
+	var stream=RandomNumberGenerator.new()
+	stream.seed=290392
+	var field=FastNoiseLite.new()
+	field.seed=89732
+	field.frequency=.0048
+	for index in 85600:
+		var x=stream.randf_range(-4072.,4072.)
+		var z=stream.randf_range(-4072.,-3040.)
+		if index>=30300:
+			x=stream.randf_range(3040.,4072.)*(1. if index%2 else -1.)
+			z=stream.randf_range(-3039.,3630.)
+		if index>=77400:
+			x=stream.randf_range(-3040.,3040.)
+			z=stream.randf_range(3040.,4072.)
+		var p=Vector2(x,z)
+		var h=env.height(x,z)
+		if h< -7.3 or env.trail(x,z)<6.83:continue
+		if p.distance_squared_to(Vector2(-3660.,1037.))<37.*37.:continue
+		if p.distance_squared_to(Vector2(3504.,-848.))<179.*179.:continue
+		if z>3510. and absf(x+1480.)<205.:continue
+		var fleck=field.get_noise_2d(x,z)
+		var soil=field.get_noise_2d(z*2.87,x*2.87)
+		var needles=field.get_noise_2d(x*.342,z*.342)
+		var line=367.+43.*needles+12.*soil
+		var up=env.slope(x,z).y
+		if h>line or up<.709 or h< -2.8:
+			if h>500. or stream.randf()>.173:continue
+			var stone=6 if h< -2. else 4
+			add(stone,Vector3(x,h,z),stream.randf_range(.74,3.14)*(1.+maxf(.0,.99-up)),true)
+			continue
+		var growth=clampf(1.02-.23*absf(soil)-.72*smoothstep(line-50.,line,h),.24,1.)
+		if fleck*.79+soil*.47+needles*.37<stream.randf_range(-.379,.389):continue
+		var kind=3 if z< -1170. or h>246. else (0 if h>119. or z< -512. else 1)
+		if z>2600.:kind=2 if fleck>.27 else 1
+		elif kind in [0,1] and needles>.035 and z>220.:kind=2
+		add(kind,Vector3(x,h,z),stream.randf_range(.57,1.42)*growth,true)

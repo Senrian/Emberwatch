@@ -114,11 +114,17 @@ func wall(i):
 		k.solid(Vector3(s*43,2.32,0),Vector3(77,4.64,4.8))
 		for j in range(6,81,6):
 			k.b(Vector3(s*j,2.48,2.34),Vector3(0.78,4.96,0.64),"62635d","wall")
-			k.b(Vector3(s*j,5.12,2.27),Vector3(0.17,1.05,0.17),"363935","steel")
+			if i!=0 or s>0 or j not in [36,42]:k.b(Vector3(s*j,5.12,2.27),Vector3(0.17,1.05,0.17),"363935","steel")
 			k.b(Vector3(s*j,5.12,-2.27),Vector3(0.16,1.05,0.16),"363935","steel")
 		for j in [-2.27,2.27]:
-			k.b(Vector3(43*s,5.57,j),Vector3(75,0.1,0.11),"b17a39","steel")
-			k.b(Vector3(43*s,5.12,j),Vector3(75,0.06,0.07),"444440","steel")
+			# The patrol bridge to the northern refuge uses the opening
+			# between the last two vertical posts on the inner rail.
+			var runs=[[5.5,80.5]]
+			if i==0 and s<0 and j>0.:runs=[[5.5,35.5],[44.5,80.5]]
+			for span in runs:
+				var mid=s*(span[0]+span[1])*.5
+				k.b(Vector3(mid,5.57,j),Vector3(span[1]-span[0],0.1,0.11),"b17a39","steel")
+				k.b(Vector3(mid,5.12,j),Vector3(span[1]-span[0],0.06,0.07),"444440","steel")
 		k.b(Vector3(s*43,4.92,-2.24),Vector3(77,0.56,0.37),"a69b87","wall")
 		k.b(Vector3(s*43,4.12,2.425),Vector3(77,0.28,0.045),"b58432")
 		k.b(Vector3(s*5.14,2.32,0),Vector3(1.11,4.64,5.4),"494e50","rust")

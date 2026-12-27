@@ -2,9 +2,10 @@ extends RefCounted
 # Local -Z always points down the take-off roll. West field lands towards the
 # mountain and departs into the valley, as the northern end is a short shelf.
 const FIRST=31
-const CENTRES=[Vector3(-1112,75,2504),Vector3(-2312,328,-1368),Vector3(-792,132,-1080),Vector3(1824,39,212)]
-const HEADINGS=[-PI*.5,PI,PI*.5,PI]
-const TITLES=["潮风机场","云岭机场","雪原机场","东湾机场"]
+const Field=preload("res://scripts/east30_airfield.gd")
+const CENTRES=[Vector3(-1112,75,2504),Vector3(-2312,328,-1368),Vector3(-792,132,-1080),Vector3(1824,39,212),Vector3(5630,2.55,1812),Vector3(9866,181,-1844),Vector3(-1112,2.65,6608)]
+const HEADINGS=[-PI*.5,PI,PI*.5,PI,.0,-PI*.5,PI*.5]
+const TITLES=["潮风机场","云岭机场","雪原机场","东湾机场","澄湾机场","白帆水上机场","西屿机场"]
 const COATS=["45776c","995638","617985","416392"]
 const NUMBERS=["09","18","27","18"]
 var w
@@ -16,15 +17,29 @@ var clock=0.
 var origin=-1
 var in_flight=false
 var visits=0
+const EAST_IDS=Field.EAST_IDS
+const EAST_MAP=[Vector2(5630,1812),Vector2(9728,-1932),Vector2(-1112,6608)]
+var choice=-1
+var ports
+var parcels=preload("res://scripts/east30_air_mail.gd").new()
+
+func pick(id:int):
+	if id in EAST_IDS:id=4+EAST_IDS.find(id)
+	choice=id if id in [4,5,6] else -1
 
 static func entry(i):return i>=FIRST and i<FIRST+4
 
 static func frame(i):
 	return Transform3D(Basis(Vector3.UP,HEADINGS[i]),CENTRES[i])
 
-static func park(i):return frame(i)*Vector3(0,.05,138.)
+static func park(i):
+	if i==4:return Vector3(5630,2.55,1982)
+	if i==5:return Field.MOORING
+	if i==6:return Field.ISLE_BAY
+	return frame(i)*Vector3(0,.05,138.)
 
 static func field(p):
+	if p.x>4096. or p.z>4096.:return Field.runway(p)
 	for i in 4:
 		var delta=p-CENTRES[i]
 		if absf(delta.y)>4. or delta.length_squared()>246.*246.:continue
@@ -33,6 +48,7 @@ static func field(p):
 	return -1
 
 static func reserved_area(x,z,margin=0.):
+	if x>4096. or z>4096.:return Field.reserved(x,z,margin)
 	# Inline the two rotations on this path, used by the tree sampler.
 	for i in 4:
 		var u=absf(x-CENTRES[i].x)
@@ -49,6 +65,8 @@ func _init(world):
 	g=w.g
 	k=w.places.k
 	for i in 4:_build(i)
+	ports=preload("res://scripts/east30_airports.gd").new(world)
+	stations.append_array(ports.desk)
 
 func _build(i):
 	k.at(CENTRES[i],HEADINGS[i])
@@ -133,45 +151,63 @@ func _build(i):
 	winds.append(mast)
 	k.flush()
 
-func state():return {"marks":visits,"origin":origin,"airborne":in_flight}
+func state():return {"marks":visits,"origin":origin,"airborne":in_flight,"choice":choice,"mail":parcels.state()}
 
 func restore(data):
-	visits=clampi(data.get("marks",0),0,15)
-	origin=clampi(data.get("origin",-1),-1,4)
+	pick(int(data.get("choice",-1)))
+	parcels.restore(self,data.get("mail",{}))
+	visits=clampi(data.get("marks",0),0,127)
+	origin=clampi(data.get("origin",-1),-1,7)
+	if origin==4 and not data.has("choice"):origin=7
 	in_flight=bool(data.get("airborne",false)) and w.flight.active and not w.flight.grounded
 
 func stop():
+	parcels.reset_trip()
 	origin=-1
 	in_flight=false
 
 func dispatch(i):
 	stop()
+	pick(i if i>=4 else -1)
+	if parcels.stage==1 and parcels.start==i:pick(parcels.end)
 	w.flight.recall(park(i),HEADINGS[i])
 	g.sound("ping",-11,.84)
 	g.notice(TITLES[i]+"    /    E 登机   ·   W 起飞   ·   M 选机场后 G 自动着陆",5.)
 
 func arrival(i):
+	if i in EAST_IDS:i=4+EAST_IDS.find(i)
 	dispatch(i)
+	if i>=4:
+		if i==6:return {"pos":park(i)+Vector3(.42,.25,-4.12),"yaw":PI,"pitch":-.084}
+		return {"pos":park(i)+Vector3(-4.12,.25,.42) if i==4 else Vector3(9728,181.91,-1848.),"yaw":-1.48 if i==4 else PI,"pitch":-.084}
 	var tr=frame(i)
-	return {"pos":tr*Vector3(-4.12,.25,138.42),"yaw":HEADINGS[i]-1.46,"pitch":.02}
+	return {"pos":tr*Vector3(-4.12,.25,138.42),"yaw":HEADINGS[i]-[.53,2.482,.45,2.331][i],"pitch":.018}
 
 func desk():
+	var p=g.player.position
+	if p.x>4096. or p.z>4096.:return ports.select(p)
 	for i in 4:
 		if g.player.position.distance_squared_to(stations[i])<8.78:return i
 	return -1
 
 func prompt():
-	return "呼叫海燕 709 到跑道    ·    在跑道中线登机" if desk()>=0 else ""
+	var id=desk()
+	if id>=ports.SERVICE:return parcels.prompt(self,id-ports.SERVICE+4)
+	if id==5:return "呼叫水上飞机    ·    沿栈桥到尽头登机"
+	return "呼叫海燕 709 到跑道    ·    在跑道中线登机" if id>=0 else ""
 
 func interact():
 	var i=desk()
 	if i<0:return false
+	if i>=ports.SERVICE:return parcels.interact(self,i-ports.SERVICE+4)
 	dispatch(i)
 	g.save()
 	return true
 
 func step(dt):
 	clock+=dt
+	ports.step(dt,clock)
+	parcels.step(self,dt)
 	var p=g.player.position
 	for i in 4:
 		var mast=winds[i]
@@ -193,13 +229,13 @@ func step(dt):
 		in_flight=true
 		return
 	var strip=field(f.pos)
-	if strip<0 and absf(f.pos.x-330.)<=16. and absf(f.pos.z)<192.:strip=4
-	if in_flight and strip>=0 and origin>=0 and strip!=origin and strip<4:
+	if strip<0 and absf(f.pos.x-330.)<=16. and absf(f.pos.z)<192.:strip=7
+	if in_flight and strip>=0 and origin>=0 and strip!=origin and strip<7:
 		if (visits&(1<<strip))==0:
 			visits|=1<<strip
 			g.scrap+=28
 			g.points(80)
-			g.warning("航邮妥投    /    "+TITLES[strip]+"    ·    零件 +28   经验 +80")
+			g.warning(("首次通航" if strip>=4 else "航邮妥投")+"    /    "+TITLES[strip]+"    ·    零件 +28   经验 +80")
 			g.save()
 	in_flight=false
 	origin=strip

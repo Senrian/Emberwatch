@@ -482,7 +482,9 @@ func _populate():
 	if encounter>=4 and last_pack.distance_to(p)<37. and local>=5:return
 	var facing=-g.cam.global_basis.z
 	var angle=atan2(facing.x,facing.z)
-	var want_predator=hostiles==0 and (encounter==2 or (encounter>2 and rng.randf()<(.7 if p.z< -840. else .32)))
+	var wild=preload("res://scripts/regional_threat.gd")
+	var risk=wild.outer(Vector2(p.x,p.z),world.land.night>.36)
+	var want_predator=hostiles==0 and encounter>=2 and (risk>=3 and encounter==2 or rng.randf()<wild.PACKS[risk])
 	var first=encounter==0
 	var center=null
 	for attempt in 20:

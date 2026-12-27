@@ -4,7 +4,7 @@ extends RefCounted
 const Kit=preload("res://scripts/understory_meshes.gd")
 const Alpine=preload("res://scripts/westalpine.gd")
 const SIZE=24
-const WIDTH=1537
+const WIDTH=2049
 var land
 var kit
 var roots_mesh:int
@@ -59,7 +59,8 @@ func _clearings(center:Vector2,radius:float):
 				exclusions.append(r)
 
 func _reserved(x:float,z:float)->bool:
-	if absf(x)>3070. or absf(z)>3070.:return true
+	if absf(z+2832.)<140. and Vector2((x-632.)/1.84,z+2832.).length()<138.:return true
+	if absf(x)>4094. or absf(z)>4094.:return true
 	if airfields and land.apron(x,z):return true
 	if absf(x)<232. and absf(z)<232.:return true
 	if x>303. and x<357. and absf(z)<220.:return true
@@ -78,11 +79,11 @@ func _outside(x:float,z:float)->bool:
 	return true
 
 func _surface(x:float,z:float)->Vector3:
-	if absf(x)>3070. or absf(z)>3070.:return Vector3(.0,-98.,.0)
+	if absf(x)>4094. or absf(z)>4094.:return Vector3(.0,-98.,.0)
 	# (dh/dx, y, dh/dz) for the matching triangle, including the 1 m river survey.
 	if sector.has_point(Vector2(x,z)):
 		return _triangle(fine,columns,x-sector.position.x,z-sector.position.y,1.)
-	return _triangle(grid,WIDTH,x*.25+768.,z*.25+768.,.25)
+	return _triangle(grid,WIDTH,x*.25+1024.,z*.25+1024.,.25)
 
 func _triangle(samples:PackedFloat32Array,stride:int,a:float,b:float,unit:float)->Vector3:
 	var i=int(b)*stride+int(a)
@@ -176,9 +177,11 @@ func _debris(tile:Vector2i,roots:Array):
 				_plant(leaves,mid.x,mid.z,t,span,1.,c,0.)
 
 func cover(tile:Vector2i,roots:Array,band:int,partial:Dictionary):
+	var hamlets=land.world.get("hamlets")
+	var paths=hamlets.paths if hamlets else null
 	origin=Vector3(tile.x*SIZE+12.,0.,tile.y*SIZE+12.)
 	groups=partial
-	if origin.x>2300. or origin.z< -2300. or origin.x< -3088. or origin.z>3088.:return groups
+	if maxf(absf(origin.x),absf(origin.z))>4112.:return groups
 	if absf(origin.x)<220 and absf(origin.z)<220:return groups
 	if absf(origin.x-648.)<=30. and absf(origin.z+1560.)<=30.:return groups
 	if absf(origin.x)<572. and origin.z< -1257. and origin.z> -1570.:return groups
@@ -199,13 +202,14 @@ func cover(tile:Vector2i,roots:Array,band:int,partial:Dictionary):
 		if x< -2528. and Alpine.water_bounds(x,z) and t.y<72.023:continue
 		var gradient=t.x*t.x+t.z*t.z
 		if gradient>.52:continue
-		var ix=x*.25+768.
-		var iz=z*.25+768.
+		var ix=x*.25+1024.
+		var iz=z*.25+1024.
 		var j=int(iz)*WIDTH+int(ix)
 		var a=ix-floorf(ix)
 		var b=iz-floorf(iz)
 		var trail=.25*lerpf(lerpf(roads[j],roads[j+1],a),lerpf(roads[j+WIDTH],roads[j+WIDTH+1],a),b)
 		if trail<4.2 or roads[roundi(iz)*WIDTH+roundi(ix)]<16:continue
+		if paths and paths.worn(x,z):continue
 		var patch=noise.get_noise_2d(x*14.1,z*14.1)
 		var winter=_snow(t.y+patch*7.,z,x)
 		var density=smoothstep(-.64,-.15,patch)*(1.-smoothstep(.06,.53,gradient))

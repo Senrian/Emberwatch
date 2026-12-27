@@ -1,17 +1,27 @@
 extends RefCounted
 const Bounds=preload("res://scripts/range_limits.gd")
 
-# Mistral 17. All berths share a hull and rig. Each voyage starts over
+# Mistral 17 and the inshore netters. Every voyage starts over
 # a navigable sounding with a gangway five metres west of the vessel.
 const DIR="res://assets/aviation/"
 const WATER=-8.0
 const Isles=preload("res://scripts/light_isles.gd")
+const Hydro=preload("res://scripts/east29_traffic_hydro.gd")
+const Cutter=preload("res://scripts/east29_traffic_cutter.gd")
+const Nets=preload("res://scripts/east29_traffic_nets.gd")
+var hydro
+var watch=preload("res://scripts/east29_traffic_watch.gd").new()
+var basin=preload("res://scripts/east29_traffic_basin.gd").new()
+var cutter
+var fishery
+var echo=preload("res://scripts/east29_traffic_echo.gd").new()
+var flotilla=preload("res://scripts/east29_traffic_flotilla.gd").new()
 var BERTHS={
 	4:Vector3(1285,-8,209),
 	7:Vector3(-535,-8,1251),
 	17:Vector3(1125,-8,620),
 	18:Vector3(-1115,-8,1877),
-	16:Vector3(1385,-8,1840)}.merged(Isles.BERTHS)
+	16:Vector3(1385,-8,1840)}.merged(Isles.BERTHS).merged(Hydro.BERTHS)
 const LAKE=[4,17]
 const SEA=[7,18,16]
 const PEGS=[
@@ -136,6 +146,9 @@ void fragment(){
 	BACKLIGHT=ALBEDO*.37;
 }
 """
+	hydro=Hydro.new()
+	cutter=Cutter.new(world,hydro)
+	fishery=Nets.new(world,cutter)
 	_assemble()
 	_make_wake()
 	_make_audio()
@@ -148,6 +161,10 @@ func _assemble():
 	var pennant=ShaderMaterial.new()
 	pennant.shader=_flag_shader
 	for n in BERTHS:
+		if n in Hydro.BERTHS:
+			fleet[n]=cutter.assemble(world.root,n)
+			_nodes[n]={}
+			continue
 		var vessel=pack.instantiate()
 		world.root.add_child(vessel)
 		vessel.name="Mistral"+str(n)
@@ -203,6 +220,14 @@ func _make_audio():
 		world.root.add_child(speaker)
 		_sounds[code]=speaker
 
+	for name in ["idle","rev"]:
+		var motor_sound=AudioStreamPlayer.new()
+		motor_sound.stream=load("res://assets/touring/"+name+".ogg").duplicate()
+		motor_sound.stream.loop=true
+		motor_sound.volume_db=-52.
+		world.root.add_child(motor_sound)
+		_sounds[name]=motor_sound
+
 func set_paused(on):
 	for source in _sounds.values():source.stream_paused=on
 
@@ -219,6 +244,12 @@ func _run_audio(dt):
 	_sounds.waves.pitch_scale=.85+rate*.42
 	_sounds.timber.pitch_scale=.93+rate*.14
 	_sounds.slip.pitch_scale=.73+rate*.2
+	if motor():
+		strengths.idle=-31.-rate*11.
+		strengths.rev=-43.+rate*20.
+		strengths.timber-=8.
+		_sounds.idle.pitch_scale=.666+.334*rate
+		_sounds.rev.pitch_scale=.573+.477*rate+sin(_clock*3.23)*.021
 	for key in strengths:
 		var a=_sounds[key]
 		if not a.playing:a.play()
@@ -304,8 +335,22 @@ func _nearest(p):
 			best=d
 	return n
 
+func motor():
+	return port in Hydro.BERTHS
+
+func prompt():
+	var office=watch.office(self)
+	if office:return watch.prompt(office)
+	if _nearest(g.player.position) in Hydro.BERTHS:return "E    驾驶近海渔艇    /    Y    栈桥抛竿"
+	return "E    驾驶帆船    /    Y    抛竿钓鱼"
+
+func _pin():
+	if motor() and world.get("east") and world.east.get("atlas"):return int(world.east.atlas.destination)
+	return int(world.selected)
+
 func nearby():
 	if active or not world.enabled:return false
+	if watch.office(self):return true
 	var p=g.player.position
 	var i=_nearest(p)
 	return p.distance_to(BERTHS[i]+Vector3.UP*1.27)<6.8
@@ -328,7 +373,7 @@ func _entry():
 	_closest=_nearest(pos)
 	_wind()
 	_alert=0
-	_last_pin=int(world.selected)
+	_last_pin=_pin()
 	_lockout=0
 	_auto_stop=false
 	_bridge.visible=true
@@ -355,6 +400,11 @@ func _release():
 	for plume in _spray:plume.emitting=false
 	_wake_history.clear()
 	_abort_hoist()
+	fishery.reset()
+	flotilla.reset()
+	watch.reset()
+	echo.clear()
+	cutter.hide_hands()
 
 func _reset_look():
 	_head=Vector2.ZERO
@@ -364,7 +414,7 @@ func _reset_look():
 func _begin(n):
 	port=n
 	pos=BERTHS[port]
-	yaw=PI
+	yaw=Hydro.home_yaw(port)
 	speed=0
 	reef=0
 	anchored=true
@@ -376,16 +426,20 @@ func _begin(n):
 	_clear_course()
 	_entry()
 	_sound_bell()
+	if motor():
+		g.notice(Cutter.IDENTITY[port][0]+"号    ·    W 出港    /    M 标记码头，Q 巡航    /    F 寻鱼",4.25)
+		return
 	g.notice("海风 17    ·    W 扬帆出港    /    M 选择水域内另一座码头，Q 自动航行",4.25)
 
 func _disembark(n):
 	var trip=port!=n
 	var source=port
 	var journey=_total_journey
+	var freight=flotilla.deliver(self,n)
 	_release()
 	port=n
 	pos=BERTHS[n]
-	yaw=PI
+	yaw=Hydro.home_yaw(port)
 	anchored=true
 	speed=0
 	reef=0
@@ -402,7 +456,7 @@ func _disembark(n):
 			g.points(65)
 			g.scrap+=30
 			reward="    ·    新航线    零件 +30"
-	g.notice("已在"+world.site_name(n)+"系泊"+reward,4.15)
+	g.notice("已在"+world.site_name(n)+"系泊"+reward+freight,4.15)
 	g.sound("load",-7,.73)
 	g.save()
 
@@ -412,8 +466,17 @@ func interact():
 		if g.camp.packs.timer>0:
 			g.notice("请先完成当前物品操作")
 			return true
+		var office=watch.office(self)
+		if office:
+			watch.visit(self,office)
+			return true
 		_begin(_nearest(g.player.position))
 		return true
+	if fishery.active:
+		fishery.press(self)
+		return true
+	if motor() and watch.interact(self):return true
+	if motor() and flotilla.hail(self):return true
 	if _retrieving>=0:
 		_abort_hoist()
 		g.notice("收回缆绳，已停止打捞")
@@ -426,14 +489,22 @@ func interact():
 	if _gap(pos,BERTHS[n])>world.isles.cfg.mooring_m:
 		g.notice("离码头太远    ·    按 G 返港，或驶向同片水域内的其他栈桥",3.2)
 	elif absf(speed)>3.6:
-		g.notice("请按住 S 收帆制动，再按 E 系泊下船")
+		g.notice("请按住 S 制动，再按 E 系泊下船")
 	else:_disembark(n)
 	return true
 
 func key(code):
 	if not active:return
+	if fishery.active:
+		if code==KEY_F:fishery.press(self)
+		return
+	if motor() and watch.active and watch.key(self,code):return
+	if motor() and flotilla.key(self,code):return
+	if motor() and code==KEY_7 and watch.key(self,code):return
 	if _retrieving>=0 and code not in [KEY_V,KEY_R,KEY_B]:return
 	match code:
+		KEY_1,KEY_2,KEY_3,KEY_5,KEY_6:
+			if motor():_set_course(Hydro.KEYS[code-KEY_0])
 		KEY_V:
 			deck_view=not deck_view
 			_reset_look()
@@ -445,17 +516,18 @@ func key(code):
 			_clear_course()
 			if anchored:
 				anchored=false
-				g.notice("已起锚    ·    W 展帆")
+				g.notice("已起锚    ·    W 给油" if motor() else "已起锚    ·    W 展帆")
 			else:
 				_auto_stop=true
-				g.notice("收帆减速    /    停稳后抛锚")
+				g.notice("减速    /    停稳后抛锚")
 		KEY_G:
 			if destination==port:
 				_clear_course()
 				g.notice("已切换手动驾驶")
 			else:_set_course(port)
 		KEY_F:
-			if _seeking>=0:
+			if motor():fishery.press(self)
+			elif _seeking>=0:
 				_clear_course()
 				g.notice("结束搜寻，恢复手动操舵")
 			else:_find_signal(_nearest_signal())
@@ -464,8 +536,10 @@ func key(code):
 				_clear_course()
 				g.notice("已切换手动驾驶")
 			else:
-				var n=int(world.selected)
-				if n not in BERTHS or n==port:n=_other_port()
+				var n=_pin()
+				if motor():
+					if n not in Hydro.BERTHS or _gap(pos,BERTHS[n])<11.:n=_other_port()
+				elif n not in BERTHS or n==port:n=_other_port()
 				_set_course(n)
 		KEY_B:_sound_bell()
 
@@ -479,7 +553,8 @@ func save_state():
 	return {"active":active,"port":port,"position":pos,"yaw":yaw,"speed":speed,"reef":reef,"anchor":anchored,
 		"destination":destination,"deck":deck_view,"clock":_clock,"distance":distance,"trip":_total_journey,
 		"crossings":crossings.duplicate(),"braking":_auto_stop,"retrieved":retrieved.duplicate(),
-		"cache_id":_seeking,"hoist":_retrieving,"progress":_recovery_time}
+		"ice_box":flotilla.state(),"harbour":watch.state(),
+		"cache_id":_seeking,"hoist":_retrieving,"progress":_recovery_time,"inshore":fishery.state()}
 
 func load_state(data):
 	_release()
@@ -487,7 +562,7 @@ func load_state(data):
 	port=int(data.get("port",4))
 	if port not in BERTHS:port=4
 	pos=BERTHS[port]
-	yaw=PI
+	yaw=Hydro.home_yaw(port)
 	deck_view=data.get("deck",false)
 	_clock=float(data.get("clock",0))
 	speed=0.0
@@ -506,11 +581,11 @@ func load_state(data):
 	_refresh_salvage(0.0)
 	if data.get("active",false):
 		var p=data.get("position",pos)
-		if not p is Vector3 or not p.is_finite() or not Bounds.contains(p,4.) or _depth(p)<DRAFT:
+		if not p is Vector3 or not p.is_finite() or not Bounds.contains(p,4.) or _depth(p)<DRAFT or (motor() and not hydro.clear_of_piers(p)):
 			p=BERTHS[port]
 		pos=Vector3(p.x,WATER,p.z)
-		yaw=wrapf(float(data.get("yaw",PI)),-PI,PI)
-		speed=clampf(float(data.get("speed",0)),-4.,18.)
+		yaw=wrapf(float(data.get("yaw",Hydro.home_yaw(port))),-PI,PI)
+		speed=clampf(float(data.get("speed",0)),-4.,18.91 if motor() else 18.)
 		reef=clampf(float(data.get("reef",0)),.0,1.)
 		anchored=data.get("anchor",true)
 		_total_journey=float(data.get("trip",0.))
@@ -520,15 +595,22 @@ func load_state(data):
 		var cache_id=int(data.get("cache_id",-1))
 		var hauling=int(data.get("hoist",-1))
 		if n in BERTHS:_set_course(n,false)
-		elif cache_id in range(SIGNALS.size()) and cache_id not in retrieved:_find_signal(cache_id,false)
-		elif hauling in range(SIGNALS.size()) and hauling not in retrieved and _gap(pos,SIGNALS[hauling])<16.:
+		elif not motor() and cache_id in range(SIGNALS.size()) and cache_id not in retrieved:_find_signal(cache_id,false)
+		elif not motor() and hauling in range(SIGNALS.size()) and hauling not in retrieved and _gap(pos,SIGNALS[hauling])<16.:
 			_retrieving=hauling
 			_recovery_time=clampf(float(data.get("progress",0)),0.,2.83)
 	else:_mark_fleet()
+	fishery.restore(self,data.get("inshore",{}))
+	flotilla.restore(self,data.get("ice_box",{}))
+	watch.restore(self,data.get("harbour",{}))
 
 
 # --- Navigable channels. The lake and the open sea have independent 16 m charts. ---
 func _other_port():
+	if motor():
+		var n=_nearest(pos)
+		if n not in Hydro.BERTHS:n=port
+		return Hydro.LOOP[(Hydro.LOOP.find(n)+1)%Hydro.LOOP.size()]
 	var n=-1
 	var nearest=INF
 	for site in (LAKE if port in LAKE else SEA):
@@ -540,10 +622,13 @@ func _other_port():
 	return n
 
 func _assisted():
-	return _seeking>=0 or destination>=0
+	return _seeking>=0 or destination>=0 or fishery.seeking>=0 or flotilla.seeking>=0 or watch.seeking>=0
 
 func _clear_course():
 	_routes.clear()
+	fishery.seeking=-1
+	flotilla.seeking=-1
+	watch.seeking=-1
 	_seeking=-1
 	destination=-1
 	returning=false
@@ -551,11 +636,13 @@ func _clear_course():
 func _charted(p):
 	if not Bounds.contains(p,10.):return false
 	if _depth(p)<2.35:return false
+	if (p.x>4056. or p.z>4056.) and not hydro.clear_of_piers(p,not motor()):return false
 	for n in BERTHS:
 		var v=p-BERTHS[n]
 		# Reserve a full chart cell at the exposed island piers. The pilot
 		# starts rounding a waypoint before reaching its centre.
 		if n in Isles.BERTHS and absf(v.x+5.)<GRID and absf(v.z)<2.*GRID and v.z<GRID:return false
+		v.z*=Hydro.out(n).z
 		if absf(v.x+5)<6.6 and v.z<7.2 and v.z> -164.:return false
 	return true
 
@@ -608,6 +695,8 @@ func _cell(chart,point):
 
 func _channel_to(start,where):
 	var result:Array[Vector3]=[]
+	if motor() or start.x>4056. or start.z>4056. or where.x>4056. or where.z>4056.:
+		return hydro.corridor(start,where,self)
 	if _visible_path(start,where):
 		result.append(where)
 		return result
@@ -645,28 +734,30 @@ func _set_course(n,announce=true):
 		_auto_stop=true
 		g.notice("已进入泊位    /    停稳按 E 下船")
 		return
-	var approach=berth+Vector3.BACK*25.
+	var approach=berth+Hydro.out(n)*(39. if n in Hydro.BERTHS else 25.)
 	var departure=pos
-	if _gap(pos,BERTHS[port])<12 and n!=port:departure=BERTHS[port]+Vector3.BACK*31.
+	var current=_nearest(pos)
+	if _gap(pos,BERTHS[current])<12 and n!=current:
+		departure=BERTHS[current]+Hydro.out(current)*(39. if current in Hydro.BERTHS else 31.)
 	var points=_channel_to(departure,approach)
 	if points.is_empty():
 		g.notice("前方浅滩阻挡，请手动调转船头驶向深水再试")
 		return
 	if departure!=pos:points.push_front(departure)
-	points.append(berth+Vector3.BACK*4.3)
+	points.append(berth+Hydro.out(n)*4.3)
 	_routes=points
 	destination=n
 	returning=port==n
 	_auto_stop=false
 	anchored=false
-	_last_pin=int(world.selected)
+	_last_pin=_pin()
 	if announce:
 		_sound_bell()
 		g.notice("航向    "+world.site_name(n)+"    ·    自动沿深水航道行驶，按 Q 可切回手动",3.36)
 
 func _piloting(dt):
-	if _last_pin!=int(world.selected):
-		_last_pin=int(world.selected)
+	if _last_pin!=_pin():
+		_last_pin=_pin()
 		if _last_pin in BERTHS and _last_pin!=destination:_set_course(_last_pin)
 	if _routes.is_empty():return Vector2.ZERO
 	var target=_routes.front()
@@ -680,16 +771,24 @@ func _piloting(dt):
 	if arrival and gap<1.7:
 		var n=destination
 		var cache_id=_seeking
+		var ground=fishery.seeking
+		var pier=flotilla.seeking
+		var task=watch.seeking
 		_clear_course()
 		speed=0
 		_auto_stop=true
 		anchored=true
-		if cache_id>=0:g.notice("已靠近漂流箱    /    按 E 绞收物资",3.5)
+		if task>=0:g.notice("抵达"+watch.W.LABELS[task]+"    /    按 E "+watch.KIND[watch.kind(task)],4.)
+		elif pier>=0:g.notice("抵达"+flotilla.RAFTS[pier].name+"    /    按 E 打招呼，换补给或接货",4.)
+		elif ground>=0:g.notice("抵达"+Nets.GROUND[ground][0]+"    /    已抛锚，按 F 下网",4.)
+		elif cache_id>=0:g.notice("已靠近漂流箱    /    按 E 绞收物资",3.5)
 		else:g.notice("抵达"+world.site_name(n)+"    /    已抛锚，按 E 上岸",4.4)
 		_sound_bell()
 		return Vector2.ZERO
 	var delta=wrapf(_yaw_to(target)-yaw,-PI,PI)
-	var wish=minf(13.83,2.55+gap*.286)
+	var limit=16.83 if motor() else 13.83
+	if motor() and boost and echo.proximity>66. and absf(delta)<.213:limit=18.91
+	var wish=minf(limit,2.55+gap*.286)
 	if arrival and gap<25.0:wish=minf(4.68,maxf(1.47,gap*.41))
 	if absf(delta)>.69:wish=minf(wish,1.85)
 	if absf(delta)>1.21:wish=0
@@ -701,9 +800,12 @@ func _hull_clear(p,heading):
 	var right=Vector3(-f.z,0,f.x)
 	for q in [p,p+f*4.31,p-f*3.89,p+right*1.34,p-right*1.34]:
 		if _depth(q)<DRAFT:return false
+		if (q.x>4056. or q.z>4056.) and not hydro.clear_of_piers(q,not motor()):return false
 		for n in BERTHS:
 			var x=q.x-BERTHS[n].x+5.
-			if absf(x)<2.46 and q.z<=BERTHS[n].z+6.36 and q.z>=BERTHS[n].z-145.:return false
+			if absf(x)>=2.46:continue
+			var z=(q.z-BERTHS[n].z)*Hydro.out(n).z
+			if z<=6.36 and z>=-145.:return false
 	if absf(speed)>.1:
 		var sign_v=1. if speed>0 else -1.
 		var hit=g.ray(p+Vector3.UP*1.097,f*sign_v,4.88 if sign_v>0 else 4.07)
@@ -733,12 +835,13 @@ func _sail(dt):
 	var raise_sail=g.down(KEY_W)
 	var brake=g.down(KEY_S)
 	boost=g.down(KEY_SHIFT)
+	if motor():echo.step(self,dt)
 	var autopilot=_assisted()
 	if autopilot and (brake or absf(steering)>.5):
 		_clear_course()
 		autopilot=false
 		g.notice("已恢复手动操舵",1.45)
-	if _retrieving>=0:
+	if _retrieving>=0 or fishery.active or flotilla.dialog>=0 or watch.active:
 		raise_sail=false
 		brake=false
 		boost=false
@@ -751,7 +854,7 @@ func _sail(dt):
 	if autopilot:
 		var cue=_piloting(dt)
 		steering=cue.x
-		target_speed=cue.y
+		target_speed=minf(cue.y,echo.maximum) if motor() else cue.y
 		reef=move_toward(reef,clampf(target_speed*.108,.0,1.),dt*.67)
 	elif brake or _auto_stop:
 		reef=move_toward(reef,0.,dt*1.17)
@@ -767,6 +870,7 @@ func _sail(dt):
 		if raise_sail or boost:reef=move_toward(reef,1.0,dt*.515)
 		target_speed=reef*(2.91+_wind_speed*_wind_factor*(1.39 if boost else .962))
 		if _along<-.7:target_speed=maxf(target_speed,reef*3.91)
+		if motor():target_speed=reef*(18.91 if boost else 12.36)
 	if anchored:
 		reef=move_toward(reef,0.,dt*.74)
 		target_speed=0.0
@@ -777,14 +881,17 @@ func _sail(dt):
 	if _reversing:rate=-.72
 	_turn=rate*_rudder
 	var next_heading=wrapf(yaw+_turn*dt,-PI,PI)
-	var acc=3.26 if absf(target_speed)>absf(speed) else (5.8 if autopilot or brake or _auto_stop else 2.57)
+	var acc=(3.81 if motor() else 3.26) if absf(target_speed)>absf(speed) else (5.8 if autopilot or brake or _auto_stop else 2.57)
 	speed=move_toward(speed,target_speed,dt*acc)
 	var forward=_forward(next_heading)
 	var new_pos=pos+forward*speed*dt
+	if motor():new_pos+=watch.drift(self,autopilot)*dt
 	var moved=pos.distance_to(new_pos)
 	if moved>.00001 and not _hull_clear(new_pos,next_heading):
 		if absf(speed)>4:g.sound("metal",-9,.52)
-		if _assisted():_clear_course()
+		if _assisted():
+			_clear_course()
+			if motor():anchored=true
 		speed=0.
 		reef=0.
 		_lockout=.77
@@ -799,7 +906,8 @@ func _sail(dt):
 	depth=_depth(pos)
 	_forecast_depth=_depth(pos+forward*maxf(9.,speed*2.75))
 	if _forecast_depth<DRAFT+1.1 and speed>3.35 and not _assisted():_warning_hint("前方水浅    /    S 减速，注意避让岸线")
-	_heel=lerpf(_heel,clampf(-.142*_crosswind*reef+_turn*speed*.014,-.184,.184),1.-exp(-dt*2.11))
+	var drift=-.027 if motor() else -.142
+	_heel=lerpf(_heel,clampf(drift*_crosswind*reef+_turn*speed*.014,-.184,.184),1.-exp(-dt*2.11))
 	_trim=lerpf(_trim,signf(_crosswind)*(.23+.46*clampf(_along+.67,.0,1.))*reef,1.-exp(-dt*1.82))
 	_closest=_nearest(pos)
 
@@ -811,13 +919,16 @@ func _pose(p,id,occupied):
 	var rig=_nodes[id]
 	var heel=_heel if occupied else 0.
 	var sail=reef if occupied else 0.
-	var head=yaw if occupied else PI
+	var head=yaw if occupied else Hydro.home_yaw(id)
 	var underway=minf(1.,absf(speed)*.095) if occupied else 0.
 	var phase=_clock*1.83+p.x*.133+p.z*.074
 	var roll=heel+sin(phase*.86)*.019+sin(phase*1.9)*.008
 	var pitch=sin(phase*.706)*.014+.009*cos(phase*1.86)+underway*(.015+.019*sin(phase*1.22))
 	var centre=p+Vector3.UP*(_wave_at(p)+.037*sin(phase)+.053*underway)
 	boat.global_transform=Transform3D(Basis(Vector3.UP,head)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,roll),centre)
+	if id in Hydro.BERTHS:
+		cutter.articulate(self,id,occupied)
+		return
 	rig.Skipper.visible=occupied and not deck_view
 	rig.Helm.rotation.z=_rudder*1.63 if occupied else 0.
 	rig.Boom.rotation.y=_trim if occupied else 0.
@@ -851,8 +962,9 @@ func _sync(dt):
 	g.player.velocity=Vector3.ZERO
 	g.yaw=yaw
 	g.pitch=0.
+	cutter.pilot_view(self,dt)
 	var vessel=fleet[port]
-	_bridge.global_position=vessel.global_transform*Vector3(-.45,2.113,1.97)
+	_bridge.global_position=vessel.global_transform*(Vector3(-.581,2.356,1.246) if motor() else Vector3(-.45,2.113,1.97))
 	var force=smoothstep(.45,9.75,absf(speed))
 	_update_wake(force)
 	if force>.01:
@@ -865,6 +977,12 @@ func _sync(dt):
 		_wake_material.set_shader_parameter("plankton",glow)
 
 func _view(dt):
+	if watch.active:
+		watch.art.look(watch,self,dt)
+		return
+	if flotilla.dialog>=0:
+		flotilla.look(self,dt)
+		return
 	_hold-=dt
 	if _hold<=0:_look=_look.lerp(Vector2.ZERO,1.-exp(-dt*2.7))
 	_head=_head.lerp(_look,1.-exp(-dt*13.5))
@@ -873,12 +991,20 @@ func _view(dt):
 	var fov=62.
 	if deck_view:
 		var angles=Basis(Vector3.UP,_head.x)*Basis(Vector3.RIGHT,-.105+_head.y)
-		g.cam.global_transform=Transform3D(vessel.global_basis*angles,vessel.global_transform*Vector3(.074,2.673,3.521))
+		var eye_local=Cutter.EYE if motor() else Vector3(.074,2.673,3.521)
+		g.cam.global_transform=Transform3D(vessel.global_basis*angles,vessel.global_transform*eye_local)
 		fov=74.0
 	else:
 		var orient=Basis(Vector3.UP,_cam_yaw+_head.x)
 		var arm=Basis(Vector3.RIGHT,_head.y)*Vector3(6.95,8.22,15.2+absf(speed)*.157)
 		var target=pos+Vector3.UP*3.978+_forward(yaw)*2.82
+		if motor():
+			arm=Basis(Vector3.RIGHT,_head.y)*Vector3(4.57,5.673,11.93+absf(speed)*.127)
+			target=pos+Vector3.UP*1.98+_forward(yaw)*2.617
+		if fishery.active:
+			var transition=smoothstep(.0,.84,fishery.set_timer)
+			arm=arm.lerp(Vector3(7.36,6.331,9.617),transition)
+			target=target.lerp(pos+Vector3.UP*.361-_forward(yaw)*6.82,transition)
 		var eye=pos+orient*arm
 		var offset=eye-target
 		var hit=g.ray(target,offset.normalized(),offset.length())
@@ -893,9 +1019,15 @@ func _view(dt):
 func step(dt):
 	if not world.enabled:return
 	_clock+=dt
+	cutter.environmental(self)
+	basin.step(self,dt)
+	watch.step(self,dt)
+	flotilla.step(self,dt)
+	if active and motor():fishery.step(self,dt)
 	_refresh_salvage(dt)
 	for mark in _marks:
 		var p=mark.position
+		if p.distance_squared_to(g.player.position)>448.*448.:continue
 		mark.position.y=WATER+_wave_at(p)
 		mark.rotation.z=.074*sin(_clock*1.464+p.x)
 		mark.rotation.x=.039*cos(_clock*1.871+p.z)
@@ -907,7 +1039,7 @@ func step(dt):
 	else:
 		_wind()
 		for n in BERTHS:
-			if _gap(g.player.position,BERTHS[n])<413:_pose(BERTHS[n],n,false)
+			if g.player.position.distance_squared_to(BERTHS[n])<413.*413.:_pose(BERTHS[n],n,false)
 
 
 # --- Sailing instruments ---
@@ -927,12 +1059,69 @@ func _direction_dial(ui):
 	ui.draw_circle(c,4.6,ui.WHITE)
 	ui.txt("风向",112,855,16,ui.WHITE,ui.cn,1,true)
 
+# World-map input arrives in metres, independent of the atlas zoom.
+func chart_pick(p:Vector2,radius:float)->bool:
+	if not active or not motor() or not p.is_finite() or radius<=.0:return false
+	if fishery.active or flotilla.dialog>=0 or _retrieving>=0 or watch.active:return false
+	var chosen=-1
+	var category=-1
+	var nearest=radius*radius
+	for id in Hydro.BERTHS:
+		var d=hydro.xy(BERTHS[id]).distance_squared_to(p)
+		if d<nearest:
+			nearest=d
+			category=0
+			chosen=id
+	for j in flotilla.RAFTS.size():
+		var d=hydro.xy(flotilla.RAFTS[j].p).distance_squared_to(p)
+		if d<nearest:
+			nearest=d
+			category=1
+			chosen=j
+	for j in Nets.GROUND.size():
+		var d=hydro.xy(Nets.GROUND[j][1]).distance_squared_to(p)
+		if d<nearest:
+			nearest=d
+			category=2
+			chosen=j
+	if watch.chart_pick(self,p,sqrt(nearest)):return true
+	match category:
+		0:_set_course(chosen)
+		1:flotilla.route(self,chosen)
+		2:
+			fishery.refresh(self)
+			if chosen in fishery.taken:g.notice("这片鱼群今天已收过网，明天再来。")
+			elif _gap(pos,Nets.GROUND[chosen][1])<Nets.RADIUS:
+				_clear_course()
+				_auto_stop=true
+				g.notice("已到鱼场    /    停稳后按 F 放网")
+			else:fishery._route(self,chosen,true)
+		_:return false
+	return true
+
+func draw_chart(ui,atlas):
+	if active and motor():
+		hydro.draw_chart(self,ui,atlas)
+		watch.ui.chart(watch,self,ui,atlas)
+
 func draw(ui):
 	if not active:return
 	var dark=Color("071a23e0")
-	_direction_dial(ui)
+	if motor():
+		if watch.active:
+			watch.ui.action(watch,ui)
+			return
+		flotilla.draw(self,ui)
+		if flotilla.dialog>=0:return
+		ui.box(1203,31,362,109,dark)
+		ui.txt("M   海图      F   寻鱼      4   渔排补给",1221,61,17,ui.AMBER)
+		ui.txt("1 芦湾渡    2 渔火埠    3 椰影海岸",1221,93,17,ui.WHITE)
+		ui.txt("5 潮汐港    6 蚝湾村    7 海上作业",1221,124,17,ui.WHITE)
+		watch.ui.tracking(watch,self,ui)
+	if motor():echo.dial(self,ui)
+	else:_direction_dial(ui)
 	ui.box(191,716,210,131,dark)
-	ui.txt("海风   /   17",207,747,19,ui.WHITE)
+	ui.txt(Cutter.IDENTITY[port][0]+"号" if motor() else "海风   /   17",207,747,19,ui.WHITE)
 	ui.txt("%03d°"%posmod(roundi(-rad_to_deg(yaw)),360),382,746,18,ui.ASH,ui.nums,2)
 	ui.txt("%04.1f"%absf(speed*1.94384),207,791,35,ui.WHITE,ui.nums)
 	ui.txt("节",296,791,18,ui.GREEN)
@@ -947,13 +1136,23 @@ func draw(ui):
 	elif _reversing:condition="辅机倒车"
 	elif _auto_stop or g.down(KEY_S):condition="收帆减速"
 	elif reef<.065:condition="收帆"
+	if motor():
+		condition="双机巡航"
+		if anchored:condition="已抛锚"
+		elif _reversing:condition="倒车"
+		elif _auto_stop or g.down(KEY_S):condition="减速制动"
+		elif _assisted():condition="自动驾驶"
+		elif boost:condition="全速航行"
 	ui.txt(condition,1255,748,19,ui.WHITE)
 	ui.txt("风速  %.1f m/s"%_wind_speed,1534,747,16,ui.ASH,ui.cn,2)
-	ui.txt("主帆  %d%%"%roundi(reef*100.),1255,789,17,ui.GREEN)
+	ui.txt(("油门  %d%%" if motor() else "主帆  %d%%")%roundi(reef*100.),1255,789,17,ui.GREEN)
 	ui.txt("%.2f km"%(distance*.001),1534,789,17,ui.WHITE,ui.nums,2)
 	ui.bar(1255,815,280,6,reef,ui.GREEN)
 	var controls="W 扬帆   S 收帆   A / D 转舵   Shift 加速   空格抛锚   V 视角   M 舆图   Q 巡航   G 返港"
+	if motor():controls="W 给油   S 减速   A / D 转舵   空格抛锚   V 视角   M 海图   Q 巡航   F 寻鱼   G 返港"
 	if _assisted():controls="Q 恢复手动    ·    S 立即制动    ·    V 切换视角    ·    鼠标观察    ·    G 返港"
+	if fishery.active:controls="空格   收绞     /     松开卸力，维持绿色负荷可多获鱼     /     F   收回空网"
+	if motor() and _assisted():controls="Q  手动驾驶     ·     Shift  加速     ·     S  制动     ·     V  视角     ·     G  返港"
 	if _retrieving>=0:controls="E 中断打捞      ·      V 切换视角      ·      鼠标观察"
 	if world.isles.race.gate>=0:controls="W 展帆    ·    A / D 转舵    ·    Shift 加速    ·    S 减速    ·    V 视角    ·    J 退出试航"
 	ui.box(420,799,789,47,dark)
@@ -961,7 +1160,8 @@ func draw(ui):
 	var tip=""
 	var color=ui.GREEN
 	var cache_id=_nearest_signal()
-	if _retrieving>=0:
+	if fishery.active:fishery.draw(self,ui)
+	elif _retrieving>=0:
 		tip="绞盘收缆    /    物资回收  %d%%"%roundi(_recovery_time/HAUL*100.)
 		ui.bar(570,757,490,5,_recovery_time/HAUL,ui.GREEN)
 	elif _alert>0:
@@ -972,8 +1172,21 @@ func draw(ui):
 		tip="E 打捞漂流箱" if absf(speed)<2.86 else "S 收帆减速    /    停稳按 E 打捞漂流箱"
 	elif _seeking>=0:
 		tip="追踪信标    /    漂流箱 %d m"%roundi(_gap(pos,_drift(_seeking)))
+	elif motor() and watch.hint(self)!="":tip=watch.hint(self)
+	elif motor() and flotilla.hint(self)!="":tip=flotilla.hint(self)
+	elif fishery.seeking>=0:
+		var ground=Nets.GROUND[fishery.seeking]
+		tip="寻鱼    /    "+ground[0]+"    ·    黄浮标 %d m"%roundi(_gap(pos,ground[1]))
 	elif destination>=0:
 		tip=("返港" if returning else "巡航")+"    /    "+world.site_name(destination)+"    %d m"%roundi(_gap(pos,BERTHS[destination]))
+	elif motor():
+		if _gap(pos,BERTHS[_closest])<=world.isles.cfg.mooring_m:
+			tip="靠近泊位    ·    按 S 减速" if absf(speed)>3.6 else "W  出港    /    E  下船    /    F  前往最近鱼群"
+		elif fishery.shoal>=0 and _gap(pos,Nets.GROUND[fishery.shoal][1])<Nets.RADIUS:
+			tip="按 S 减速，停稳后按 F 下网" if absf(speed)>2.71 else "黄浮标    /    F 放网    ·    空格绞收"
+		elif anchored:tip="W 起锚    ·    F 寻鱼    ·    G 返港"
+		elif reef<.15:tip="W 给油    ·    Ctrl + S 倒车    ·    Shift 全速"
+		elif _forecast_depth<9.:tip="前方水深    %.1f m    /    S 减速"%maxf(.0,_forecast_depth)
 	elif _gap(pos,BERTHS[_closest])<=world.isles.cfg.mooring_m:
 		tip="靠近泊位    ·    按 S 收帆减速" if absf(speed)>3.6 else "W  扬帆起航     /     E  靠港下船"
 	elif anchored:tip="按 W 起锚扬帆    /    B 鸣钟    /    G 返港"
@@ -982,7 +1195,11 @@ func draw(ui):
 	if tip!="":
 		ui.box(505,705,620,43,dark)
 		ui.txt(tip,815,733,18,color,ui.cn,1)
-	if world.isles.race.gate<0:_signal_ui(ui,cache_id)
+	if motor():
+		ui.box(1234,656,320,47,dark)
+		ui.txt("鱼篓  %d / 12"%world.fish.creel,1255,686,17,ui.WHITE)
+		ui.txt("今日收网  %d / %d"%[fishery.taken.size(),Nets.GROUND.size()],1534,686,17,ui.GREEN,ui.cn,2)
+	elif world.isles.race.gate<0:_signal_ui(ui,cache_id)
 	if _assisted() and not _routes.is_empty() and not deck_view and (_seeking<0 or _routes.size()>1):
 		var p=_routes.front()+Vector3.UP*.69
 		if g.cam.is_position_behind(p):return
@@ -1152,6 +1369,7 @@ func _drift(n):
 	return p
 
 func _nearest_signal():
+	if motor():return -1
 	var best=-1
 	var gap=INF
 	for i in SIGNALS.size():
@@ -1183,7 +1401,7 @@ func _find_signal(n,announce=true):
 	_seeking=n
 	_auto_stop=false
 	anchored=false
-	_last_pin=int(world.selected)
+	_last_pin=_pin()
 	if announce:
 		_sound_bell()
 		g.notice("已锁定漂流箱的求救信标    /    自动靠近，按 F 取消",3.38)

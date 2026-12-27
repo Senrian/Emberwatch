@@ -518,3 +518,23 @@ The field, foliage and roof recordings in assets/north/rain_field.ogg,
 rain_leaves.ogg and rain_timbers.ogg were generated with OpenAI Sound.
 They were filtered, level matched, crossfaded for continuous playback and
 mixed dynamically in Godot according to precipitation and shelter.
+
+Mountain survey
+USGS 3D Elevation Program, WA Mt Baker 2015, one-meter DEM x58y541.
+https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/WA_MtBaker_2015/TIFF/USGS_one_meter_x58y541_WA_MtBaker_2015.tif
+Terrain in this fictional setting is composited and rescaled. It does not represent
+the geographic location of the original survey.
+
+The first-person workshop gloves and sleeves reuse the DanlyVostok tactical suit,
+separated, mirrored and reposed for manual tasks.
+
+Mountain and sea / version 3.0.0
+Additional structures, weathering, furniture, plantings, stall props, passenger
+vehicles, aircraft, boats, map artwork, climbing rigs and hand controls were
+created for this project. Building finishes reuse the Poly Haven textures
+listed above. Selected short signs were typeset using Noto Sans SC.
+Ball impacts, grill and street effects and upright piano samples
+were synthesized or processed for the game. No system voice files are required.
+Fifteen instrumental cues in assets/east29/music were created with OpenAI
+Sound and edited for looping and dynamic crossfades. They join the two
+original northern cues. The cast uses written dialogue and gestures.

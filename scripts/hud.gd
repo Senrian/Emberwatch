@@ -23,13 +23,17 @@ const FORECAST=[
 	["南境    /    海萤渔港","在站台搭上晚班车，下车沿樱花道去海边。"],
 	["西境    /    风铃牧谷","在牧场挤一罐牛奶，搭缆车去雪线上喝茶。"],
 	["北岸全境    /    远行","按 M 打开舆图。驿站里有热饭、信件和床铺。"],
-	["雾笛屿    /    三岛灯航","沿木栈桥向北，在引航台收听第一组灯号。"]
+	["雾笛屿    /    三岛灯航","沿木栈桥向北，在引航台收听第一组灯号。"],
+	["澄湾    /    金桂苑","走出院门，坐上第一班环线。值夜时留意南门。"],
+	["白帆湖北岸    /    湖山","从烘焙坊出门，沿石板路南行，去水上机场看群山。"],
+	["白城港    /    西屿","在钟楼前帮忙称鱼，沿海岸去找落帆崖的守灯人。"]
 ]
 var vignette=-1
 var curtain=null
 var cover_opacity=.0
 var previous_tick=0.
 var trail_guide=false
+var route_guide=false
 
 func postcard():
 	var chosen=-1
@@ -38,12 +42,16 @@ func postcard():
 		if x>=0 and (mouse.y<779. or mouse.y>=789.):chosen=x+(2 if mouse.y>=789. else 0)
 	if chosen<0 and Rect2(103,661,191,55).has_point(mouse):chosen=4
 	if Rect2(306,661,194,55).has_point(mouse):chosen=5
+	if Rect2(103,398,191,44).has_point(mouse):chosen=6
+	if Rect2(1031,666,230,56).has_point(mouse):chosen=7
+	if Rect2(1273,666,240,56).has_point(mouse):chosen=8
 	var now=float(Time.get_ticks_msec())*.001
 	var delta=minf(.083,now-previous_tick)
 	previous_tick=now
 	if chosen>=0 and chosen!=vignette:
 		vignette=chosen
-		curtain=load("res://assets/prints/journey"+str(vignette)+".jpg")
+		var photo="res://assets/prints/journey"+str(vignette)+".jpg"
+		curtain=load(photo) if ResourceLoader.exists(photo) else null
 		cover_opacity=minf(cover_opacity,.59)
 	cover_opacity=move_toward(cover_opacity,1. if chosen>=0 else 0.,delta*5.17)
 	if cover_opacity<=0. or not curtain:return
@@ -125,6 +133,33 @@ func _draw():
 	if g.page=="" and g.frontier and g.frontier.enabled and g.frontier.hearth.tea.seated:
 		g.frontier.hearth.tea.draw(self)
 		return
+	if g.page=="upright":
+		g.frontier.east.activities.civic.piano.draw(self)
+		return
+	if g.page=="letters":
+		g.frontier.east.activities.civic.letters_draw(self)
+		return
+	if g.page=="cookfire":
+		g.frontier.east.stands.cook.draw(self)
+		return
+	if g.page=="stone":
+		g.frontier.east.board.draw(self)
+		return
+	if g.page=="jingui":
+		g.frontier.east.watch.draw(self)
+		return
+	if g.page=="visit":
+		g.frontier.east.visits.draw(self)
+		return
+	if g.page=="checkpoint":
+		g.frontier.east.guard.draw(self)
+		return
+	if g.page=="eastshop":
+		g.frontier.east.activities.trade.draw(self)
+		return
+	if g.page=="supper":
+		g.frontier.hamlets.supper.draw(self)
+		return
 	if g.page=="neighbor":
 		g.frontier.road.dialogue(self)
 		return
@@ -135,8 +170,8 @@ func _draw():
 		draw_texture_rect(shade,Rect2(676,0,956,900),false)
 		draw_texture_rect(logo,Rect2(120,298,76,76),false)
 		txt("北 岸  联 合 守 备 队    /    远 行",222,347,20,AMBER)
-		txt("正在展开北岸全境",117,462,52,WHITE)
-		txt("穿过林海，越过雪线。还有人在长垣守望。",121,522,21,ASH)
+		txt("正在展开世界舆图",117,462,52,WHITE)
+		txt("沿江去澄湾，翻过雪岭，在白城港等一班渡船。",121,522,21,ASH)
 		var next=g.frontier.section
 		var steps=g.frontier.LOAD_STEPS
 		bar(121,583,492,4,float(next)/steps.size(),AMBER)
@@ -180,7 +215,7 @@ func _draw():
 			"help":help_panel()
 			"lost","won":result()
 	if g.msg_time>0 and g.page!="home":
-		var y=655 if g.page=="" else 835
+		var y=655 if g.page=="" else (668 if g.page=="atlas" else 835)
 		var w=cn.get_string_size(g.feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+56
 		box(800-w*.5,y,w,39,Color("09151bdb"))
 		box(800-w*.5,y,3,39,AMBER)
@@ -197,7 +232,8 @@ func home():
 	txt("E  M  B  E  R  W  A  T  C  H",101,326,27,AMBER,latin)
 	stripes(484,307,6,AMBER)
 	txt("城门还在，城里就有明天。",102,385,23,WHITE)
-	txt("按 D 从雾笛屿出发，点亮三座海岛的引航灯。",102,423,17,ASH)
+	btn("wild_east","澄湾东岸",103,398,191,44,false,"E",19)
+	btn("wild_highroad","花汐台地",306,398,194,44,false,"N",19)
 	var has=g.slot_exists(g.story_path())
 	btn("story_load" if has else "story","继续北岸纪事" if has else "长期剧情  ·  北岸纪事",103,455,277 if has else 397,64,true,"ENTER",22)
 	if has:btn("restart","新剧情",391,455,109,64,false,"",19)
@@ -213,6 +249,8 @@ func home():
 	btn("wild_west","西境牧谷",306,789,194,47,false,"W",19)
 	btn("help","操作指南",103,845,191,41,false,"?",18)
 	btn("exit","退出游戏",306,845,194,41,false,"×",18)
+	btn("wild_lake","白帆湖北岸",1031,666,230,56,false,"L",20)
+	btn("wild_port","西屿白城港",1273,666,240,56,false,"P",20)
 	if vignette>=0 and cover_opacity>.62:
 		var desc=FORECAST[vignette]
 		box(907,745,606,108,Color("06141bcf"))
@@ -221,7 +259,7 @@ func home():
 		txt(desc[1],1481,826,18,ASH,cn,2)
 	else:
 		txt("守备区   01    /    北门",1492,809,21,WHITE,cn,2,true)
-		txt("三 岛 灯 航     ·     V2.8",1492,842,16,AMBER,cn,2,true)
+		txt("山 海 相 连     ·     V"+str(ProjectSettings.get_setting("application/config/version")),1492,842,16,AMBER,cn,2,true)
 
 func settlement():
 	box(36,38,332,76,BG)
@@ -245,6 +283,14 @@ func settlement():
 	txt(lead+"     E   互动     F6   北墙     G   迎战     F9   机场     F10   长垣",800,846,18,WHITE,cn,1)
 
 func ingame():
+	if g.frontier.enabled:
+		if g.frontier.east.activities.civic.sports.active:
+			g.frontier.east.activities.civic.sports.hud(self)
+			return
+		var community=g.frontier.hamlets
+		if community.busy or community.hands.active() or community.leisure.active():
+			community.draw(self)
+			return
 	if g.peaceful():
 		settlement()
 		return
@@ -505,8 +551,8 @@ func pause_panel():
 	if not g.camp.field.active:btn("post_open","北境家园与自动守备",242,754,1113,48,false,"O",20)
 
 func help_panel():
-	panel("远行指南" if trail_guide else "守城指南","F12 手动保存    ·    F11 全屏    ·    F7 隐藏界面")
-	btn("help_change","看守城" if trail_guide else "看远行",1034,112,176,48,true,"Tab",18)
+	panel("山海旅行" if route_guide else ("远行指南" if trail_guide else "守城指南"),"F12 手动保存    ·    F11 全屏    ·    F7 隐藏界面")
+	btn("help_change","看远行" if route_guide else ("看守城" if trail_guide else "看山海"),1034,112,176,48,true,"Tab",18)
 	var rows=[
 		["WASD  /  Shift  /  空格","移动、冲刺和跳跃，沿楼梯下城","M  /  F1 – F4","打开全城地图或直达北东南西门"],
 		["左键  /  右键","射击、瞄准，爆头造成额外伤害","Q","当前城门一键铺设整套防线，最多 170 零件"],
@@ -519,9 +565,17 @@ func help_panel():
 			["主菜单   D / W / S / O / R","灯岛、牧谷、电车、雪松镇、白鹿河谷。","主菜单   F9 / F8","继续上次远行，或单开一个爽局。"],
 			["舆图   M → S / W / A","切换南境、西境和机场，选好按回车前往。","舆图   M → D / R / H","三岛海图、白鹿河邮路、登记过的客房。"],
 			["8  召回摩托     E  骑行     I  货箱","鼠标转向，按住右键环顾。Shift 加速，空格刹车。","骑行   F / V / 8","车灯、实时后视镜、视线回正。遇水自动浮渡。"],
-			["驿站   E / J","领物资、送信和升级哨机。驻站簿按 5 接外勤。","客房   E / J","对着床休息，工作台有当地手艺。架天线登记住处。"],
+			["驿站   E / J","驻站簿按 5 接外勤，M 再按 J 看外勤舆图。","客房   E / J","对着床休息，工作台有当地手艺。架天线登记住处。"],
 			["T  相机     Tab  相册     V  挂相片","按左键拍照。对着客房的相框按 E，再选照片。","N  望远镜     Y  甩竿     P  唤马","留意林下的欧獾和湖边的水獭，慢慢靠近。"],
-			["Q  护卫     X  架炮     O  自动守备","Ctrl 轻步，L 响饵，V 打断扑击。F10 赴长垣。","G  林间前哨     B  营火     U  接水","空地上建前哨，故事或远行模式可扎营集水。"]]
+			["Q  护卫     X  架炮     O  自动守备","Ctrl 轻步，L 响饵，V 背袭或打断扑击。","G  林间前哨     B  营火     U  接水","空地上建前哨，故事或远行模式可扎营集水。"]]
+	if route_guide:
+		rows=[
+			["标题    E / L / P","澄湾金桂苑、白帆湖、白城港，均沿用远行进度。","标题    F9    ·    F12  存档","F9 继续上次远行。战斗前会保存一份安全进度。"],
+			["M  舆图    0 / N / 1 – 6","全境、北岸、澄湾、江南、南海、锦江、湖山、西屿。","舆图    F / B / C / L","定位、班车、风险、街区分类。放大后能看商铺。"],
+			["舆图    拖动 / 滚轮 / 右键","平移、缩放、标记任意位置。左键选站，回车前往。","舆图    K  山海邮册","上下选站，P 标记景点，V 前往。到场按 E 盖章。"],
+			["车站    E 上车    Shift + E 招手","A / D 选站，R 快进。出租车可在路边招停。","自驾    E 上下车    空格刹车","鼠标或 A / D 转向，右键环顾。车停稳后再下车。"],
+			["早市    E 交易    Q 分货","用 1 至 6 增减秤上的货，指针停稳后按空格交货。","渡口    E 登船    空格换位","月牙珠湾与白城港间有渡船。F 鸣笛，R 到港。"],
+			["金桂苑    J  接防    回车开始","守住大门和电箱。瞄头能打断翻墙，J 后按 1 交班。","松岭岗亭    J → 6  接应巡山队","上台掩护两人回家。E 催促冲刺，J 后按 6 交班。"]]
 	for i in rows.size():
 		for j in 2:
 			var x=240+j*568
@@ -529,6 +583,9 @@ func help_panel():
 			txt(rows[i][2*j],x,y+23,20,AMBER)
 			txt(rows[i][2*j+1],x,y+53,18,WHITE)
 			box(x,y+69,530,1,LINE)
+	if route_guide:
+		txt("想先找个家，在金桂苑转一圈。想避开战斗，去白城港坐船，或在白帆湖边逛早市。",241,749,20,GREEN)
+		return
 	txt("飞行   F9 到松风机场，E 登机，W 起飞。用 M 标记机场，升空后按 G 自动降落。" if trail_guide else "北岸纪事     T  指挥台     I  背包     F5  社区     F6  北墙     E  架设拦阻网",241,749,20,GREEN)
 
 func result():

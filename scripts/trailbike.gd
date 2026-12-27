@@ -93,13 +93,14 @@ func surface(p):
 		var q=delta.rotated(Vector3.UP,-w.rivers.YAW)
 		if absf(q.x)<2.923 and absf(q.z)<22.1:
 			y=maxf(y,w.rivers.BRIDGE.y-.257*maxf(0.,absf(q.z)-20.))
-	return y
+	return w.land.east.deck(p,y)
 
 func contact():
-	if w.rivers.standing_on_bridge(pos):return 3
+	if w.rivers.standing_on_bridge(pos) or w.land.east.deck(pos,-999.)> -990.:return 3
 	if pos.y>surface(pos)+.77:return 5
 	if floating:return 2
 	if w.land.apron(pos.x,pos.z):return 4
+	if pos.x>4096.:return 1 if pos.y>664. else 0
 	if pos.z< -1480. or pos.y>(334. if pos.x< -1740. else 151.):return 1
 	return 0
 
@@ -108,7 +109,7 @@ func nearby():
 
 func summon():
 	var here=g.player.position
-	if w.stays.inside or (w.alpine and w.alpine.inside(here)) or (w.southtown and w.southtown.inside(here)) or w.hearth.inside(here) or w.studio.inside(here) or w.hollow.inside_now or w.wayhouse.inside(here) or w.lookout.sheltered() or w.in_battle():
+	if w.stays.inside or (w.east and w.east.inside(here)) or (w.alpine and w.alpine.inside(here)) or (w.southtown and w.southtown.inside(here)) or w.hearth.inside(here) or w.studio.inside(here) or w.hollow.inside_now or w.wayhouse.inside(here) or w.lookout.sheltered() or w.in_battle():
 		g.notice("去室外空地按 8 召回摩托，战斗时暂不能调车")
 		return
 	var f=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)

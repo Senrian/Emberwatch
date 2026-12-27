@@ -1,0 +1,34 @@
+[gd_resource type="Resource" load_steps=13 format=3]
+
+[ext_resource type="Shader" path="res://scripts/east29_traffic_walk.gdshader" id="s_walk"]
+[ext_resource type="Shader" path="res://scripts/east29_traffic_pool.gdshader" id="s_pool"]
+[ext_resource type="Shader" path="res://scripts/east29_traffic_finish.gdshader" id="s_finish"]
+[ext_resource type="Shader" path="res://scripts/east29_traffic_glass.gdshader" id="s_glass"]
+[ext_resource type="Shader" path="res://scripts/east29_traffic_contact.gdshader" id="s_contact"]
+[ext_resource type="Shader" path="res://scripts/east29_traffic_nav.gdshader" id="s_nav"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_walk"]
+shader = ExtResource("s_walk")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pool"]
+shader = ExtResource("s_pool")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_finish"]
+shader = ExtResource("s_finish")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_glass"]
+shader = ExtResource("s_glass")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_contact"]
+shader = ExtResource("s_contact")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_nav"]
+shader = ExtResource("s_nav")
+
+[resource]
+metadata/walk = SubResource("ShaderMaterial_walk")
+metadata/pool = SubResource("ShaderMaterial_pool")
+metadata/finish = SubResource("ShaderMaterial_finish")
+metadata/glass = SubResource("ShaderMaterial_glass")
+metadata/contact = SubResource("ShaderMaterial_contact")
+metadata/nav = SubResource("ShaderMaterial_nav")

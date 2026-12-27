@@ -22,6 +22,7 @@ var searching=null
 var search_time=0.
 var next_roar=0.
 var field_wait=0.
+var last_arrival=-1
 
 func _init(world):
 	w=world
@@ -39,6 +40,8 @@ func clear_remains():
 
 func reset():
 	clear_remains()
+	g.swarm.arrivals.clear()
+	last_arrival=-1
 	flight=0.
 	echo=0.
 	cooldown=0.
@@ -83,6 +86,7 @@ func distract():
 	g.sparks(decoy,"e5bd71",3)
 
 func step(d):
+	if not g.swarm.arrivals.is_empty():admit()
 	if not remains.is_empty():scavenge(d)
 	next_roar-=d
 	cooldown=maxf(0.,cooldown-d)
@@ -101,9 +105,30 @@ func step(d):
 func can_spawn(q):
 	if not Bounds.contains(q,3.) or q.y< -6.5 or maxf(absf(q.x),absf(q.z))<94.:return false
 	if w.relay.safe(q,5.) or w.land.apron(q.x,q.z) or w.land.slope(q.x,q.z).y<.84 or w.ridge.zone(q.x,q.z):return false
+	if (q.x>4096. or q.z>4096.) and (w.east.props.contains(q,.44) or not w.east.fields.pool_at(q).is_empty()):return false
 	if w.hearth.protected(q,1.2) or w.wayhouse.inside(q) or w.hollow.zone(q):return false
 	if maxf(w.rivers.wet_level(q),w.westalpine.wet_level(q))>q.y+.35:return false
 	return g.ray(q+Vector3.UP*5.,Vector3.DOWN,4.5).is_empty()
+
+func strength():
+	return g.swarm.live.size()+g.swarm.arrivals.size()
+
+func deploy(q,kind,alert):
+	# Reserve validated positions, but instantiate at most one animated
+	# skeleton per rendered frame, even during physics catch-up.
+	g.swarm.arrivals.append({"pos":q,"kind":kind,"alert":alert})
+	admit()
+
+func admit():
+	var frame=Engine.get_process_frames()
+	if last_arrival==frame:return
+	while not g.swarm.arrivals.is_empty():
+		var next=g.swarm.arrivals.pop_front()
+		var dist=g.player.position.distance_squared_to(next.pos)
+		if dist<25. or dist>145.*145. or w.relay.safe(next.pos) or w.hearth.protected(next.pos):continue
+		last_arrival=frame
+		spawn(next.pos,next.kind,next.alert)
+		return
 
 func spawn(q,kind,alert):
 	g.swarm.spawn(0,kind,10.,randf()*TAU)
@@ -117,7 +142,9 @@ func spawn(q,kind,alert):
 	z.bait=false
 	z.flank=signf(sin(z.phase))
 	z.field=true
-	z.hp*= [1.32,1.52,1.13][kind]
+	var band=preload("res://scripts/regional_threat.gd")
+	var alert_level=band.level(w,q)
+	z.hp*=[1.32,1.52,1.13][kind]*band.ARMOUR[alert_level]
 	z.max=z.hp
 	z.speed*= [1.36,1.32,1.39][kind]
 	return z
@@ -130,6 +157,35 @@ func shout(z):
 		if other==z or not other.has("field") or z.pos.distance_squared_to(other.pos)>16.*16.:continue
 		other.alert=true
 		other.bait=false
+
+func behind(z):
+	# Positive local Z is the infected's forward direction (see walk).
+	if not z.has("field") or not g.down(KEY_CTRL) or z.alert or z.hit>0. or z.wind>0.:return false
+	var to_player=g.player.position-z.pos
+	to_player.y=0.
+	return z.node.basis.z.dot(to_player.normalized())<-.57
+
+func ambush(z):
+	if g.stamina<20. or not behind(z):return false
+	if g.player.position.distance_squared_to(z.pos)>2.*2.:return false
+	var aim=z.pos+Vector3.UP*z.height*.62-g.cam.global_position
+	return -g.cam.global_basis.z.dot(aim.normalized())>.70 and not g.ray(g.cam.global_position,aim.normalized(),maxf(.01,aim.length()-.27))
+
+func strike(z):
+	g.stamina-=20.
+	w.melee_cd=.96
+	g.shot_time=.29
+	g.arms.kick=1.77
+	g.sound("break",-10,.81,z.pos)
+	if z.type==2:
+		z.stun=1.64
+		g.swarm.hit(z,132.,false)
+		if z.hp>0.:
+			shout(z)
+			g.notice("重型感染者失衡，吼声惊动了同伴！",2.)
+			return
+	else:g.swarm.hit(z,z.hp,false)
+	g.notice("无声击倒   ·   按住 E 搜索物资",1.7)
 
 func block(z):
 	if z.get("wind",0.)>0.:
@@ -169,10 +225,12 @@ func walk(z,d,p):
 	z.attack=maxf(0.,z.attack-d)
 	var aim=Vector3(delta.x,0,delta.z).normalized()
 	var loud=g.weapon!=6 and g.shot_time>0. and w.melee_cd<.21 and dist<54.
-	if z.bait and (echo<=0. or loud or dist<4.6 or z.hit>0.):z.bait=false
+	var quiet_rear=dist<17. and behind(z)
+	if z.bait and (echo<=0. or loud or (dist<4.6 and not quiet_rear) or z.hit>0.):z.bait=false
 	if not z.alert and not z.bait:
 		var hearing=16.-6.*w.weather.level
-		if g.down(KEY_CTRL):hearing*=.44
+		if quiet_rear:hearing=.83
+		elif g.down(KEY_CTRL):hearing*=.44
 		elif g.down(KEY_SHIFT) and g.run>.45:hearing+=9.
 		if dist<hearing or z.hit>0. or loud or (w.bike.active and dist<38.) or (w.wildlife.riding and dist<31.):
 			z.alert=true
@@ -208,7 +266,9 @@ func walk(z,d,p):
 	if z.bait:
 		aim=decoy-z.pos
 		aim.y=0.
-		if aim.length_squared()<1.7:return
+		if aim.length_squared()<1.7:
+			if aim.length_squared()>.01:z.node.rotation.y=lerp_angle(z.node.rotation.y,atan2(aim.x,aim.z),minf(1.,d*6.))
+			return
 		aim=aim.normalized()
 		speed=2.32
 	elif not z.alert:
@@ -326,7 +386,14 @@ func draw(u):
 		u.txt(action,48,527,16,tone)
 		u.txt("%d m"%ceili(nearest),315,527,16,u.ASH,u.cn,2)
 		u.bar(48,535,265,3,target.hp/target.max,tone)
-		u.txt("V  打断扑击    ·    瞄准头部" if target.wind>0. else ("Ctrl  轻步    L  响饵"+("   %d 秒"%ceili(cooldown) if cooldown>0. else "")),48,560,15,u.WHITE)
+		var tip="Ctrl  轻步    L  响饵"+("   %d 秒"%ceili(cooldown) if cooldown>0. else "")
+		if target.wind>0.:tip="V  打断扑击    ·    瞄准头部"
+		elif behind(target):
+			tip="从背后轻步靠近    ·    2 米内按 V"
+			if g.stamina<20.:tip="体力不足   ·   等待恢复到 20"
+			elif w.melee_cd>0. or g.camp.packs.timer>0.:tip="双手忙碌中"
+			elif ambush(target):tip="V  重击失衡   ·   会惊动同伴" if target.type==2 else "V  无声击倒   ·   消耗 20 体力"
+		u.txt(tip,48,560,15,u.WHITE)
 	if echo>0. and not g.cam.is_position_behind(decoy):
 		var q=g.cam.unproject_position(decoy)-u.origin
 		if q.x>24 and q.x<1576 and q.y>36 and q.y<800:

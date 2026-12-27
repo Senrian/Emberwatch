@@ -223,7 +223,7 @@ func lumber(p,ang):
 func lodge(p,a,palette,snow=false,shop=false):
 	p=ground_point(p)
 	k.at(p,a)
-	var guest=not shop and k.region in range(1,19)
+	var guest=not shop and (k.region in range(1,19) or k.region in range(35,51))
 	if guest:lodges.append({"tr":k.frame,"site":k.region})
 	footprint(p,6.1)
 	var paint=["efe2c5","bb886c","c7d2cc"][palette]

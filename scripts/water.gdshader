@@ -3,6 +3,12 @@ render_mode cull_disabled, depth_draw_always, ambient_light_disabled, fog_disabl
 
 // The coast survey, sailing draft, cork and swimming controller all use -8 metres.
 uniform sampler2D elevation : filter_linear, repeat_disable;
+uniform sampler2D east : filter_linear, repeat_disable;
+float ocean_floor(vec2 p){
+	if ((p.x>4096. && p.y>=-1024.) || (p.y>4096. && p.x>=0.))
+		return textureLod(east,(p+vec2(2.,1026.))/vec2(14340.,8196.),0.).r*4.;
+	return textureLod(elevation,(p+4098.)/8196.,.0).r;
+}
 // RG = surface slopes. B = torn froth. A = intensity of bent rays on the bottom.
 uniform sampler2D ripple : filter_linear_mipmap, repeat_enable;
 uniform sampler2D zbuf : hint_depth_texture, filter_nearest, repeat_disable;
@@ -142,7 +148,7 @@ void fragment() {
 	float d=max(length(to_eye),.01);
 	vec3 eye=to_eye/d;
 	float sea=smoothstep(751.,855.,xz.y);
-	float ht=textureLod(elevation,(xz+3074.)/6148.,0.).r;
+	float ht=ocean_floor(xz);
 	float basin=max(world.y-ht,0.);
 	float z=textureLod(zbuf,SCREEN_UV,0.).r;
 	float zfar=-PROJECTION_MATRIX[2].z;
@@ -190,6 +196,9 @@ void fragment() {
 	float thin=1.-smoothstep(1.1,8.6,basin);
 	vec3 shallow=mix(vec3(.081,.126,.072),vec3(.052,.171,.148),sea);
 	vec3 deep=mix(vec3(.014,.038,.036),vec3(.008,.044,.074),sea);
+	float pearl=(1.-smoothstep(254.,538.,length(xz-vec2(-1480.,3548.))))*sea;
+	shallow=mix(shallow,vec3(.141,.417,.433),pearl);
+	deep=mix(deep,vec3(.018,.124,.198),pearl);
 	vec3 body=mix(deep,shallow,thin*.81);
 	body*=1.+.22*(long_wave.a-.39);
 	body=mix(body,vec3(.023,.058,.068),cloud*.39);
@@ -243,10 +252,8 @@ void fragment() {
 	if(sea>.01 && basin<10. && d<360.){
 		// Convert bottom depth into an approximate distance along the foreshore.
 		// A breaker moving over a gentle beach should travel further than at a bluff.
-		vec2 src=(xz+3074.)/6148.;
-		vec2 per=vec2(4./6148.,0.);
-		float incline=length(vec2(textureLod(elevation,src+per.xy,0.).r-ht,
-			textureLod(elevation,src+per.yx,0.).r-ht))*.25;
+		vec2 per=vec2(4.,0.);
+		float incline=length(vec2(ocean_floor(xz+per.xy)-ht,ocean_floor(xz+per.yx)-ht))*.25;
 		float margin=basin/clamp(incline,.29,1.57);
 		float surf=1.-smoothstep(1.63,6.72,margin+.81*(long_wave.b-.38));
 		float swash=margin*1.32+t*1.82+.73*sin(.182*xz.x+.136*xz.y+t*.5)+.84*sin(xz.x*.317)+1.69*(long_wave.a-.4);

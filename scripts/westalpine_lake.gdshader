@@ -25,7 +25,7 @@ void fragment(){
 	float z=textureLod(scene_depth,SCREEN_UV,0.).r;
 	vec4 back=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,z,1.);
 	float segment=max(.0,VERTEX.z-back.z/max(.000001,back.w));
-	float bed=textureLod(elevation,(p.xz+3074.)/6148.,0.).r;
+	float bed=textureLod(elevation,(p.xz+4098.)/8196.,0.).r;
 	float below=max(.0,p.y-bed);
 	vec4 a=texture(swell,p.xz*.029+vec2(-.031,.019)*TIME);
 	vec4 b=texture(swell,p.zx*vec2(.192,.326)+vec2(.116,.054)*TIME+.084*a.gb);

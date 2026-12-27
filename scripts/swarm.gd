@@ -3,6 +3,7 @@ const MODELS = [preload("res://assets/ragged.glb"),preload("res://assets/rotten_
 const HEIGHTS = [1.70,1.75,1.8,1.65,1.8,1.95]
 var g
 var live = []
+var arrivals = []
 var left = 0
 var total = 0
 var fronts = []
@@ -30,6 +31,7 @@ func plan(wave):
 func reset():
 	for z in live:z.node.queue_free()
 	live.clear()
+	arrivals.clear()
 	left=0
 	total=0
 	fronts.clear()
@@ -211,7 +213,8 @@ func hit(z,damage,head,auto=false,dot=false):
 		g.kill_mark=z.hp<=0
 		if head:g.sound("crit",-12,randf_range(.86,1.06))
 		else:g.sound("hit",-6,randf_range(.82,1.0))
-		g.sparks(z.pos+Vector3.UP*z.height*(.88 if head else .61),"992820",6 if head else 3)
+		var point=z.clutch.aim(.88 if head else .61) if z.has("clutch") else z.pos+Vector3.UP*z.height*(.88 if head else .61)
+		g.sparks(point,"992820",6 if head else 3)
 	if z.hp>0:return
 	live.erase(z)
 	if g.playing:
@@ -221,9 +224,22 @@ func hit(z,damage,head,auto=false,dot=false):
 		if head:g.heads+=1
 	if z.anim:z.anim.pause()
 	var node=z.node
+	var fall=z.has("clutch")
+	var outside=fall and z.clutch.progress<.686
+	var from=z.pos
+	if fall:
+		# A runner killed while hanging falls on the correct side, so a
+		# dropped pack can be reached from pavement or deck.
+		z.pos=z.clutch.landing(outside)
+		z.clutch.release()
+		z.erase("clutch")
+		if z.anim:z.anim.pause()
 	var tw=g.create_tween().set_parallel()
 	tw.tween_property(z.mesh,"rotation:x",-1.46,.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(node,"position:y",z.pos.y+.21,.4)
+	if fall:
+		tw.tween_property(node,"position:z",z.pos.z,.371).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(node,"position:y",z.pos.y+.21,clampf(sqrt(2.*absf(from.y-z.pos.y)/9.8),.21,.55)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	else:tw.tween_property(node,"position:y",z.pos.y+.21,.4)
 	if z.has("field") and not auto and g.frontier.enabled:
 		g.frontier.threat.fallen(z,head)
 		return

@@ -1,7 +1,10 @@
 extends RefCounted
 # A cast is transient. Only landed fish and the angler's log go into the save.
-const CATCH=["银鲫","镜鲤","虹鳟","黄花鱼","花鲈","鲭鱼"]
-const WEIGHT=[.42,2.78,1.53,.63,2.46,1.17]
+const CATCH=["银鲫","镜鲤","虹鳟","黄花鱼","花鲈","鲭鱼","鲻鱼","黑鲷","金鲳鱼"]
+const WEIGHT=[.42,2.78,1.53,.63,2.46,1.17,.893,1.26,.764]
+const VALUE=[6.,7.,9.,8.,9.,6.,7.,12.,10.]
+const COAST={210:[6,6,6,4,5],219:[7,7,7,3,4],221:[8,8,8,3,5],231:[5,5,3,7,8],232:[4,4,7,7,6]}
+const GROUNDS=["静水湖","静水湖","静水湖、白鹿河","南部外海、渔火埠","外海、芦湾渡","外海、椰影海岸","芦湾渡","渔火埠","椰影海岸"]
 const WATER=-8.
 var w
 var g
@@ -29,6 +32,7 @@ var collars=[]
 var rings=[]
 var lever=0.
 var spool=0.
+var grips
 var guide_tip=Vector3.ZERO
 var fish
 var art
@@ -43,7 +47,24 @@ var strength=.0
 var clock=0.
 var closest=-1
 var waterline=WATER
-var creel=0
+# Keep direct creel arithmetic working for cooks and pre-ledger saves.
+# Meal prep uses the cheapest fish first and never loses a prized catch
+# while anonymous, pre-ledger fish are available.
+var haul=[]
+var creel:int:
+	get:return haul.size()
+	set(value):
+		value=clampi(value,0,99)
+		if value==0:haul.clear()
+		while haul.size()<value:haul.append([-1,1.])
+		while haul.size()>value:
+			var cheapest=0
+			for i in range(1,haul.size()):
+				if haul[i][0]<0:
+					cheapest=i
+					break
+				if haul[cheapest][0]>=0 and _quote(haul[i])<_quote(haul[cheapest]):cheapest=i
+			haul.remove_at(cheapest)
 var landed=0
 var records={}
 var phase=0.
@@ -74,7 +95,7 @@ func _init(world):
 	thread=kit.uniform("c4cec0",.17,.63,.014)
 	fish=Node3D.new()
 	root.add_child(fish)
-	art=preload("res://scripts/fish_art.gd").new(g)
+	art=preload("res://scripts/east29_traffic_species.gd").new(g)
 	art.select(fish,0)
 
 func spinning_reel(kit):
@@ -152,17 +173,63 @@ func near():
 	if w.rivers and w.rivers.fishing_pool(p)>=0:return 23
 	for i in w.boat.BERTHS:
 		var jetty=w.boat.BERTHS[i]+Vector3(-5,1.67,0)
+		if COAST.has(i):
+			var z=(p.z-jetty.z)*(-1. if i==221 else 1.)
+			if z>=-30.5 and z<5.08 and absf(p.y-jetty.y)<.56 and absf(p.x-jetty.x)<2.14:return i
+			continue
 		if p.distance_squared_to(jetty)<175. and absf(p.y-jetty.y)<.56 and absf(p.x-jetty.x)<2.14:return i
 	return -1
 
 func save_state():
-	return {"fresh":creel,"landed":landed,"records":records.duplicate()}
+	return {"fresh":creel,"landed":landed,"records":records.duplicate(),"haul":haul.duplicate(true)}
 
 func load_state(data):
 	stop()
-	creel=clampi(int(data.get("fresh",0)),0,99)
-	landed=data.get("landed",0)
-	records=data.get("records",{}).duplicate()
+	if not data is Dictionary:data={}
+	haul.clear()
+	var size=clampi(int(data.get("fresh",0)),0,99)
+	if data.get("haul") is Array:
+		for item in data.haul:
+			if haul.size()>=size:break
+			if not item is Array or item.size()!=2 or not str(item[0]).is_valid_float() or not str(item[1]).is_valid_float():continue
+			var kind=int(item[0])
+			if kind>=0 and kind<CATCH.size() and is_finite(float(item[1])):
+				var mass=clampf(float(item[1]),.01,WEIGHT[kind]*1.81)
+				haul.append([kind,snappedf(mass,.01)])
+			else:haul.append([-1,1.])
+	creel=size
+	landed=maxi(0,int(data.get("landed",0)))
+	records=data.records.duplicate() if data.get("records") is Dictionary else {}
+
+func _quote(item):
+	var kind=item[0]
+	if kind<0:return 5
+	return clampi(roundi(VALUE[kind]*item[1]/WEIGHT[kind]+item[1]),3,26)
+
+func market_rows()->Array:
+	var rows=[]
+	for item in haul:
+		var name=CATCH[item[0]] if item[0]>=0 else "鲜鱼"
+		rows.append({"name":name,"kg":item[1],"price":_quote(item)})
+	return rows
+
+func sell(index:int)->int:
+	if index<0 or index>=creel:return 0
+	var item=haul.pop_at(index)
+	return _quote(item)
+
+# Shared by rod and inshore drift net. These are physical catches, not
+# pantry ingredients. A sale, hot meal or campfire uses them exactly once.
+func keep(kind:int,kg:float)->bool:
+	if creel>=12 or kind<0 or kind>=CATCH.size() or kg<=0 or not is_finite(kg):return false
+	kg=snappedf(clampf(kg,.01,WEIGHT[kind]*1.81),.01)
+	haul.append([kind,kg])
+	landed+=1
+	var label=CATCH[kind]
+	var record=records.get(label,0.)
+	if kg>record:records[label]=kg
+	g.points(20 if record>0 else 48)
+	return true
 
 func start_cast():
 	closest=near()
@@ -170,7 +237,7 @@ func start_cast():
 		g.notice("到白鹿河缓流边或湖海栈桥尽头，按 Y 抛竿")
 		return
 	if creel>=12:
-		g.notice("鱼篓已满，先到营火旁烤鱼")
+		g.notice("鱼篓已满，去鱼市换零件，或在营火烤鱼")
 		return
 	if g.camp.packs.timer>0:return
 	w.binoculars=false
@@ -181,7 +248,13 @@ func start_cast():
 	g.player.velocity=Vector3.ZERO
 	var p=g.player.position
 	var yaw=rng.randf_range(-1.13,-.7)
+	if COAST.has(closest):
+		var direction=-1. if closest==221 else 1.
+		# From the inland section of the pier, cast beyond the shoal.
+		var inward=(p.z-w.boat.BERTHS[closest].z)*direction
+		if inward<-18.:yaw=rng.randf_range(-.74,-.54)
 	aim=Vector3.BACK.rotated(Vector3.UP,yaw)
+	if closest==221:aim.z=-aim.z
 	cast_here=p+aim*rng.randf_range(9.5,14.5)
 	waterline=WATER
 	if closest==23:
@@ -211,6 +284,7 @@ func start_cast():
 func stop():
 	root.visible=false
 	if stage>0:
+		if grips:grips.hide()
 		stage=0
 		g.arms.visible=true
 		g.cam.fov=69.
@@ -228,11 +302,11 @@ func land():
 	timer=0.
 	var label=CATCH[species]
 	var record=records.get(label,0.)
-	creel+=1
-	landed+=1
+	if not keep(species,award):
+		fail("鱼篓已满，鱼儿放回水里了")
+		return
+	award=haul.back()[1]
 	var best=award>record
-	if best:records[label]=award
-	g.points(20 if record>0 else 48)
 	g.sound("rank",-9,1.18)
 	g.notice("%s     %.2f kg    /    鱼篓 %d  /  12    %s"%[label,award,creel,"新纪录" if best else ""],4.)
 	g.save()
@@ -277,6 +351,9 @@ func pose():
 		last=q
 	crank.rotation.x=lever
 	spindle.rotation.z=spool
+	if COAST.has(closest):
+		if not grips:grips=w.boat.cutter.hand_rig(w)
+		grips.cast(self,p)
 	tip=rings.back().position
 	var memo=trace.mesh
 	memo.clear_surfaces()
@@ -301,7 +378,7 @@ func pose():
 		if showing!=species:
 			showing=species
 			art.select(fish,species)
-		var length_m=art.SPECIES[species][0]
+		var length_m=art.reference_length(species)
 		var size=clampf(pow(maxf(.041,award/WEIGHT[species]),.333),.76,1.37)
 		var hanging=smoothstep(.01,.55,timer) if stage==5 else .0
 		var twitch=sin(clock*15.83)*.064+sin(clock*9.2)*.088
@@ -355,6 +432,9 @@ func step(dt):
 			cork.position=cast_here-Vector3.UP*(.185+.093*sin(clock*24.))
 			if pressed and not before:
 				species=2 if closest==23 else rng.randi_range(0,2)+(0 if closest in [4,17] else 3)
+				if COAST.has(closest):
+					var native=COAST[closest]
+					species=native[rng.randi_range(0,native.size()-1)]
 				award=WEIGHT[species]*rng.randf_range(.54,1.64)
 				strength=clampf(.35+award*.13,.33,.83)
 				timer=0.
@@ -366,6 +446,9 @@ func step(dt):
 				return
 		4:
 			var rush=.5+.5*sin(clock*2.45+phase)
+			if species==6:rush=pow(.5+.5*sin(clock*4.8+phase),2.)
+			elif species==7:rush=.46+.54*rush
+			elif species==8:rush=.5+.5*sin(clock*1.43+2.17*sin(clock*3.57)+phase)
 			var rate=(.26+strength*.26)*(1.+.58*rush)
 			line_tension=clampf(line_tension+dt*(rate if pressed else -.52),.02,1.01)
 			progress=clampf(progress+dt*((.282-.065*strength) if pressed else (-.085 if line_tension<.124 else -.015)),0,1)
@@ -410,15 +493,15 @@ func draw(u):
 
 func journal(u):
 	u.txt("沿岸渔获",896,161,31)
-	u.txt("捕获 %d 尾     /     图鉴  %d  / 6     /     鱼篓  %d  / 12"%[landed,records.size(),creel],896,204,18,u.GREEN)
-	for i in 6:
+	u.txt("捕获 %d 尾     /     图鉴  %d  /  %d     /     鱼篓  %d  / 12"%[landed,records.size(),CATCH.size(),creel],896,204,18,u.GREEN)
+	for i in CATCH.size():
 		var item=CATCH[i]
-		var y=230+i*49
+		var y=226+i*35
 		var seen=records.has(item)
-		u.box(896,y,559,43,u.MUTED)
-		u.txt(item if seen else "未发现",913,y+29,19,u.WHITE if seen else u.ASH)
-		u.txt("静水湖、白鹿河" if i==2 else ("静水湖" if i<3 else "南部外海"),1108,y+29,17,u.ASH)
-		u.txt("最大    %.2f kg"%records[item] if seen else "—",1433,y+29,18,u.AMBER if seen else u.ASH,u.cn,2)
-	u.txt("Y   在缓流或码头抛竿。漂下沉时，按空格或左键。",896,559,18,u.WHITE)
-	u.txt("按住收线，张力过高时及时松开。Y   随时收竿。",896,591,18,u.ASH)
-	u.txt("靠近营火按 E 烤鱼，每尾可补充两份社区口粮。",896,623,18,u.ASH)
+		u.box(896,y,559,32,u.MUTED)
+		u.txt(item if seen else "未发现",913,y+23,18,u.WHITE if seen else u.ASH)
+		u.txt(GROUNDS[i],1062,y+22,17,u.ASH)
+		u.txt("最大    %.2f kg"%records[item] if seen else "—",1433,y+23,18,u.AMBER if seen else u.ASH,u.cn,2)
+	u.txt("Y   码头或缓流边抛竿。漂下沉时，按空格或左键。",896,569,18,u.WHITE)
+	u.txt("按住收线，张力过高时松开。东部渔艇可用 F 捕鱼。",896,601,18,u.ASH)
+	u.txt("到鱼市换零件，或按 0 做饭。在营火烤鱼能补口粮。",896,633,18,u.ASH)

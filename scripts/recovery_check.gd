@@ -16,6 +16,8 @@ func run(game):
 	g.set_physics_process(false)
 	await verify_job()
 	await verify_pressure()
+	await verify_ambush()
+	await verify_forest()
 	verify_rain()
 	print("RECOVERY_TESTS_COMPLETE ",total," failures ",failures)
 	g.get_tree().quit(1 if failures else 0)
@@ -36,6 +38,9 @@ func visit():
 	g.update_cam()
 	relay.step(.1)
 	job.step(.01)
+	if not job.close():
+		var delta=job.point+Vector3.UP*.94-g.cam.global_position
+		print("RECEIVER SIGHT ",job.point," ",g.cam.global_position," ",job.rig," ",g.ray(g.cam.global_position,delta.normalized(),delta.length()))
 
 func verify_job():
 	for id in relay.desks:
@@ -45,6 +50,15 @@ func verify_job():
 	key(KEY_5)
 	ok(job.host==2 and job.kind==0 and g.page=="","new dispatch")
 	origin=job.point
+	key(KEY_M)
+	key(KEY_J)
+	await frames(3)
+	ok(job.chart and job.destination()==origin and not job.can_return(),"route points to device")
+	ok(g.hud.active.has("wild_job") and not g.hud.active.has("wild_return"),"chart without early return")
+	key(KEY_J)
+	await frames(2)
+	ok(not job.chart and g.hud.active.has("wild_job"),"atlas links to local chart")
+	key(KEY_M)
 	g.save()
 	g.reset_game("range_load")
 	ok(job.point==origin and job.host==2 and is_instance_valid(job.rig),"recover assignment")
@@ -68,16 +82,31 @@ func verify_job():
 			g.reset_game("range_load")
 			visit()
 			ok(job.seals==2,"dial progress after reload")
-	ok(job.ready and not job.noisy,"quiet success")
+	ok(job.ready and not job.noisy and job.tray.opened,"quiet success")
+	ok(job.tray.item.name=="FieldRecording","recoverable tape in bay")
+	var receiver=job.rig
+	var part=job.tray.item
 	key(KEY_E)
-	ok(job.taken and not job.rig,"pickup")
+	ok(job.taken and job.rig==receiver and not job.tray.item and not job.beacon.visible,"take only the parcel")
+	ok(not job.interact() and not job.close(),"no repeat pickup")
+	await frames(42)
+	ok(not is_instance_valid(part) and is_instance_valid(receiver),"pickup motion leaves equipment in place")
 	g.reset_game("range_load")
-	ok(job.taken and job.host==2 and not job.rig,"persist pickup")
+	ok(job.taken and job.host==2 and is_instance_valid(job.rig) and not job.tray.item and not job.beacon.visible,"persist pickup")
+	ok(job.destination()==relay.desks[2].origin and not job.interact(),"empty site and return route")
 	await counter(6)
 	key(KEY_5)
 	ok(job.taken and job.completed==0,"wrong counter cannot cash in")
 	key(KEY_ESCAPE)
-	await counter(2)
+	key(KEY_M)
+	key(KEY_J)
+	await frames(2)
+	ok(job.can_return() and g.hud.active.has("wild_return"),"return offered after pickup")
+	key(KEY_ENTER)
+	ok(g.page=="" and not job.chart and g.player.position.distance_to(relay.centers[2])<50.,"return to host without auto payout")
+	await approach(2,0)
+	relay.step(.05)
+	key(KEY_J)
 	var prior=g.scrap
 	key(KEY_5)
 	ok(job.host==-1 and job.completed==1 and g.scrap==prior+48,"quiet payout")
@@ -87,12 +116,22 @@ func verify_job():
 	key(KEY_ESCAPE)
 	await counter(3)
 	key(KEY_5)
+	ok(job.tray.item.name=="FilterCartridge","visible pump cartridge")
 	visit()
 	key(KEY_E)
 	g.simulate_buttons=[KEY_E]
 	for i in 74:job.step(1./60.)
 	g.simulate_buttons=[]
-	ok(job.noisy and job.remaining>17. and g.swarm.live.size()>3,"forced start attracts group")
+	ok(job.noisy and job.remaining>17. and field.strength()>3,"forced start attracts group")
+	var planned=field.strength()
+	ok(not g.swarm.arrivals.is_empty(),"spawns spread across frames")
+	for step in planned:
+		await frames(1)
+		var before=g.swarm.live.size()
+		field.step(.016)
+		field.step(.016)
+		ok(g.swarm.live.size()-before<=1,"catch-up limits skeleton builds "+str(step))
+	ok(g.swarm.arrivals.is_empty() and g.swarm.live.size()==planned,"full wave deployed")
 	var left=job.remaining
 	g.player.position.x+=23.
 	job.step(1.)
@@ -111,11 +150,12 @@ func verify_job():
 	prior=g.scrap
 	key(KEY_5)
 	ok(job.completed==2 and g.scrap==prior+65,"forced payout")
-	await counter(6)
+	await counter(7)
 	key(KEY_5)
+	ok(job.tray.item.name=="CoolPack","cool pack in bay")
 	key(KEY_J)
 	key(KEY_5)
-	ok(job.host==6 and job.pending==6,"cancel confirmation")
+	ok(job.host==7 and job.pending==7,"cancel confirmation")
 	key(KEY_5)
 	ok(job.host==-1 and job.completed==2,"cancel without reward")
 	key(KEY_ESCAPE)
@@ -200,6 +240,104 @@ func verify_pressure():
 	g.swarm.reset()
 	w.travel(2)
 	ok(field.echo<=0. and not field.token.visible,"travel resets decoy")
+
+func verify_ambush():
+	place(origin+Vector3.UP*.1)
+	await frames(2)
+	g.simulate_buttons=[KEY_CTRL]
+	g.yaw=0.
+	g.pitch=-.26
+	g.shot_time=0.
+	g.stamina=100.
+	g.update_cam()
+	g.swarm.reset()
+	field.reset()
+	w.melee_cd=0.
+	var p=g.player.position+Vector3.FORWARD*1.54
+	var z=field.spawn(p,1,false)
+	z.node.rotation.y=0.
+	ok(not field.ambush(z),"no frontal stealth hit")
+	z.node.rotation.y=PI
+	g.stamina=19.
+	ok(not field.ambush(z),"requires stamina")
+	g.stamina=100.
+	field.walk(z,.01,g.player.position)
+	ok(field.ambush(z) and not z.alert,"quiet rear approach")
+	key(KEY_V)
+	ok(z.hp<=0. and g.stamina==80. and field.remains.size()==1,"single stealth takedown leaves supplies")
+	w.melee_cd=0.
+	z=field.spawn(p,2,false)
+	z.node.rotation.y=PI
+	var friend=field.spawn(p+Vector3.LEFT*8.,0,false)
+	key(KEY_V)
+	ok(z.hp>0. and z.hp<z.max and z.stun>1. and friend.alert,"heavy resists and alerts neighbours")
+	g.simulate_buttons=[]
+	g.swarm.reset()
+	field.reset()
+	w.spawn_pack(22,true)
+	ok(field.strength()>=2 and g.swarm.live.size()==1,"large encounter queued")
+	g.action("clear")
+	ok(field.strength()==0,"clear also removes pending spawns")
+	field.reset()
+
+func verify_forest():
+	var forest=w.trees
+	var anchor=Vector3(-1532.,0.,-356.)
+	var fast=g.fast
+	await frames(1)
+	forest.step(anchor,false)
+	var pending=forest.pending.size()
+	var n=forest.crown_bin.size()
+	var band=forest.band
+	forest.step(anchor,false)
+	ok(forest.crown_bin.size()==n and forest.pending.size()==pending and forest.band==band,"catch-up tick skips extra foliage work")
+	for i in 42:
+		await frames(1)
+		forest.step(anchor,false)
+	ok(forest.pending.is_empty() and forest.grass_bin.size()==25 and forest.crown_queue.is_empty(),"full forest after travel")
+	var cell=forest.center
+	var previous=forest.grass_bin.duplicate()
+	g.fast=not fast
+	forest.step(anchor,false)
+	ok(forest.grass_bin.size()==25 and forest.center==cell and forest.crown_bin.size()>0,"quality change keeps cover")
+	for i in 42:
+		await frames(1)
+		forest.step(anchor,false)
+	ok(forest.stale_grass.is_empty() and forest.grass_bin[cell]!=previous[cell],"refresh previous grass gradually")
+	g.fast=fast
+	var peak=0
+	var ticks=0
+	var collisions=true
+	for i in 240:
+		var p=anchor+Vector3(i*1.83,0,-i*1.24)
+		await frames(1)
+		var prev=forest.crown_bin.keys()
+		var old_cell=forest.grove_center
+		forest.step(p,false)
+		if old_cell!=forest.grove_center:ticks+=1
+		var builds=0
+		for key in forest.crown_bin:
+			if not key in prev:builds+=1
+		peak=maxi(peak,builds)
+		for x in range(-2,3):
+			for z in range(-2,3):
+				var tile=forest.center+Vector2i(x,z)
+				if forest.near.has(tile) and not forest.body_bin.has(tile):collisions=false
+	ok(peak==1 and ticks>=8 and collisions,"fast route across %d boundaries, peak %d new crown patch, no missing collisions"%[ticks,peak])
+	forest.step(g.player.position,false)
+	# Postal counters share the route but must respect letter discoveries.
+	var mask=w.mail.read_mask
+	w.mail.read_mask=0
+	job.restore({"host":35,"kind":1,"taken":true,"point":job.survey(35)})
+	ok(not job.can_return() and not job.tray.item,"locked postal route stays locked")
+	w.mail.read_mask=1
+	key(KEY_M)
+	key(KEY_J)
+	await frames(2)
+	key(KEY_ENTER)
+	ok(w.mail.current==0 and g.page=="" and g.player.position.distance_to(relay.centers[35])<55.,"postal job returns via correct letterbox")
+	w.mail.read_mask=mask
+	job.clear()
 
 func verify_rain():
 	var weather=w.weather

@@ -2,8 +2,8 @@ extends RefCounted
 # The original siege courtyard occupies x ±550. Wings are continuous to the
 # edge of the playable survey. Z bends around the pass, the airstrip and the
 # settlement. Wall footings are sampled on *both* faces of every section.
-const GATES=[-1386.,1034.]
-const TITLES=["鹿脊西关","东林关"]
+const GATES=[-1386.,1034.,2494.]
+const TITLES=["鹿脊西关","东林关","云栈关"]
 const STEP=8.
 var w
 var g
@@ -36,7 +36,7 @@ func _init(world):
 
 func _span(side):
 	var index=int(side>0)
-	var count=313 if side<0 else 188
+	var count=441
 	var heights=tops[index]
 	var floors=[]
 	var knots=[]
@@ -51,7 +51,7 @@ func _span(side):
 				high=maxf(high,y)
 				low=minf(low,y)
 		floors.append(low-5.)
-		heights.append(maxf(104.,high+17.4))
+		heights.append(104. if n==0 else high+17.4)
 		knots.append(Vector3(x,b.HOME.y,z)-b.HOME)
 	# Limit uphill gradients on the continuous patrol path without cutting a
 	# peak below grade. The first section is flush with the old battlements.
@@ -67,7 +67,7 @@ func _span(side):
 		var top=(heights[n]+heights[n+1])*.5-b.HOME.y
 		var slope=atan2((heights[n+1]-heights[n])*side,span)
 		var floor_y=minf(floors[n],floors[n+1])-b.HOME.y
-		var gate=absf(q.x-GATES[index])<=4.
+		var gate=absf(q.x-GATES[index])<=4. or absf(q.x-GATES[2])<=4.
 		if gate:floor_y=maxf(w.height(q.x,q.z+b.HOME.z)-b.HOME.y+6.8,top-10.)
 		k.at(q,yaw)
 		# Extend the vertical flanks into adjacent piers. The crest itself is
@@ -99,13 +99,14 @@ func _span(side):
 				if n%3==0:
 					k.b(Vector3(0,top-5.213,5.81*z),Vector3(.37,1.31,.07),"16222c")
 					k.b(Vector3(0,top-5.193,5.854*z),Vector3(.139,.979,.072),"ffb972","glow")
-		if n%17==6 and absf(q.x-GATES[index])>31.:
+		if n%17==6 and absf(q.x-GATES[index])>31. and absf(q.x-GATES[2])>31.:
 			_turret(top,minf(floors[n],floors[n+1])-b.HOME.y)
 		blocks+=1
 		covered+=span
 		if n%24==23:b._flush(2350)
 	b._flush(2350)
 	_gate(index,heights)
+	if side>0:_gate(2,heights)
 
 func _turret(top,foot):
 	towers+=1

@@ -10,6 +10,7 @@ const HORIZONS=["林海哨楼","日暮坡街","海萤茶房","山门寄愿","风
 const REGIONS=[24,25,26,27,28,29,30,31]
 const TRAIL=["在林火瞭望站东侧仰拍木塔和窗廊。","到日暮坂站的南侧，抬头拍下坡街小店。","从海萤站北面找到挂着暖帘的茶房。","沿雾津石阶抬头看铃殿。","从牧谷南面的村口拍下木屋与街道。","到白岩山口，回望缆车上站的车棚。","站在夏牧场西岸，镜头朝向开阔的湖心。","走到潮风机场的停机坪，拍下亮灯的航站。"]
 var second=false
+var southern=false
 var g
 var w
 var active=false
@@ -184,6 +185,7 @@ func measure():
 		subject=TITLES[choice] if choice<8 else HORIZONS[choice-8]
 		keyname=("place_" if choice<8 else "vista_")+str(choice%8)
 		distance=targets[choice].distance_to(eye)
+	if w.east and w.east.activities and w.east.here():w.east.activities.civic.record(self)
 	var nature=w.wildlife
 	var near_animals=nature.targets+ nature.rider_ctrl.tethered
 	if nature.rider_ctrl.mount:near_animals.append(nature.rider_ctrl.mount)
@@ -219,6 +221,8 @@ func measure():
 		if w.land.stream_sample(p.x,p.z).x<18.:subheading="白鹿河谷"
 		if p.x< -2010.:subheading="西境山地"
 		elif p.z>2048.:subheading="南境海岸"
+
+	if w.east and w.east.here():subheading=w.east.name_of_place()
 
 func refresh_optics(dt):
 	# Use a 36 mm wide still frame, convert to the camera's vertical FOV.
@@ -275,7 +279,7 @@ func key(code):
 	if composing:return true
 	if g.page=="album":
 		if reveal and code in [KEY_A,KEY_D,KEY_LEFT,KEY_RIGHT]:
-			second=not second
+			edition(-1 if code in [KEY_A,KEY_LEFT] else 1)
 			return true
 		match code:
 			KEY_ESCAPE,KEY_TAB,KEY_T:back()
@@ -389,6 +393,9 @@ func credit(metadata):
 		if stamp_count("vista_")==8 and id.begins_with("vista_"):
 			g.skill_pts+=3
 			result="长路归来    /    新八景集齐    +3 技能点"
+		if stamp_count("coast_")==8 and id.begins_with("coast_"):
+			g.skill_pts+=3
+			result="江风和海岸    /    东岸八景集齐    +3 技能点"
 		if stamp_count("trail_")==2 and id.begins_with("trail_"):
 			g.skill_pts+=1
 			result="林间足迹    /    欧獾和水獭    +1 技能点"
@@ -478,6 +485,15 @@ func back():
 		clean()
 		g.menu("")
 
+func pinned_name():
+	if guest< -1:return w.east.activities.civic.film.get(-2-guest,"")
+	return mounted if guest<0 else w.stays.prints.get(guest,"")
+
+func edition(dir):
+	var index=posmod((2 if southern else (1 if second else 0))+dir,3)
+	second=index==1
+	southern=index==2
+
 func action(s):
 	if not active or g.page!="album":return
 	if s.begins_with("film_shot_"):
@@ -487,6 +503,15 @@ func action(s):
 		"film_mount":
 			if selected<0:return
 			var tag=records[selected]
+			if guest< -1:
+				if pinned_name()==tag:tag=""
+				if w.east.activities.civic.mount(-2-guest,tag):
+					g.sound("oak1",-14.,1.24)
+					g.save()
+					stop()
+					g.notice("已挂上旅途照片" if tag!="" else "已恢复原来的画")
+				else:g.notice("未找到这张相片。")
+				return
 			if guest>=0:
 				if w.stays.prints.get(guest,"")==tag:tag=""
 				if w.stays.set_print(guest,tag):
@@ -507,7 +532,7 @@ func action(s):
 		"film_left":browse(-1)
 		"film_right":browse(1)
 		"film_places":reveal=not reveal
-		"film_turn":second=not second
+		"film_turn":edition(1)
 		"film_files":
 			if g.testing:return
 			var path=ProjectSettings.globalize_path(folder)
@@ -577,33 +602,35 @@ func draw_album(u):
 		u.txt("%s   /   第 %d 天   %s    %s    ·    %d mm    %+.1f EV    %s"%[meta.area,int(meta.day),meta.time,meta.weather,int(meta.focal),float(meta.ev)/3.,meta.tint],63,862,17,u.ASH)
 		u.txt("坐标   %d   %d     ·     海拔 %d m"%[int(meta.x),int(meta.z),int(meta.altitude)],539,825,17,u.ASH)
 		u.txt("%02d   /   %02d"%[selected+1,records.size()],945,825,18,u.GREEN,u.nums,2)
-		var pinned=(mounted if guest<0 else w.stays.prints.get(guest,""))==records[selected]
+		var pinned=pinned_name()==records[selected]
 		var label=("换回旧景" if pinned else "挂在客房") if guest>=0 else ("换回秋景" if pinned else "挂在床头")
+		if guest< -1:label="撤下展品" if pinned else "挂进展厅"
 		u.btn("film_mount",label,968,812,174,52,not pinned,"V",17)
 		u.btn("film_left","上张",1154,812,101,52,false,"←",17)
 		u.btn("film_right","下张",1267,812,101,52,false,"→",17)
 		u.btn("film_back","相册",1380,812,155,52,false,"ESC",17)
 		return
-	u.txt("北岸影集",81,81,35)
+	u.txt("山海影集",81,81,35)
 	u.txt("FIELD NOTES     /     %03d"%records.size(),266,79,20,u.AMBER,u.latin)
-	u.txt("本地相片   %d     ·     风景留影   %d / 16"%[records.size(),stamp_count("place_")+stamp_count("vista_")],823,79,18,u.ASH,u.cn,2)
+	u.txt("本地相片   %d     ·     风景留影   %d / 24"%[records.size(),stamp_count("place_")+stamp_count("vista_")+stamp_count("coast_")],823,79,18,u.ASH,u.cn,2)
 	u.btn("film_places","查看相册" if reveal else "寻景清单",858,44,186,55,false,"",18)
 	u.btn("film_files","打开文件夹",1055,44,211,55,false,"O",18)
 	u.btn("film_back","放回相框" if at_frame else "继续取景",1277,44,238,55,true,"TAB",18)
 	u.box(83,119,1431,1,u.LINE)
 	if reveal:
-		u.txt("长路归来   /   对准地标按快门，拍完新八景可得 3 技能点。" if second else "山河长卷   /   对准地标按快门，拍完八景可得 2 技能点。",84,172,20,u.WHITE)
-		u.btn("film_turn","上册  ·  北岸八景" if second else "下册  ·  南境与西境",1182,134,329,51,false,"← →",18)
+		u.txt("江风和海岸   /   拍完东岸八景可得 3 技能点。" if southern else "长路归来   /   对准地标按快门，拍完新八景可得 3 技能点。" if second else "山河长卷   /   对准地标按快门，拍完八景可得 2 技能点。",84,172,20,u.WHITE)
+		u.btn("film_turn","北岸八景" if southern else "东岸和南海" if second else "南境与西境",1182,134,329,51,false,"← →",18)
 		var clues=["站到南岸，从侧面看整座桥。","沿白鹿桥东侧的水声下到潭底。","沿河南岸向西北，走到雪线下方。","在海角的树篱边等风起。","从岩滩回望山岬上的塔灯。","站在雪松镇的院子里，拍下家的正门。","在冰原上回望极光塔。","越过麦穗，追踪木叶片的转动。"]
 		for j in TITLES.size():
 			var x=83+734*(j%2)
 			var y=203+139*floori(j/2.)
-			var ok=(("vista_" if second else "place_")+str(j)) in stamps
+			var entry=w.east.activities.civic.VIEWS[j] if southern else []
+			var ok=(("coast_" if southern else "vista_" if second else "place_")+str(j)) in stamps
 			u.box(x,y,697,122,Color("18312e") if ok else Color("17252c"))
 			u.txt("0"+str(j+1),x+25,y+49,22,u.GREEN if ok else u.ASH,u.nums)
-			u.txt(HORIZONS[j] if second else TITLES[j],x+89,y+52,24,u.WHITE)
-			u.txt("已留影" if ok else w.NAMES[REGIONS[j] if second else STOPOVERS[j]],x+668,y+48,17,u.GREEN if ok else u.AMBER,u.cn,2)
-			u.txt(TRAIL[j] if second else clues[j],x+90,y+92,18,u.ASH)
+			u.txt(entry[0] if southern else HORIZONS[j] if second else TITLES[j],x+89,y+52,24,u.WHITE)
+			u.txt("已留影" if ok else w.site_name(entry[1]) if southern else w.NAMES[REGIONS[j] if second else STOPOVERS[j]],x+668,y+48,17,u.GREEN if ok else u.AMBER,u.cn,2)
+			u.txt(entry[2] if southern else TRAIL[j] if second else clues[j],x+90,y+92,18,u.ASH)
 		u.txt("林中走兽    %d / 6"%stamp_count("wild_"),84,818,19,u.GREEN)
 		u.txt("飞鸟    %d / 4"%stamp_count("bird_"),325,818,19,u.GREEN)
 		var kinds=["苍鹭","绿头鸭","普通翠鸟","金雕"]
@@ -618,7 +645,7 @@ func draw_album(u):
 		return
 	if records.is_empty():
 		u.txt("还没有照片",800,419,32,u.WHITE,u.cn,1)
-		u.txt("按 Tab 回到取景器，按左键拍下第一张北境风景。",800,469,21,u.ASH,u.cn,1)
+		u.txt("按 Tab 回到取景器，按左键拍下第一张风景。",800,469,21,u.ASH,u.cn,1)
 	else:
 		for j in thumbs:
 			var idx=j-page*6
@@ -629,9 +656,9 @@ func draw_album(u):
 			u.active["film_shot_"+str(j)]=rect
 			u.draw_rect(rect,Color("1a2b30"))
 			contained(u,thumbs[j][0],Rect2(x,y,462,259))
-			if records[j]==(mounted if guest<0 else w.stays.prints.get(guest,"")):
+			if records[j]==pinned_name():
 				u.box(x+13,y+13,92,31,Color("0b1d1cf1"))
-				u.txt("松火小屋" if guest<0 else "当前客房",x+25,y+34,16,u.AMBER)
+				u.txt("展厅照片" if guest< -1 else "松火小屋" if guest<0 else "当前客房",x+25,y+34,16,u.AMBER)
 			u.txt(str(meta.subject),x+16,y+292,19)
 			u.txt("%s    %d mm"%[meta.time,int(meta.focal)],x+446,y+291,17,u.ASH,u.nums,2)
 			if rect.has_point(u.mouse):u.draw_rect(rect,u.AMBER,false,2.)

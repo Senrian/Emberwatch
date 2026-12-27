@@ -4,7 +4,7 @@ extends RefCounted
 # not a uniform border. No terrain edits or changes to the collision grid.
 const DIR="res://assets/north/"
 const PLAIN=-8.
-const SIDE=1537
+const SIDE=2049
 const STEP=4.
 const TILE=112.
 const RUSH=0
@@ -95,8 +95,8 @@ func step(clock,wet,storm,low):
 # PlaneMesh makes its diagonal between (1,0) and (0,1). Using the exact
 # triangle keeps small fragments grounded even on convex banks.
 func _bed(x:float,z:float)->float:
-	var u=x*.25+768.
-	var v=z*.25+768.
+	var u=x*.25+1024.
+	var v=z*.25+1024.
 	var i=int(u)+int(v)*SIDE
 	var data:PackedFloat32Array=land.data
 	u-=floorf(u)
@@ -115,18 +115,18 @@ func _r(lo:float,hi:float)->float:
 
 func _survey():
 	var data:PackedFloat32Array=land.data
-	for iz in range(241,1296):
+	for iz in range(497,1552):
 		var row=iz*SIDE
-		for ix in range(241,1296):
+		for ix in range(497,1552):
 			var i=ix+row
 			var h=data[i]
 			if h< -22. or h>7.:continue
 			var right=data[i+1]
 			var bottom=data[i+SIDE]
 			if (h<PLAIN)!=(right<PLAIN):
-				_grow((ix-768+(PLAIN-h)/(right-h))*STEP,(iz-768)*STEP)
+				_grow((ix-1024+(PLAIN-h)/(right-h))*STEP,(iz-1024)*STEP)
 			if (h<PLAIN)!=(bottom<PLAIN):
-				_grow((ix-768)*STEP,(iz-768+(PLAIN-h)/(bottom-h))*STEP)
+				_grow((ix-1024)*STEP,(iz-1024+(PLAIN-h)/(bottom-h))*STEP)
 
 func _grow(x:float,z:float):
 	var norm:Vector3=land.slope(x,z)

@@ -1,11 +1,18 @@
 extends RefCounted
 # 4 m survey grid. Collision, map, flight clearance and the terrain materials share the survey.
 const DIR="res://assets/north/"
-const SIDE=1537
+const ORIGINAL=1537
+const SIDE=2049
+const GRID_CENTER=SIDE >> 1
+const EDGE=4096.
 const Isles=preload("res://scripts/light_isles.gd")
 const WATER=-8.
-const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740),Vector2(648,-1560),Vector2(1296,-1832),Vector2(1024,-1192),Vector2(-680,-1740),Vector2(-1236,378),Vector2(-1368,104),Vector2(-536,2304),Vector2(136,2544),Vector2(748,2348),Vector2(-2456,252),Vector2(-2692,-760),Vector2(-2500,1020),Vector2(-1112,2504),Vector2(-2312,-1368),Vector2(-792,-1080),Vector2(1824,212)]
-const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27,64,34,34,34,17,28,70,59,61,78,52,61,57,57,57,57]
+const SITES=[Vector2(0,0),Vector2(330,108),Vector2(660,-470),Vector2(1230,-835),Vector2(1280,135),Vector2(1580,920),Vector2(190,855),Vector2(-540,1170),Vector2(-1150,625),Vector2(-1350,0),Vector2(-840,-620),Vector2(-300,-895),Vector2(0,-1312),Vector2(-1280,-1630),Vector2(0,-1805),Vector2(1700,-1460),Vector2(1380,1690),Vector2(1120,544),Vector2(-1120,1740),Vector2(648,-1560),Vector2(1296,-1832),Vector2(1024,-1192),Vector2(-680,-1740),Vector2(-1236,378),Vector2(-1368,104),Vector2(-536,2304),Vector2(136,2544),Vector2(748,2348),Vector2(-2456,252),Vector2(-2692,-760),Vector2(-2500,1020),Vector2(-1112,2504),Vector2(-2312,-1368),Vector2(-792,-1080),Vector2(1824,212),
+	Vector2(-1856,-2544),Vector2(-548,-2328),Vector2(632,-2620),Vector2(1800,-2416),
+	Vector2(2496,-1644),Vector2(2496,-796),Vector2(2496,636),Vector2(2596,1856),
+	Vector2(-3540,-708),Vector2(-3620,1056),Vector2(-2328,-3576),Vector2(1144,-3516),
+	Vector2(3504,-848),Vector2(3656,876),Vector2(-1480,3548),Vector2(1608,3616)]
+const RADII=[235,74,44,42,46,34,55,48,45,46,50,43,51,46,40,40,47,21,27,64,34,34,34,17,28,70,59,61,78,52,61,57,57,57,57,57,54,56,60,52,65,70,51,70,75,61,62,68,70,60,65]
 var world
 var g
 var root
@@ -26,6 +33,14 @@ var ocean:ShaderMaterial
 var noise=FastNoiseLite.new()
 var rng=RandomNumberGenerator.new()
 var geo:StaticBody3D
+var grid_tiles={}
+var tile_meshes=[]
+var last_refined=Vector2(1.e9,1.e9)
+var hot_tiles={}
+var east
+var marches
+var ibera
+var viaduct
 var flora
 var sky_id=-1
 var normal_sky
@@ -48,57 +63,46 @@ func _init(w):
 	# grid, displacement texture, tree positions or aircraft clearance map.
 	for site in range(19,23):
 		var center=Vector2i(SITES[site]/4.)+Vector2i(768,768)
-		var y=data[center.x+center.y*SIDE]
+		var y=data[center.x+center.y*ORIGINAL]
 		var inside=13 if site==19 else 7
 		var radius=inside+17
 		for z in range(-radius,radius+1):
 			for x in range(-radius,radius+1):
-				var i=(center.y+z)*SIDE+center.x+x
+				var i=(center.y+z)*ORIGINAL+center.x+x
 				data[i]=lerpf(y,data[i],smoothstep(inside,radius,Vector2(x,z).length()))
 	survey=data.duplicate()
-	roads=FileAccess.get_file_as_bytes(DIR+"coast.trail")
-	historic=roads.duplicate()
-	_append_survey("res://assets/south/south.land",278,960,1003,577)
-	_append_survey("res://assets/west/west.land",0,0,273,1537)
-	_airports()
+	historic=FileAccess.get_file_as_bytes(DIR+"coast.trail")
+	# The combined DEM is baked once after west, south, the airfields and
+	# the two alpine strips. Retain the old grid only for historical RNG.
+	var survey_file=FileAccess.open("res://assets/highroad/cordillera.land",FileAccess.READ)
+	assert(survey_file.get_length()==5*SIDE*SIDE)
+	data=survey_file.get_buffer(4*SIDE*SIDE).to_float32_array()
+	roads=survey_file.get_buffer(SIDE*SIDE)
+	survey_file.close()
+	east=preload("res://scripts/east29_survey.gd").new(self)
+	marches=preload("res://scripts/east30_marches.gd").new(self)
+	viaduct=preload("res://scripts/east30_viaduct.gd").new(self)
+	ibera=preload("res://scripts/east30_ibera.gd").new(self)
+	east.ibera=ibera
+	east.marches=marches
+	east.viaduct=viaduct
 	Isles.raise_isles(data,roads,SIDE)
 	open_watershed()
 	raw=data.to_byte_array()
 	ht_tex=ImageTexture.create_from_image(Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_RF,raw))
 	road_tex=ImageTexture.create_from_image(Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_R8,roads))
 	terrain()
+	east.build(self)
+	marches.build(self)
+	ibera.build(self)
+	viaduct.build(self)
 	sky()
 	
-# Overlay continuous strips onto the same vertical datum. Height, collision,
-# navigation and the displacement textures all receive exactly the same data.
-func _append_survey(path,x0,z0,width,depth):
-	var bytes=FileAccess.get_file_as_bytes(path)
-	if bytes.size()!=width*depth*5:
-		push_error("Invalid survey "+path)
-		return
-	var heights=bytes.slice(0,width*depth*4).to_float32_array()
-	for row in depth:
-		var out=(row+z0)*SIDE+x0
-		var src=row*width
-		for col in width:
-			data[out+col]=heights[src+col]
-			roads[out+col]=bytes[width*depth*4+src+col]
-
-func _airports():
-	var file=FileAccess.open("res://assets/south/airfields.land",FileAccess.READ)
-	for strip in 4:
-		var info=file.get_buffer(16).to_int32_array()
-		var patch=file.get_buffer(info[2]*info[3]*4).to_float32_array()
-		for z in info[3]:
-			var start=(info[1]+z)*SIDE+info[0]
-			for x in info[2]:data[start+x]=patch[z*info[2]+x]
-	file.close()
-
 func apron(x,z):
 	if z< -1180. and preload("res://scripts/ridgewall.gd").zone(x,z,4.):return true
 	return preload("res://scripts/airways.gd").reserved_area(x,z)
 func survey_trail(x:float,z:float)->float:
-	return historic[clampi(roundi(z*.25)+768,0,1536)*SIDE+clampi(roundi(x*.25)+768,0,1536)]*.25
+	return historic[clampi(roundi(z*.25)+768,0,1536)*ORIGINAL+clampi(roundi(x*.25)+768,0,1536)]*.25
 
 func open_watershed():
 	var raw=FileAccess.get_file_as_bytes("res://assets/canyon/whitehart.land")
@@ -124,7 +128,7 @@ func open_watershed():
 	map=Image.create_from_data(cells.x,cells.y,false,Image.FORMAT_RGBAF,floats)
 	map.convert(Image.FORMAT_RF)
 	detail=map.get_data().to_float32_array()
-	var begin=768+int(h[0]*.25)+(768+int(h[1]*.25))*SIDE
+	var begin=GRID_CENTER+int(h[0]*.25)+(GRID_CENTER+int(h[1]*.25))*SIDE
 	for j in range(0,cells.y,4):
 		var row=begin+int(j*.25)*SIDE
 		for i in range(0,cells.x,4):
@@ -132,9 +136,12 @@ func open_watershed():
 
 # Use the undisturbed survey to preserve the previous seed sequence for trees.
 func survey_height(x:float,z:float)->float:
-	return altitude(survey,x,z)
+	return altitude(survey,x,z,ORIGINAL)
 
 func height(x:float,z:float)->float:
+	if x<0. and z>4096.:return ibera.height(x,z)
+	if x>4096. and z< -1024.:return marches.height(x,z)
+	if x>4096. or z>4096. and x>=0.:return east.height(x,z)
 	if not sector.has_point(Vector2(x,z)):return altitude(data,x,z)
 	var u=x-sector.position.x
 	var v=z-sector.position.y
@@ -143,13 +150,13 @@ func height(x:float,z:float)->float:
 	var b=v-floorf(v)
 	return lerpf(lerpf(detail[i],detail[i+1],a),lerpf(detail[i+cells.x],detail[i+cells.x+1],a),b)
 
-func altitude(samples:PackedFloat32Array,x:float,z:float)->float:
-	var ux=clampf(x*.25+768.,0,1535.999)
-	var uz=clampf(z*.25+768.,0,1535.999)
-	var i=int(uz)*SIDE+int(ux)
+func altitude(samples:PackedFloat32Array,x:float,z:float,stride:int=SIDE)->float:
+	var ux=clampf(x*.25+(stride >> 1),0,stride-1.001)
+	var uz=clampf(z*.25+(stride >> 1),0,stride-1.001)
+	var i=int(uz)*stride+int(ux)
 	var a=ux-floorf(ux)
 	var b=uz-floorf(uz)
-	return lerpf(lerpf(samples[i],samples[i+1],a),lerpf(samples[i+SIDE],samples[i+SIDE+1],a),b)
+	return lerpf(lerpf(samples[i],samples[i+1],a),lerpf(samples[i+stride],samples[i+stride+1],a),b)
 
 # x = bank distance, y = water surface, z = distance to the footpath.
 func stream_sample(x:float,z:float)->Vector3:
@@ -175,7 +182,13 @@ func stream_at(x:float,z:float)->bool:
 	return info.x<4. or info.z<2.35
 
 func trail(x:float,z:float)->float:
-	return roads[clampi(roundi(z*.25)+768,0,1536)*SIDE+clampi(roundi(x*.25)+768,0,1536)]*.25
+	var span=INF
+	if z< -229. and ((x>3250. and x<4220.) or (x>11570. and x<11985.)):
+		span=viaduct.trail(x,z)
+	if x<0. and z>4096.:return ibera.trail(x,z)
+	if x>4096. and z< -1024.:return minf(span,marches.trail(x,z))
+	if x>4096. or z>4096. and x>=0.:return minf(span,east.trail(x,z))
+	return minf(span,roads[clampi(roundi(z*.25)+GRID_CENTER,0,SIDE-1)*SIDE+clampi(roundi(x*.25)+GRID_CENTER,0,SIDE-1)]*.25)
 
 func slope(x:float,z:float):
 	return Vector3(height(x-2,z)-height(x+2,z),4,height(x,z-2)-height(x,z+2)).normalized()
@@ -191,6 +204,7 @@ func collision(samples:PackedFloat32Array,size:Vector2i,origin:Vector2,meters:fl
 	var mid=origin+Vector2(size-Vector2i.ONE)*meters*.5
 	body.position=Vector3(mid.x,0.,mid.y)
 	geo.add_child(body)
+	return body
 
 func terrain():
 	geo=StaticBody3D.new()
@@ -198,19 +212,27 @@ func terrain():
 	var normalized=data.duplicate()
 	for idx in data.size():normalized[idx]*=.25
 	var coarse=Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_RF,normalized.to_byte_array())
-	var start=Vector2i(sector.position*.25)+Vector2i(768,768)
+	var start=Vector2i(sector.position*.25)+Vector2i(GRID_CENTER,GRID_CENTER)
 	var end=start+Vector2i(sector.size*.25)
 	# Use four contiguous fields around the detailed centre. Shared edge
 	# heights avoid stacked collision floors and tunnelling at the boundary.
 	for bounds in [Rect2i(0,0,SIDE,start.y+1),Rect2i(0,end.y,SIDE,SIDE-end.y),Rect2i(0,start.y,start.x+1,end.y-start.y+1),Rect2i(end.x,start.y,SIDE-end.x,end.y-start.y+1)]:
 		var slab=coarse.get_region(bounds)
-		collision(slab.get_data().to_float32_array(),bounds.size,Vector2(bounds.position)*4.-Vector2(3072.,3072.),4.)
+		collision(slab.get_data().to_float32_array(),bounds.size,Vector2(bounds.position)*4.-Vector2(EDGE,EDGE),4.)
 	collision(hollow_surface,cells,sector.position,1.)
 	hollow_surface.clear()
 	ground=ShaderMaterial.new()
 	ground.shader=load("res://scripts/ground.gdshader")
 	ground.set_shader_parameter("elevation",ht_tex)
 	ground.set_shader_parameter("track",road_tex)
+	var wheel=FileAccess.get_file_as_bytes("res://assets/highroad/signed.land")
+	assert(wheel.size()==SIDE*SIDE)
+	var axis=Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_R8,wheel)
+	ground.set_shader_parameter("directional_road",ImageTexture.create_from_image(axis))
+	var shade=FileAccess.get_file_as_bytes("res://assets/highroad/exposure.land")
+	var openness=Image.create_from_data(SIDE,SIDE,false,Image.FORMAT_RGB8,shade)
+	openness.generate_mipmaps()
+	ground.set_shader_parameter("geology",ImageTexture.create_from_image(openness))
 	var banks=PackedVector3Array()
 	for i in Isles.CENTRES.size():
 		var c=Isles.CENTRES[i]
@@ -232,17 +254,22 @@ func terrain():
 	var refined=patch.duplicate()
 	refined.subdivide_width=255
 	refined.subdivide_depth=255
-	for i in range(-12,12):
-		for j in range(-12,12):
+	var middle=patch.duplicate()
+	middle.subdivide_width=127
+	middle.subdivide_depth=127
+	tile_meshes=[patch,middle,refined]
+	for i in range(-16,16):
+		for j in range(-16,16):
 			var tile=MeshInstance3D.new()
 			var close=sector.has_point(Vector2(i*256+128,j*256+128))
 			tile.mesh=refined if close else patch
+			if not close:grid_tiles[Vector2i(i,j)]=tile
 			tile.position=Vector3(i*256+128,0,j*256+128)
 			# Bound each height-displaced patch with its measured extrema.
 			var bottom=INF
 			var top=-INF
 			for row in 65:
-				var segment=((j+12)*64+row)*SIDE+(i+12)*64
+				var segment=((j+16)*64+row)*SIDE+(i+16)*64
 				var strip=data.slice(segment,segment+65)
 				for h in strip:
 					bottom=minf(bottom,h)
@@ -264,6 +291,9 @@ func terrain():
 	var sea=MeshInstance3D.new()
 	sea.mesh=ocean_mesh
 	sea.position.y=WATER
+	# Vertices are projected around the camera in the water shader. A
+	# mesh-space bound at the origin culled the sea when looking east.
+	sea.custom_aabb=AABB(Vector3(-8100.,-4.,-8100.),Vector3(26800.,8.,19500.))
 	sea.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(sea)
 
@@ -279,7 +309,31 @@ func sky():
 	for i in 3:cloud.set_shader_parameter(["noon","dusk","stars"][i],load(DIR+map_files[i]+".hdr"))
 	dome.sky_material=cloud
 
+# Always keep the 1 m river mesh. Other tiles use the same three immutable
+# meshes and shared height field. Switch only an outer ring every 28 m,
+# outside the radius of displaced detail, to avoid allocations while riding.
+func refine_nearby(p):
+	if last_refined.distance_squared_to(p)<784.0:return
+	last_refined=p
+	var center=Vector2i((p/256.).floor())
+	var keep={}
+	for i in range(center.x-3,center.x+4):
+		for j in range(center.y-3,center.y+4):
+			var key=Vector2i(i,j)
+			var tile=grid_tiles.get(key)
+			if tile==null:continue
+			var delta=((p-Vector2(tile.position.x,tile.position.z)).abs()-Vector2(128,128)).max(Vector2.ZERO)
+			var distance=delta.length_squared()
+			var band=2 if distance<196.*196. else (1 if distance<485.*485. else 0)
+			if band>0:
+				keep[key]=band
+				if hot_tiles.get(key)!=band:tile.mesh=tile_meshes[band]
+	for key in hot_tiles:
+		if not keep.has(key):grid_tiles[key].mesh=tile_meshes[0]
+	hot_tiles=keep
+
 func light(t,px,pz,y,storm=false):
+	refine_nearby(Vector2(px,pz))
 	var env=g.city.env
 	var s=g.city.sun
 	var noon=clampf(sin((t-6)*PI/12),0,1)
@@ -298,12 +352,14 @@ func light(t,px,pz,y,storm=false):
 	if sky_id!=phase_id or g.testing:
 		sky_id=phase_id
 		cloud.set_shader_parameter("blend",Vector3(day_part,sunset,night_part))
-		cloud.set_shader_parameter("boreal",night_part*(.09+cold*.91))
+		cloud.set_shader_parameter("boreal",night_part*cold)
 		cloud.set_shader_parameter("season_time",g.clock_s)
 		cloud.set_shader_parameter("solar",Vector3(cos(t*PI/12),max(.05,phase*.82),-.37).normalized())
 	s.light_angular_distance=1.13
 	s.rotation_degrees=Vector3(-12.-noon*34.,-76+(t-7)*7.25,0)
 	s.light_energy=(.16+1.31*noon+.66*daylight)*(.38 if storm else 1.0)
+	ground.set_shader_parameter("sunward",s.global_basis.z)
+	east.ground.set_shader_parameter("sunward",s.global_basis.z)
 	s.light_color=Color("adccff").lerp(Color("ffc188").lerp(Color("fff3ce"),noon),daylight)
 	s.directional_shadow_max_distance=g.display.shadow_m if g.fast else (454 if world.flight and world.flight.active else 223)
 	env.ambient_light_color=Color("7195db").lerp(Color("becfe6"),daylight)

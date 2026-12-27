@@ -29,7 +29,7 @@ var completed=0
 var rig
 var lamp
 var beacon
-var cargo
+var tray
 var taps=0.
 var squeeze=false
 var clock=0.
@@ -37,6 +37,8 @@ var delay=0.
 var missed=false
 var wave_due=0.
 var pending=-1
+var chart=false
+const TONE=Color("7cdbee")
 
 func _init(world):
 	w=world
@@ -61,11 +63,18 @@ func restore(data):
 	noisy=data.get("noisy",false)
 	remaining=clampf(data.get("left",0.),0.,SHIFT) if noisy else 0.
 	ready=data.get("ready",false) or taken
-	if not taken:build()
+	build()
 
 func clear():
-	if is_instance_valid(rig):rig.queue_free()
+	if is_instance_valid(rig):
+		# A reload can place the replacement at exactly the same point
+		# before Godot drains queue_free(). Retire the old collider now.
+		rig.collision_layer=0
+		rig.queue_free()
 	rig=null
+	tray=null
+	lamp=null
+	beacon=null
 	host=-1
 	pending=-1
 	seals=0
@@ -76,6 +85,7 @@ func clear():
 	reset_area()
 
 func reset_area():
+	chart=false
 	first_wave=false
 	squeeze=false
 	taps=0.
@@ -118,7 +128,7 @@ func choose(id):
 		w.relay.voice_t=0.
 		g.menu("")
 		g.sound("ping",-7)
-		g.notice(JOBS[kind]+"   /   跟随蓝色标记   ·   Ctrl 轻步靠近   L 投掷响饵",4.)
+		g.notice(JOBS[kind]+"   /   M → J 看外勤舆图   ·   Ctrl 轻步   L 响饵",4.)
 	elif taken:
 		if host!=id:
 			book.line="请交给"+title(host)+"的"+w.relay.LOCAL[host][0]+"。"
@@ -199,15 +209,15 @@ func build():
 	var iron=k.uniform("383c38",.64,.49)
 	var brass=k.uniform("bb863e",.65,.48)
 	var local=Vector3(0,.015,0)
-	k.model("@wooden_military_crate",local,.0,Vector3.ONE*1.53,87.,rig)
-	k.solid(Vector3(0,.42,0),Vector3(1.15,1.07,.79),rig)
-	k.model("portable_generator",Vector3(-1.05,.02,-.04),.37,Vector3.ONE*1.21,79.,rig)
-	k.solid(Vector3(-1.04,.28,-.04),Vector3(.74,.74,.55),rig)
-	k.model("vintage_radio_transceiver",Vector3(0,.736,.0),.0,Vector3.ONE*1.38,67.,rig)
-	k.part(rig,Vector3(0,.701,0),Vector3(1.25,.06,.78),iron)
+	k.model("@wooden_military_crate",local,.0,Vector3(1.24,1.53,1.53),87.,rig)
+	k.solid(Vector3(0,.424,0),Vector3(1.54,1.048,.79),rig)
+	k.model("portable_generator",Vector3(-1.37,.02,-.04),.18,Vector3.ONE*1.21,79.,rig)
+	k.solid(Vector3(-1.37,.36,-.04),Vector3(1.,.73,.68),rig,Vector3(0,.18,0))
+	k.model("vintage_radio_transceiver",Vector3(-.26,.736,.04),.0,Vector3.ONE*1.38,67.,rig)
+	k.part(rig,Vector3(0,.718,0),Vector3(1.55,.028,.796),iron)
 	for side in [-1.,1.]:
-		k.part(rig,Vector3(.547*side,.344,.0),Vector3(.034,.727,.789),brass)
-	var mast=Vector3(-.46,0,-.33)
+		k.part(rig,Vector3(.6*side,.344,.0),Vector3(.034,.727,.804),brass)
+	var mast=Vector3(-.622,0,-.33)
 	k.part(rig,mast+Vector3.UP*1.112,Vector3(.044,2.72,.044),iron,"pipe")
 	for i in 4:
 		k.part(rig,mast+Vector3.UP*(1.61+i*.167),Vector3(.63-.115*i,.021,.021),iron,"pipe",Vector3(0,.21,PI*.5))
@@ -218,11 +228,24 @@ func build():
 	beacon.light_color=Color("ffc48a")
 	beacon.omni_range=4.5
 	rig.add_child(beacon)
-	cargo=k.model(["+metal_toolbox","ammo_box","@wooden_military_crate"][kind],Vector3(1.,.05,.14),-.17,Vector3.ONE*[1.41,2.31,.95][kind],56.,rig)
-	k.solid(Vector3(1.,.22,.14),Vector3(.61,.51,.54),rig)
-	if ready:green()
+	var side_box=Vector3(1.33,.02,.04)
+	k.model(["+metal_toolbox","ammo_box","@wooden_military_crate"][kind],side_box,-.17,Vector3.ONE*[1.41,2.31,.74][kind],56.,rig)
+	var size=[Vector3(.56,.43,.38),Vector3(.2,.41,.6),Vector3(.92,.35,.39)][kind]
+	k.solid(side_box+Vector3.UP*size.y*.5,size,rig,Vector3(0,-.17,0))
+	tray=preload("res://scripts/recovery_tray.gd").new()
+	rig.add_child(tray)
+	tray.setup(k,kind,seals,ready,taken)
+	if taken:power_down()
+	elif ready:green()
+
+func power_down():
+	lamp.visible=true
+	lamp.material_override=g.k.uniform("39463d",.33,.32)
+	beacon.visible=false
 
 func green():
+	tray.update_locks(seals,true,false)
+	lamp.visible=true
 	lamp.material_override=g.k.uniform("79f5be",.1,.21,3.5)
 	beacon.light_color=Color("83ffcb")
 
@@ -233,7 +256,9 @@ func distance():
 func close():
 	if host<0 or taken or w.riding() or w.binoculars or w.wayhouse.previewing or distance()>2.95:return false
 	var delta=point+Vector3.UP*.94-g.cam.global_position
-	return -g.cam.global_basis.z.dot(delta.normalized())>.15
+	if -g.cam.global_basis.z.dot(delta.normalized())<.33:return false
+	var impact=g.ray(g.cam.global_position,delta.normalized(),delta.length())
+	return not impact or impact.collider==rig
 
 func tolerance():
 	# A pair of pliers in the player's pack holds the terminal steady.
@@ -249,8 +274,8 @@ func interact():
 	if not close():return false
 	if ready:
 		taken=true
-		rig.queue_free()
-		rig=null
+		tray.collect(g.cam)
+		power_down()
 		g.sound("load",-4)
 		g.notice("已取走"+PARTS[kind]+"    /    回到"+title(host)+"，驻站簿按 5 交还",4.)
 		g.save()
@@ -272,6 +297,7 @@ func calibrate():
 		delay=.43
 		return
 	seals+=1
+	tray.update_locks(seals,false,false)
 	g.sound("ping",-9,1.+.17*seals)
 	if seals>=3:
 		ready=true
@@ -284,7 +310,7 @@ func wave(count,alert):
 	var placed=0
 	var offset=randf()*TAU
 	for j in count*7:
-		if placed>=count or g.swarm.live.size()>=27:break
+		if placed>=count or w.threat.strength()>=27:break
 		var d=randf_range(19.,27.) if alert else randf_range(7.,15.)
 		var q=point+Vector3.FORWARD.rotated(Vector3.UP,offset+j*2.4)*d
 		if not Bounds.contains(q,2.):continue
@@ -293,7 +319,7 @@ func wave(count,alert):
 		if w.relay.safe(q,19.):continue
 		var rank=1 if placed in [1,4] else 0
 		if placed==0 and alert and remaining<SHIFT-1.:rank=2
-		w.threat.spawn(q,rank,alert)
+		w.threat.deploy(q,rank,alert)
 		placed+=1
 	return placed
 
@@ -309,6 +335,8 @@ func force_start():
 		if z.has("field") and z.pos.distance_to(point)<61.:
 			z.alert=true
 			z.bait=false
+	for entry in g.swarm.arrivals:
+		if entry.pos.distance_to(point)<61.:entry.alert=true
 	wave(5,true)
 	g.save()
 
@@ -358,12 +386,12 @@ func step(d):
 
 func draw(u):
 	if host<0 or w.in_battle() or w.transit() or w.flight.active:return
-	var goal_pos=w.relay.desks[host].origin if taken else point
+	var goal_pos=destination()
 	var delta=goal_pos-g.player.position
 	var dist=delta.length()
 	var angle=wrapf(atan2(delta.x,-delta.z)+g.yaw,-PI,PI)
 	var aim=title(host)+"  ·  J → 5 交还" if taken else JOBS[kind]
-	var tone=Color("7cdbee")
+	var tone=TONE
 	if dist>3. or taken:
 		var tag=aim+"    %d m"%roundi(dist)
 		if absf(angle)>1.:tag=("‹  " if angle<0. else "")+tag+("  ›" if angle>0. else "")
@@ -400,3 +428,98 @@ func draw(u):
 	u.box(536+524*cursor(),593,4,23,u.WHITE)
 	u.txt("绿区点按 E 静默校准    /    长按 E 强启，警报将引来尸群",800,649,18,u.AMBER if squeeze else u.WHITE,u.cn,1)
 	if squeeze:u.bar(512,670,580,4,taps/1.16,u.AMBER)
+
+func destination():
+	return w.relay.desks[host].origin if taken else point
+
+func can_return():
+	if host<0 or not taken or w.in_battle():return false
+	return w.mail.visited(host-35) if host>=35 else w.fast_link(host) or g.cheats[2]
+
+func return_trip():
+	if not can_return():return
+	if host>=35:
+		w.mail.current=host-35
+		w.travel(-3)
+	else:w.travel(host)
+
+func ring(u,pt,r):
+	u.draw_arc(pt,r,0,TAU,36,u.INK,5.,true)
+	u.draw_arc(pt,r,0,TAU,36,TONE,2.3,true)
+
+func draw_chart(u):
+	# Zoom the surveyed terrain around the two ends of this job. Long
+	# detours leave an edge arrow instead of shrinking the chart to a dot.
+	var base=w.xy(w.relay.desks[host].origin)
+	var site=w.xy(point)
+	var here=w.xy(g.player.position)
+	var target=base if taken else site
+	var span=clampf(base.distance_to(site)*1.52,360.,1600.)
+	var start=((base+site)*.5-Vector2.ONE*span*.5).clamp(Bounds.ATLAS_ORIGIN,Bounds.ATLAS_ORIGIN+Vector2.ONE*(Bounds.SPAN-span))
+	var origin=Vector2(141,119)
+	var side=648.
+	var scale=side/span
+	var src=(start-Bounds.ATLAS_ORIGIN)/Bounds.SPAN
+	var texture_size=w.atlas.get_size()
+	u.box(108,42,1384,818,Color("09181dfa"))
+	u.box(108,42,1384,3,TONE)
+	u.txt("外 勤 舆 图",141,94,26,u.WHITE)
+	u.txt("北 ↑     ·     %d m × %d m"%[roundi(span),roundi(span)],788,91,16,u.ASH,u.cn,2)
+	u.draw_texture_rect_region(w.atlas,Rect2(origin,Vector2.ONE*side),Rect2(texture_size*src,texture_size*span/Bounds.SPAN))
+	for i in 9:
+		u.box(origin.x+i*side/8.,origin.y,1,side,Color("eaf8f629"))
+		u.box(origin.x,origin.y+i*side/8.,side,1,Color("eaf8f629"))
+	u.border(origin.x,origin.y,side,side,u.LINE)
+	var depot=origin+(base-start)*scale
+	var field=origin+(site-start)*scale
+	var end=origin+(target-start)*scale
+	var center=origin+Vector2.ONE*side*.5
+	var off=origin+(here-start)*scale-center
+	var edge=maxf(absf(off.x),absf(off.y))/(side*.5-14.)
+	var player=center+off/maxf(1.,edge)
+	u.draw_dashed_line(player,end,u.INK,5.,8.)
+	u.draw_dashed_line(player,end,TONE,2.,8.)
+	u.draw_circle(depot,11,u.INK)
+	u.draw_circle(depot,7,u.GREEN)
+	u.draw_rect(Rect2(field-Vector2.ONE*10.,Vector2.ONE*20.),u.INK)
+	u.draw_rect(Rect2(field-Vector2.ONE*6.,Vector2.ONE*12.),u.AMBER)
+	ring(u,end,16.)
+	u.draw_circle(player,10.,u.INK)
+	u.tri(player,off.angle()+PI*.5 if edge>1. else -g.yaw,u.WHITE,8.)
+	u.txt("▲  你在图外" if edge>1. else "▲  你的位置",141,812,17,u.WHITE)
+	u.txt("●  柜台",325,812,17,u.GREEN)
+	u.txt("■  设备",454,812,17,u.AMBER)
+	u.txt("虚线为直线方位",788,812,16,u.ASH,u.cn,2)
+	u.btn("wild_job","全境舆图",872,68,260,50,false,"J",18)
+	u.btn("resume","继续游戏",1150,68,302,50,false,"M",18)
+	u.txt(JOBS[kind],872,207,38,u.WHITE)
+	u.txt(title(host)+"   /   "+w.relay.LOCAL[host][0]+"     ·     "+PARTS[kind],874,251,20,u.ASH)
+	u.txt(VOICE[kind],874,307,19,u.WHITE)
+	u.box(872,355,580,171,Color("163136"))
+	u.box(872,355,4,171,TONE)
+	var dest=title(host) if taken else TOOLS[kind]
+	var dist=here.distance_to(target)
+	var azimuth=posmod(roundi(rad_to_deg(atan2(target.x-here.x,here.y-target.y))),360)
+	u.txt("目标    /    "+dest,894,395,21,TONE)
+	u.txt("%d m     ·     %03d°"%[roundi(dist),azimuth] if dist>2. else "就在附近",1428,395,20,u.WHITE,u.cn,2)
+	var status=LABELS[kind]+"    %d / 3"%seals
+	var detail="白线进入绿区时点按 E。长按 E 强启会触发警报。"
+	if taken:
+		status="已取走"+PARTS[kind]
+		detail="回原柜台按 J 翻开驻站簿，按 5 交还物资。"
+	elif ready:
+		status="设备已解锁"
+		detail="面向设备按 E 取走"+PARTS[kind]+"。"
+	elif remaining>0.:
+		status="应急供电还需 %d 秒"%ceili(remaining)
+		detail="下车，留在设备 18 米内。离开范围会暂停。"
+	u.txt(status,894,451,24,u.WHITE)
+	u.txt(detail,894,493,18,u.ASH)
+	u.txt("静默回收    /    48 零件    ·    138 经验",874,595,19,u.ASH if noisy else u.GREEN)
+	u.txt("应急供电    /    65 零件    ·    110 经验",874,637,19,u.AMBER if noisy else u.ASH)
+	u.txt("已交还 %d 单    ·    再完成 %d 单获得技能点"%[completed,3-completed%3],874,694,17,u.ASH)
+	if can_return():u.btn("wild_return","返回委托驿站附近",872,749,580,63,true,"Enter",21)
+	elif taken:u.txt("请沿原路返回，快速通行暂不可用。",873,790,20,u.AMBER)
+	else:
+		u.box(872,749,580,63,u.MUTED)
+		u.txt("Ctrl  轻步      L  投掷响饵      V  背袭或打断扑击",1162,788,18,u.WHITE,u.cn,1)

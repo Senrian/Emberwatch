@@ -242,7 +242,7 @@ func fire(a,mode):
 				if a.kind==4:
 					if not foe.has("raid") or foe.age<0.:continue
 				elif foe.has("raid") or foe.gate!=a.kind:continue
-			var to=foe.body_pos if animal else foe.pos+Vector3.UP*foe.height*.66
+			var to=foe.body_pos if animal else (foe.clutch.aim(.66) if foe.has("clutch") else foe.pos+Vector3.UP*foe.height*.66)
 			var delta=to-source
 			if absf(delta.x)+absf(delta.z)<.05:continue
 			var distance_m=delta.length()

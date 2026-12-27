@@ -709,4 +709,9 @@ func observed(camera:Camera3D)->String:
 			best=score
 			observed_distance=delta.length()
 			hit_name=NAMES[b.kind]
+	if hit_name.is_empty() and w.get("east"):
+		var white=w.east.fields.observed(camera)
+		if not white.is_empty():
+			observed_distance=w.east.fields.observed_distance
+			return white
 	return hit_name

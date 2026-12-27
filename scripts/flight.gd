@@ -5,6 +5,8 @@ const Bounds=preload("res://scripts/range_limits.gd")
 # The body, control surfaces and cabin gauges share one world transform.
 var landing_field=-1
 const Air=preload("res://scripts/airways.gd")
+const Field=preload("res://scripts/east30_airfield.gd")
+var gear
 const HOME = Vector3(330.0, 0.047, 108.0)
 const WATER = -8.0
 const STALL = 21.0
@@ -111,6 +113,7 @@ func _init(game,frontier):
 	world.root.add_child(airport)
 	_make_runway()
 	_make_aircraft()
+	gear=preload("res://scripts/east30_aircraft.gd").new(self)
 	_pod_scene=load(DATA+"relief.glb")
 	_make_audio()
 	_make_attitude()
@@ -323,7 +326,7 @@ void fragment(){
 	joints.PropBlur.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _make_audio():
-	for key in ["lynx","tyres","slip","horn"]:
+	for key in ["lynx","tyres","slip","horn","waves"]:
 		var source=AudioStreamPlayer.new()
 		var wav=load(DATA+key+".wav").duplicate()
 		if key!="horn":
@@ -343,6 +346,12 @@ func _run_audio(dt):
 	sounds.slip.pitch_scale=.63+fast*.58
 	sounds.tyres.pitch_scale=.66+fast*1.01
 	var volumes={"lynx":-30+load_factor*14-mix,"slip":-43+fast*25-mix,"tyres":(-39+clampf(speed/27.0,0,1)*22 if grounded and speed>.6 else -62)}
+	if gear.afloat(self):
+		volumes.tyres=-62.
+		volumes.waves=-37.+smoothstep(.1,24.,speed)*18.-mix
+		sounds.waves.pitch_scale=.78+fast*.93
+	elif sounds.waves.playing and sounds.waves.volume_db< -58.:sounds.waves.stop()
+	elif sounds.waves.playing:volumes.waves=-62.
 	for name in volumes:
 		var a=sounds[name]
 		a.volume_db=move_toward(a.volume_db,volumes[name],dt*82)
@@ -359,7 +368,7 @@ func _run_audio(dt):
 func _bed(x,z):
 	if abs(x-330.0)<15.05 and abs(z)<192.0:return .047
 	if x>344.9 and x<382.1 and abs(z-108.0)<9.1:return .044
-	return float(world.height(x,z))
+	return Field.bed(world,x,z) if x>4096. or z>4096. else float(world.height(x,z))
 
 func _above(p):
 	return maxf(WATER,_bed(p.x,p.z))
@@ -386,6 +395,7 @@ func reset():
 	_clock=0.0
 
 func recall(where:Vector3,heading=0.):
+	gear.stow(self)
 	if active:_release()
 	_search_off()
 	_end_survey()
@@ -479,6 +489,7 @@ func _release():
 	_visual(0.0)
 
 func _exit_cabin():
+	if gear.request(self):return
 	var side=-1.0
 	var orient=Basis(Vector3.UP,yaw)
 	var from=pos+Vector3.UP*1.39
@@ -501,6 +512,9 @@ func _exit_cabin():
 
 func interact():
 	if active:
+		if gear.towing:
+			gear.tie(self)
+			return true
 		if not grounded or speed>.87:
 			g.notice("请先着陆，按住 S 制动到停稳后再下机",2.65)
 			return true
@@ -559,7 +573,7 @@ func save_state():
 		"rpm":rpm,"power":throttle,"cockpit":_prefer_cockpit,"distance":distance,"hours":air_time,"assist":_assist_height,
 		"supplies":_save_cargo(),"orbiting":orbiting,"site":orbit_site,"circling":circling,"clock":_clock,
 		"rescues":rescues.duplicate(),"searchlight":searchlight,"search_id":search_id,"focus":focus_time,
-		"survey":survey,"gate":gate_index,"elapsed":elapsed,"best":best_time,"surveys":surveys,
+		"survey":survey,"tow":gear.towing,"gate":gate_index,"elapsed":elapsed,"best":best_time,"surveys":surveys,
 		"pass":_repass_in,"outbound":_repass_out,"field":landing_field,"return":autopilot,"stage":_final_stage,"holding":_holding,"course":_course}
 
 func load_state(data):
@@ -585,7 +599,7 @@ func load_state(data):
 	if grounded and height<=WATER+.12:
 		recall(HOME)
 		return
-	pos.y=height if grounded else clampf(pos.y,maxf(height,WATER)+.28,CEILING)
+	pos.y=height if grounded else clampf(pos.y,maxf(height,WATER)+.28,maxf(CEILING,Field.LIMIT if pos.x>3328. else CEILING))
 	agl=pos.y-_above(pos)
 	_ground_attitude()
 	pitch=_gnd_pitch if grounded else clampf(float(data.get("pitch",0.0)),-.75,.75)
@@ -597,18 +611,19 @@ func load_state(data):
 		climb=0.0 if grounded else clampf(float(data.get("climb",0.0)),-21,21)
 		_assist_height=float(data.get("assist",0.0))
 		autopilot=data.get("return",false)
-		landing_field=clampi(data.get("field",-1),-1,3)
+		landing_field=clampi(data.get("field",-1),-1,6)
 		_final_stage=clampi(int(data.get("stage",0)),0,3)
 		_holding=data.get("holding",Vector2(693,-865))
 		_course=float(data.get("course",yaw))
 		orbit_site=int(data.get("site",-1))
-		orbiting=data.get("orbiting",false) and not grounded and not autopilot and orbit_site>=0 and orbit_site<world.land.SITES.size()
+		orbiting=data.get("orbiting",false) and not grounded and not autopilot and Field.valid_pin(world,orbit_site)
 		circling=orbiting and data.get("circling",false)
 		_turn_sign=-1 if orbit_site%2 else 1
-		_last_pin=int(world.selected)
+		_last_pin=Field.pin(world)
 		_repass_in=float(data.get("pass",0.0))
 		_repass_out=circling and data.get("outbound",false)
 		_board()
+		if data.get("tow",false) and gear.afloat(self):gear.request(self)
 		searchlight=bool(data.get("searchlight",false))
 		var candidate=int(data.get("search_id",-1))
 		if searchlight and candidate in RESCUE_SITES and candidate not in rescues:
@@ -645,6 +660,7 @@ func _elevation_guard(seconds):
 	for k in [0.0,.22,.56,.83,1.0]:
 		var p=pos+_forward()*speed*seconds*k
 		var h=_above(p)
+		if p.x>4096.:h=Field.skyline(p.x,p.z,h)
 		# The skyline and northern ramparts rise above the bare terrain.
 		if maxf(abs(p.x),abs(p.z))<228.0:h=maxf(h,101)
 		if world.ridge and world.ridge.zone(p.x,p.z,51.):h=maxf(world.ridge.crest(p.x)+30.,h)
@@ -677,7 +693,7 @@ func set_return(on):
 	_assist_height=0
 	_final_stage=0
 	_course=yaw
-	landing_field=int(world.selected)-Air.FIRST if on and Air.entry(world.selected) else -1
+	landing_field=Field.port(world,pos) if on else -1
 	if landing_field>=0:
 		_zoom_reset()
 		g.notice("塔台接管   /   "+Air.TITLES[landing_field]+"    ·    G 取消",3.)
@@ -688,6 +704,10 @@ func set_return(on):
 	g.notice("塔台接管   /   北侧进近，自动降落    G 取消" if on else "手动驾驶",3.0)
 
 func _ground_run(dt):
+	if gear.towing:
+		gear.pull(self,dt)
+		return
+	var water=gear.afloat(self)
 	var brake=g.down(KEY_S) or autopilot
 	var power=g.down(KEY_W) or g.down(KEY_SHIFT)
 	var steer=float(g.down(KEY_A))-float(g.down(KEY_D))
@@ -700,7 +720,11 @@ func _ground_run(dt):
 	var pull=throttle*(6.98-.045*speed)-.64-.00216*speed*speed
 	if not power:pull-=1.21
 	pull-=9.81*sin(_gnd_pitch)
-	if brake:pull=-8.08
+	if water:
+		pull-=.66+.0056*speed*speed
+		if speed>15.:pull+=1.43*smoothstep(15.,22.,speed)
+		_hint="浮筒滑行" if speed<17. else "上滑水台"
+	if brake:pull=-5.92 if water else -8.08
 	if not power and speed<.42:pull=minf(pull,-1)
 	speed=clampf(speed+dt*pull,.0,34.0)
 	var turn=clampf(speed*.36,.0,1.0)*lerpf(1.04,.351,clampf(speed/24.0,.0,1.0))
@@ -715,6 +739,10 @@ func _ground_run(dt):
 		g.notice("已到巡逻边界，按 F9 可调回机场")
 		return
 	var height=_bed(destination.x,destination.z)
+	if water and not Field.SAFE.has_point(Vector2(destination.x,destination.z)) and not Field.wet(destination.x,destination.z):
+		speed=.0
+		_alert_sound("水域边缘   ·   按 E 返回栈桥")
+		return
 	if height<WATER+.13:
 		if speed>5:_emergency("驶入水域")
 		else:
@@ -744,7 +772,7 @@ func _ground_run(dt):
 		autopilot=false
 		_final_stage=0
 		speed=0.0
-		g.notice("已自动停稳    E  下机     W  再次起飞",4.2)
+		g.notice("已收油停稳    E  滑行返港     W  水面起飞" if water else "已自动停稳    E  下机     W  再次起飞",4.2)
 	if speed>=LIFT_OFF and throttle>.4 and not brake:
 		grounded=false
 		climb=4.82
@@ -894,8 +922,9 @@ func _air_run(dt):
 	bank=lerpf(bank,desired_bank,1-exp(-dt*(5.41 if autopilot or orbiting or _escape else 3.38)))
 	var turn=clampf(15.26*tan(bank)/maxf(speed,20.5),-.875,.875)
 	yaw=wrapf(yaw+turn*dt,-PI,PI)
-	if pos.y>CEILING-20.0:
-		target_v=minf(target_v,maxf(.0,(CEILING-pos.y)*.56))
+	var limit_y=Field.ceiling(pos) if pos.x>3328. else CEILING
+	if pos.y>limit_y-20.0:
+		target_v=minf(target_v,maxf(.0,(limit_y-pos.y)*.56))
 		if lift:_alert_sound("已达巡航上限")
 	throttle=lerpf(throttle,clampf((target_speed-16)/48.0+clampf(target_v*.024,-.24,.41),.13,1.0),1-exp(-dt*2.35))
 	# Climb trades airspeed for altitude; drag rises with bank and a deployed flap.
@@ -906,7 +935,7 @@ func _air_run(dt):
 	var smoothed_pitch=atan2(climb,speed)+.028+.067*flap
 	pitch=lerpf(pitch,clampf(smoothed_pitch,-.523,.562),1-exp(-dt*3.92))
 	var next=pos+_forward()*speed*dt+Vector3.UP*climb*dt
-	next.y=minf(next.y,CEILING)
+	next.y=minf(next.y,maxf(pos.y,limit_y))
 	# Do not teleport across opposite edges of the world.
 	next=Bounds.clamp_position(next,4.)
 	if _blocked(next,.14):
@@ -916,6 +945,10 @@ func _air_run(dt):
 	agl=next.y-maxf(terrain,WATER)
 	pos=next
 	if agl<=.022:
+		var afloat=Field.wet(pos.x,pos.z)
+		if pos.x>4096. and pos.z< -1024. and not afloat and world.land.get("marches") and world.land.marches.water_at(pos.x,pos.z)>-7.9:
+			_emergency("停靠水上机场请对正浮标航道")
+			return
 		if terrain<=WATER+.09:
 			_emergency("水上迫降")
 			return
@@ -929,8 +962,11 @@ func _air_run(dt):
 		agl=0
 		climb=0
 		_shake=.33
-		g.sound("metal",-7,.49)
-		if not autopilot:g.notice("主轮已触地    按住 S 刹车，停稳按 E 离机",3.18)
+		if afloat:
+			if not autopilot:g.notice("浮筒已触水    按 S 减速    停稳 E 返回栈桥",3.18)
+		else:
+			g.sound("metal",-7,.49)
+			if not autopilot:g.notice("主轮已触地    按住 S 刹车，停稳按 E 离机",3.18)
 	elif agl<25 and speed>36.1 and climb< -2.2:
 		_alert_sound("进近过快   /   按 S 减速")
 
@@ -983,6 +1019,7 @@ func _visual(dt):
 	var orient=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,bank)
 	var bounce=sin(_clock*35.0)*.053*_shake
 	model.global_transform=Transform3D(orient,pos+Vector3.UP*(HULL+bounce))
+	gear.update(self,dt)
 	var spin=fmod(rpm*TAU/60.0*dt,TAU)
 	joints.Propeller.rotate_object_local(Vector3.BACK,-spin)
 	if rpm>=140:
@@ -1109,12 +1146,13 @@ func _crosshair(ui):
 			var stride=clampf(dy*.5,1,43)
 			probe+=dir*stride
 			d+=stride
-			if abs(probe.x)>2032 or abs(probe.z)>2032:break
+			if not Bounds.contains(probe):break
 	ui.txt("估距   "+slant,800,602,17,ui.WHITE,ui.cn,1,true)
 
 func draw(ui):
 	if not active:return
 	if scanning and not _payload_tracking:_crosshair(ui)
+	if world.get("airways"):world.airways.parcels.draw(ui,self)
 	var left=Color("081b21d9")
 	var mint=ui.GREEN
 	var white=ui.WHITE
@@ -1142,11 +1180,12 @@ func draw(ui):
 	ui.txt(_hint,1275,799,18,amber if autopilot else mint)
 	ui.txt("升降  %+.1f m/s"%climb,1535,829,16,white,ui.cn,2)
 	var controls="W 滑跑    S 刹车    A / D 转向    V 视角    H 计时训练    E 下机"
+	if gear.afloat(self):controls="W  水面滑跑    S  减速    A / D  转向    V  视角    E  返回栈桥"
 	if not grounded:
 		controls="A / D 转弯   空格升   Ctrl 降   Shift 加速   S 减速   V 视角   H 训练   Q 巡航   G 返航   M 地图"
 	if orbiting:controls="Q 恢复手动       按住右键跟踪目标       B 空投       V 视角       G 返航       M 地图"
 	if orbiting and searchlight and orbit_site in RESCUE_SITES:controls="右键 锁定信号    F 通报位置    J 下一处    L 探照灯    Q 手动    G 返航    M 舆图"
-	if autopilot:controls="塔台自动引导       G 切回手动       V 切换视角       鼠标观察       按住右键侦察"
+	if autopilot:controls="塔台自动引导     G 手动    Shift 快速巡航    V 视角    鼠标观察    按住右键侦察" if landing_field>=4 else "塔台自动引导       G 切回手动       V 切换视角       鼠标观察       按住右键侦察"
 	if survey:controls="W 加油    Shift 加速    A / D 转弯    空格爬升    Ctrl 下降    V 视角    H 退出训练"
 	ui.box(391,799,818,46,Color("07161dbe"))
 	ui.txt(controls,800,828,17,white,ui.cn,1)
@@ -1162,7 +1201,9 @@ func draw(ui):
 	elif g.msg_time>0 or survey:pass
 	elif grounded and not autopilot:
 		if speed>.74:tip="抬轮速度   90 km/h    ·    按住 W 直至离地"
+		elif gear.afloat(self):tip="浮筒已展开    ·    W 水面起飞    /    E 返回栈桥"
 		else:tip="停稳    ·    W 自动滑跑起飞    /    E 下机"
+		if gear.towing:tip="滑行返港   ·   E 跳过并靠岸"
 	elif not autopilot and not orbiting and _guide_time>0:tip="松开按键自动平飞     按住右键，拖动鼠标俯瞰巡逻区"
 	elif not autopilot and agl<36 and speed<36:tip="保持机翼水平    按住 S 缓降，接地后继续制动"
 	if tip!="":
@@ -1171,7 +1212,7 @@ func draw(ui):
 
 # --- Patrol guidance and stabilised observation ---
 func _location(n):
-	var site=world.land.SITES[n]
+	var site=Field.location(world,n)
 	return Vector3(site.x,_above(Vector3(site.x,0,site.y)),site.y)
 
 func _flat_distance(a,b):
@@ -1205,9 +1246,10 @@ func set_patrol(on,override_site=-1):
 		g.notice("已退出盘旋    /    手动驾驶",2.1)
 		return
 	if grounded or not active:return
-	orbit_site=int(world.selected) if int(world.selected)>=0 else target_site()
+	var pin=Field.pin(world)
+	orbit_site=pin if pin>=0 else target_site()
 	if override_site>=0:orbit_site=override_site
-	if orbit_site<0 or orbit_site>=world.land.SITES.size():
+	if not Field.valid_pin(world,orbit_site):
 		g.notice("先在地图上选择巡逻地点")
 		return
 	autopilot=false
@@ -1219,15 +1261,15 @@ func set_patrol(on,override_site=-1):
 	circling=false
 	_approach_h=pos.y
 	_turn_sign=-1 if orbit_site%2 else 1
-	_last_pin=int(world.selected)
+	_last_pin=Field.pin(world)
 	_guide_time=0
 	_hold=0
 	_zoom_reset()
 	g.notice("航向   "+world.site_name(orbit_site)+"    /    抵达后自动盘旋，Q 取消",3.3)
 
 func _patrol_path(dt):
-	if _last_pin!=int(world.selected):
-		_last_pin=int(world.selected)
+	if _last_pin!=Field.pin(world):
+		_last_pin=Field.pin(world)
 		if _last_pin>=0 and _last_pin!=orbit_site:set_patrol(true)
 	var point=_location(orbit_site)
 	var spacing=_flat_distance(pos,point)
@@ -1272,6 +1314,11 @@ func _patrol_path(dt):
 	return Vector2(want,up)
 
 func _optic_basis(at):
+	if world.get("airways") and _hold<=.0:
+		var mail=world.airways.parcels.target(self)
+		if mail!=null and Vector2(mail.x-at.x,mail.z-at.z).length_squared()>1.:
+			tracking=true
+			return Basis.looking_at(at.direction_to(mail),Vector3.UP)
 	var rescue_tracking=searchlight and orbit_site in RESCUE_SITES and orbit_site not in rescues
 	tracking=orbiting and (_hold<=0 or rescue_tracking) and orbit_site>=0
 	if tracking:
@@ -2029,6 +2076,10 @@ func _regional_return():
 		if absf(here.x)<128. and here.z>790.:_final_stage=1
 		_hint="航邮   /   前往"+title
 		v=33. if pos.y<height-42. else 43.
+		if landing_field>=4 and g.down(KEY_SHIFT) and pos.y>height-18.:
+			var far=Vector2(here.x-target.x,here.z-target.z).length()
+			var open_sky=smoothstep(73.,116.,agl)
+			v=lerpf(v,66.,open_sky*smoothstep(512.,1128.,far))
 	if _final_stage==1:
 		target=Vector3(0.,0.,613.)
 		v=31.

@@ -17,6 +17,7 @@ var districts
 var swarm
 var camp
 var sanctuary
+var city_art
 var raid_countdown=-1.0
 var reload_shell=false
 var fort
@@ -103,6 +104,17 @@ var grenade_pending=[]
 var last_shot=false
 var air_loop
 var loading=false
+var in_background=false
+
+# Keep gameplay at the chosen cap. An idle launcher or a paused game
+# behind another window does not need to occupy the entire GPU.
+func update_frame_limit():
+	if testing or not is_node_ready():return
+	var limit=display.fps_limit
+	if in_background:limit=mini(limit,12)
+	elif page in ["home","pause","help","restore","restart","won","lost"]:
+		limit=mini(limit,45)
+	Engine.max_fps=limit
 
 func _ready():
 	Engine.max_fps=display.fps_limit
@@ -124,6 +136,7 @@ func _ready():
 	swarm=preload("res://scripts/swarm.gd").new(self)
 	camp=preload("res://scripts/campaign.gd").new(self)
 	sanctuary=preload("res://scripts/sanctuary.gd").new(self)
+	city_art=preload("res://scripts/city29_art.gd").new(self)
 	arms=preload("res://scripts/arms.gd").new()
 	cam.add_child(arms)
 	arms.setup(self)
@@ -138,6 +151,7 @@ func _ready():
 	get_viewport().size_changed.connect(display.apply.bind(self))
 	swarm.patrol()
 	menu("home")
+	update_frame_limit.call_deferred()
 	position_menu()
 	randomize()
 	if mode!="":verify()
@@ -648,13 +662,14 @@ func shoot():
 		var head=false
 		for z in swarm.live:
 			var h=z.height
-			var center=z.pos+Vector3.UP*h*.52
+			var pose=z.get("clutch")
+			var center=pose.aim(.65) if pose else z.pos+Vector3.UP*h*.52
 			var along=(center-from).dot(dir)
 			if along<.06 or along>depth+.32:continue
 			var dx=from+dir*along-center
 			if dx.length_squared()>h*h*.51:continue
 			for n in [0.87,0.63,0.4,0.18]:
-				var body=z.pos+Vector3.UP*h*n
+				var body=pose.aim(n) if pose else z.pos+Vector3.UP*h*n
 				var l=(body-from).dot(dir)
 				var rad=h*(.148 if n>.8 else .206)
 				if l<0 or l>depth+rad:continue
@@ -913,6 +928,11 @@ func warp(i):
 	update_cam()
 
 func menu(name):
+	if page=="visit" and name!=page:frontier.east.visits.stop(name=="")
+	if page=="cookfire" and name!=page:frontier.east.stands.cook.clear()
+	if page=="upright" and name!=page:frontier.east.activities.civic.piano.stop()
+	if page=="eastshop" and name!="eastshop" and frontier and frontier.east:frontier.east.activities.trade.reset()
+	if page=="supper" and name!="supper" and frontier and frontier.hamlets:frontier.hamlets.supper.stop()
 	if frontier and frontier.enabled and frontier.road:
 		if page=="neighbor" and name!="neighbor":frontier.road.finish(false)
 		if name!="":frontier.road.cancel_work()
@@ -921,11 +941,14 @@ func menu(name):
 	if frontier and frontier.enabled and frontier.photo and frontier.photo.active and name not in ["","album"]:
 		frontier.photo.stop()
 	page=name
+	update_frame_limit()
 	if frontier and frontier.enabled and frontier.flight and frontier.boat:
 		frontier.flight.set_paused(name!="")
 		frontier.boat.set_paused(name!="")
 		if frontier.bike:frontier.bike.set_paused(name!="")
 		if frontier.southtown:frontier.southtown.set_paused(name!="")
+		if frontier.east and frontier.east.traffic:frontier.east.traffic.set_paused(name!="")
+		if frontier.east and frontier.east.passage:frontier.east.passage.pause(name!="")
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if page!="" or testing else Input.MOUSE_MODE_CAPTURED
 	if hud:
 		hud.active.clear()
@@ -943,6 +966,7 @@ func menu(name):
 		ads=false
 		if frontier and frontier.enabled and frontier.rescue:
 			frontier.rescue.squeeze=false
+			if frontier.hamlets and frontier.hamlets.busy:frontier.hamlets.release()
 			frontier.threat.searching=null
 	last_shot=false
 
@@ -976,6 +1000,34 @@ func preparing():
 
 func action(s):
 	if loading:return
+	if page=="upright":
+		frontier.east.activities.civic.piano.action(s)
+		return
+	if page=="letters":
+		if s=="letters_exit":menu("")
+		else:frontier.east.activities.civic.read_letter(-1 if s=="letters_before" else 1)
+		return
+	if page=="cookfire":
+		frontier.east.stands.cook.action(s)
+		return
+	if page=="stone":
+		frontier.east.board.action(s)
+		return
+	if page=="jingui":
+		frontier.east.watch.action(s)
+		return
+	if page=="visit":
+		frontier.east.visits.action(s)
+		return
+	if page=="checkpoint":
+		frontier.east.guard.action(s)
+		return
+	if s.begins_with("east_") and page=="eastshop":
+		frontier.east.activities.trade.action(s)
+		return
+	if s.begins_with("supper_"):
+		if frontier.enabled:frontier.hamlets.supper.action(s)
+		return
 	if s.begins_with("neighbor_"):
 		if frontier.enabled:frontier.road.action(s)
 		return
@@ -999,7 +1051,7 @@ func action(s):
 	if s.begins_with("post_"):
 		frontier.outpost.action(s)
 		return
-	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river","wild_south","wild_west","wild_islands"]:
+	if not testing and not frontier.root and s in ["wild_start","wild_plane","wild_wall","wild_warp","wild_gate","wild_cabin","wild_river","wild_south","wild_west","wild_islands","wild_highroad","wild_east","wild_lake","wild_port"]:
 		await preparing()
 		if s=="wild_gate":
 			menu("")
@@ -1041,9 +1093,15 @@ func action(s):
 		"map":menu("fieldmap" if camp.field.active else "map")
 		"pause","skills","cheat":menu(s)
 		"help":
-			hud.trail_guide=page=="home" or frontier.enabled
+			hud.route_guide=page=="home" or (frontier.enabled and frontier.east.here())
+			hud.trail_guide=frontier.enabled and not hud.route_guide
 			menu(s)
-		"help_change":hud.trail_guide=not hud.trail_guide
+		"help_change":
+			if hud.route_guide:
+				hud.route_guide=false
+				hud.trail_guide=true
+			elif hud.trail_guide:hud.trail_guide=false
+			else:hud.route_guide=true
 		"back":menu("pause" if playing else "home")
 		"next":
 			menu("")
@@ -1065,6 +1123,7 @@ func action(s):
 		"clear":
 			menu("")
 			swarm.left=0
+			swarm.arrivals.clear()
 			for z in swarm.live.duplicate():swarm.hit(z,99999,true,true)
 		"speed":
 			display.select((display.mode+1)%display.LABELS.size())
@@ -1096,6 +1155,13 @@ func fullscreen():
 
 func _input(e):
 	if not hud or loading:return
+	if page=="visit" and (e is InputEventMouseMotion or e is InputEventMouseButton):
+		if frontier.east.visits.pointer(e):return
+	if page=="atlas" and frontier and frontier.enabled and (e is InputEventMouseMotion or e is InputEventMouseButton):
+		if frontier.east.atlas.world.pointer(e):return
+	if page=="" and frontier and frontier.enabled and frontier.east.activities.civic.sports.active:
+		if e is InputEventMouseButton:return
+		if e is InputEventKey and e.pressed and not e.echo and frontier.east.activities.civic.sports.event(e.keycode):return
 	if frontier and frontier.enabled and frontier.photo and frontier.photo.active:
 		var camera=frontier.photo
 		if page=="" and e is InputEventMouseMotion:
@@ -1105,7 +1171,7 @@ func _input(e):
 		if e is InputEventKey and e.pressed and not e.echo and camera.key(e.keycode):return
 	if e is InputEventMouseMotion and page=="" and not testing:
 		var rel=e.relative
-		if frontier.enabled and frontier.motion(rel):return
+		if frontier.enabled and (frontier.hamlets.busy or frontier.motion(rel)):return
 		if frontier.binoculars:rel*=.18
 		var factor=.00205*sens*(.35 if ads and weapon==2 else (.65 if ads else 1.0))
 		yaw=wrapf(yaw-rel.x*factor,-PI,PI)
@@ -1121,7 +1187,7 @@ func _input(e):
 				var act=hud.button_at(e.position)
 				if act!="":action(act)
 			return
-		if frontier.enabled and (frontier.riding() or frontier.wayhouse.previewing or frontier.isles.panel>=0):return
+		if frontier.enabled and (frontier.riding() or not frontier.east.activities.sit.is_empty() or frontier.wayhouse.previewing or frontier.isles.panel>=0 or frontier.hamlets.busy or frontier.hamlets.leisure.active()):return
 		if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			set_weapon((fort.slot if building else weapon)+(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1))
 		if building:
@@ -1141,11 +1207,50 @@ func _input(e):
 	if page=="lodging" and frontier.enabled:
 		frontier.stays.key(key)
 		return
+	if page=="upright":
+		frontier.east.activities.civic.piano.key(key)
+		return
+	if page=="letters":
+		frontier.east.activities.civic.letters_key(key)
+		return
+	if page=="cookfire":
+		frontier.east.stands.cook.key(key)
+		return
+	if page=="stone":
+		frontier.east.board.key(key)
+		return
+	if page=="jingui":
+		frontier.east.watch.key(key)
+		return
+	if page=="visit":
+		frontier.east.visits.key(key)
+		return
+	if page=="checkpoint":
+		frontier.east.guard.key(key)
+		return
+	if page=="eastshop" and frontier.enabled:
+		frontier.east.activities.trade.key(key)
+		return
+	if page=="supper" and frontier.enabled:
+		frontier.hamlets.supper.key(key)
+		return
 	if page=="neighbor" and frontier.enabled:
 		frontier.road.key(key)
 		return
 	if page=="dial" and frontier.enabled:
 		frontier.hollow.key(key)
+		return
+	if page=="atlas" and frontier.enabled and frontier.east.atlas.world.folio.active:
+		frontier.east.atlas.world.folio.key(key)
+		return
+	if page=="atlas" and frontier.enabled and frontier.hamlets.book.active:
+		frontier.hamlets.book.key(key)
+		return
+	if page=="" and frontier.enabled and frontier.hamlets.leisure.active():
+		frontier.hamlets.leisure.key(key)
+		return
+	if page=="" and frontier.enabled and frontier.hamlets.busy:
+		frontier.hamlets.key(key)
 		return
 	if key==KEY_ESCAPE:
 		if frontier.enabled and frontier.wayhouse.previewing:
@@ -1164,6 +1269,10 @@ func _input(e):
 		if key in [KEY_SLASH,KEY_QUESTION]:action("help")
 		if key==KEY_O:action("wild_cabin")
 		if key==KEY_D:action("wild_islands")
+		if key==KEY_N:action("wild_highroad")
+		if key==KEY_E:action("wild_east")
+		if key==KEY_L:action("wild_lake")
+		if key==KEY_P:action("wild_port")
 		if key==KEY_W:action("wild_west")
 		if key==KEY_S:action("wild_south")
 		if key==KEY_R:action("wild_river")
@@ -1235,6 +1344,15 @@ func down(key):
 	return key in simulate_buttons if testing else Input.is_physical_key_pressed(key)
 
 func update_cam():
+	if frontier and frontier.enabled and frontier.east and frontier.east.activities and not frontier.east.activities.sit.is_empty():
+		frontier.east.activities.pose()
+		return
+	if frontier and frontier.enabled and frontier.hamlets and frontier.hamlets.hands.active():
+		frontier.hamlets.hands.pose()
+		return
+	if frontier and frontier.enabled and frontier.hamlets and frontier.hamlets.leisure.active():
+		frontier.hamlets.leisure.pose()
+		return
 	if frontier and frontier.enabled and frontier.hearth and frontier.hearth.tea and frontier.hearth.tea.seated:
 		frontier.hearth.tea.pose()
 		return
@@ -1249,7 +1367,7 @@ func move_player(d):
 	var move=Vector3(float(down(KEY_D))-float(down(KEY_A)),0,float(down(KEY_S))-float(down(KEY_W))).normalized().rotated(Vector3.UP,yaw)
 	var photographing=frontier.enabled and frontier.photo.active
 	var drafting=frontier.enabled and frontier.wayhouse.previewing
-	var signalling=frontier.enabled and frontier.isles.panel>=0
+	var signalling=frontier.enabled and (frontier.isles.panel>=0 or frontier.hamlets.busy or frontier.east.activities.civic.sports.active)
 	ads=not signalling and not photographing and not drafting and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not building and reload_time<=0 and not testing
 	var sneaking=frontier.enabled and down(KEY_CTRL) and not drafting
 	var sprint=not sneaking and not photographing and down(KEY_SHIFT) and not ads and move.length()>.1 and stamina>1
@@ -1338,6 +1456,7 @@ func _physics_process(d):
 		if health<=0:camp.field.finish(false,true)
 		return
 	sanctuary.step(d)
+	city_art.step(d)
 	frontier.outpost.city_step(d)
 	fort.step(d)
 	swarm.step(d)
@@ -1354,8 +1473,14 @@ func _physics_process(d):
 
 func _process(d):
 	if not hud:return
+	frontier.score.step(d)
 	if not testing and page=="" and display.sample(d):display.apply(self)
 	msg_time-=d
+	if page=="cookfire":frontier.east.stands.cook.step(d)
+	if page=="visit":frontier.east.visits.step(d)
+	if page=="stone":frontier.east.board.step(d)
+	if page=="upright":frontier.east.activities.civic.piano.step(d)
+	if page=="supper" and frontier.enabled:frontier.hamlets.supper.scene_step(d)
 	if page=="neighbor" and frontier.enabled:frontier.road.scene_step(d)
 	if page=="home":
 		cam.look_at(Vector3(1.05+sin(Time.get_ticks_msec()*.00022)*.45,1.75,-109))
@@ -1371,12 +1496,16 @@ func _process(d):
 func _exit_tree():
 	if is_instance_valid(air_loop):air_loop.stop()
 	if frontier:
+		if frontier.east and frontier.east.atlas and frontier.east.atlas.world:frontier.east.atlas.world.free_task()
 		for channel in frontier.music:
 			if is_instance_valid(channel):channel.stop()
 
 func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and playing:save()
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and page=="" and not testing:menu("pause")
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_FOCUS_OUT] and not testing:
+		in_background=what==NOTIFICATION_APPLICATION_FOCUS_OUT
+		if in_background and page=="" and is_node_ready():menu("pause")
+		update_frame_limit()
 
 
 func verify():
@@ -1386,6 +1515,12 @@ func verify():
 		return
 	if mode in ["islands","islandshots"]:
 		await preload("res://scripts/island_check.gd").new().run(self)
+		return
+	if mode=="estuary":
+		await preload("res://scripts/east29_check.gd").new().run(self)
+		return
+	if mode=="villages":
+		await preload("res://scripts/hamlet_check.gd").new().run(self)
 		return
 	if mode=="dispatch":
 		await preload("res://scripts/recovery_check.gd").new().run(self)

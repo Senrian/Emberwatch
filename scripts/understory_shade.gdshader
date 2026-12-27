@@ -13,7 +13,7 @@ float ground(vec2 xz) {
 	if (relative.x>=0. && relative.y>=0. && relative.x<grid.z-1. && relative.y<grid.w-1.) {
 		return textureLod(basin,(relative+vec2(.5))/grid.zw,0.).r;
 	}
-	return textureLod(elevation,(xz+3074.)/6148.,0.).r;
+	return textureLod(elevation,(xz+4098.)/8196.,0.).r;
 }
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;

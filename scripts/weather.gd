@@ -137,6 +137,8 @@ func front(p,t):
 	return smoothstep(start,start+.43,clock)*(1.-smoothstep(start+span-.47,start+span,clock))
 
 func snow(p):
+	if p.x>4096.:return smoothstep(498.,708.,p.y)
+	if p.z>4096.:return .0
 	return maxf(smoothstep(870.,1210.,-p.z),smoothstep(117.,155.,p.y))
 
 func description(p,at):
@@ -169,6 +171,7 @@ func tick(d):
 		collect(now(),d)
 		show_water()
 	w.land.ground.set_shader_parameter("wetness",wet)
+	w.land.east.ground.set_shader_parameter("wetness",wet)
 	w.land.ocean.set_shader_parameter("rain",rain)
 	if absf(last_sky-level)>.015 or level==0. and last_sky!=0.:
 		w.land.cloud.set_shader_parameter("overcast",level)

@@ -65,7 +65,17 @@ func run(game):
 	ok(b.speed>74. and b.pos.z>1550 and b.floating,"all terrain, 270 km/h over water")
 	b.yaw=-PI*.5
 	for j in 95:b.step(1./60.)
-	ok(b.pos.x<2032. and b.speed<1.,"world edge")
+	ok(b.pos.x>2032. and b.speed>1.,"former east boundary crossed")
+	b.pos=Vector3(4022.,-8.,2468.)
+	b.yaw=-PI*.5
+	g.yaw=b.yaw
+	for j in 94:b.step(1./60.)
+	ok(b.pos.x>4056. and b.speed>1.,"cross east atlas seam")
+	b.pos=Vector3(14262.,-8.,6048.)
+	b.yaw=-PI*.5
+	g.yaw=b.yaw
+	for j in 94:b.step(1./60.)
+	ok(b.pos.x<14296. and b.pos.x>=14292. and b.speed<1.,"world edge")
 	# Offset the test from the map edge. Look through the PI seam, turn
 	# without A/D and verify that looking around does not steer the bike.
 	b.pos=Vector3(1800.,-8.,1324.)
@@ -132,7 +142,7 @@ func check_wall():
 	ray.exclude=[w.land.geo.get_rid()]
 	var missing=[]
 	var high=0.
-	for x in range(-3031,2032,2):
+	for x in range(-4055,4056,2):
 		var z=w.ridge.line(x)
 		var y=w.height(x,z)
 		ray.from=Vector3(x,y+1.,z+13.)

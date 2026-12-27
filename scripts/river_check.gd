@@ -52,8 +52,19 @@ func run(game):
 	var bank=Vector3(-1193.5,0.,395.4)
 	bank.y=w.height(bank.x,bank.z)+.23
 	place(bank)
+	# Test both injury during a cast and an uninterrupted catch. Random
+	# wildlife can otherwise interrupt the second cast at any time.
+	var previous_shield=g.cheats[0]
+	g.cheats[0]=true
 	await frames(28)
 	ok(w.fish.near()==23,"stream fishing "+str(g.player.position))
+	key(KEY_Y)
+	var tally=w.fish.creel
+	ok(w.fish.active,"start cast before interruption")
+	g.hurt=.64
+	await frames(3)
+	ok(not w.fish.active and w.fish.creel==tally and g.arms.visible,"injury cancels cast without a catch")
+	await frames(41)
 	key(KEY_Y)
 	ok(w.fish.active and w.fish.cast_here.y>62.,"hook targets river height")
 	await frames(67)
@@ -68,10 +79,12 @@ func run(game):
 		g.simulate_buttons=[KEY_SPACE] if w.fish.line_tension<.62 else []
 		await g.get_tree().physics_frame
 	g.simulate_buttons=[]
+	if w.fish.stage!=5:print("Unexpected cast end ",g.feedback," progress ",w.fish.progress)
 	ok(w.fish.stage==5 and w.fish.creel==before+1 and w.fish.records.has("虹鳟") and w.fish.art.model[2].visible,"reel and land river trout")
 	ok(w.fish.spool>0 and w.fish.lever>0 and w.fish.spool>w.fish.lever,"reel gearing")
 	key(KEY_Y)
 	ok(not w.fish.active,"retrieve rod")
+	g.cheats[0]=previous_shield
 	var base=r.station(1650)
 	var across=Vector3(-r.spine[1650*8+5],0.,r.spine[1650*8+4])
 	var shoal=base+across*5.

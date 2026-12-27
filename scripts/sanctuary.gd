@@ -245,6 +245,17 @@ func launch_raid():
 		z.dist=900.0
 		z.attack=0.0
 
+func release_hold(z):
+	if z.has("clutch"):
+		z.clutch.release()
+		z.erase("clutch")
+
+func brace(z,start):
+	if not z.has("clutch"):
+		z.clutch=preload("res://scripts/east30_clamber.gd").new(z)
+		z.clutch.start_pos=start
+	return z.clutch
+
 func climber(z,dt):
 	if g.cheats[4]:return
 	if wire>0 and z.age<14.78 and z.age+dt>=14.78:
@@ -258,28 +269,46 @@ func climber(z,dt):
 	var t=z.age
 	var x=z.side
 	var p=Vector3(x,0,-54)
-	if t<=6:p.z+=clampf(t/6,0,1)*11.43
-	elif t<=12:
-		p=Vector3(x,0,-42.57).lerp(Vector3(x,5.16,-42.46),(t-6)/6)
-		z.mesh.rotation.x=.28
-	elif t<=12.54:
-		var a=(t-12)/.54
-		p=Vector3(x,lerpf(5.16,4.64,a)+sin(PI*a)*.56,lerpf(-42.46,-41.38,a))
-		z.mesh.rotation.x=.07
-	elif t<=14.13:
-		var a=(t-12.54)/1.59
-		p=Vector3(x,4.64+maxf(0,a-.85)*1.7,lerpf(-41.38,-36.55,a))
-		z.mesh.rotation.x=-.09
-	elif t<=15:
-		var a=(t-14.13)/.87
-		p=Vector3(x,lerpf(4.9,7.55,a),lerpf(-36.55,-36.16,a))
-		z.mesh.rotation.x=.32
-	elif t<=18:
-		p=Vector3(x,7.1+.45*maxf(0,1-(t-15)*1.56),lerpf(-36.16,-33.65,(t-15)/3))
-		z.mesh.rotation.x=0
-	elif t<=19:p=Vector3(x,7.1*(1-pow(t-18,2)),-33.65+1.8*(t-18))
+	var near_x=clampf(x,-2.73,2.73)
+	if t<=6.:
+		release_hold(z)
+		p.z+=clampf(t/6.,0.,1.)*10.473
+	elif t<10.71:
+		var a=(t-6.)/4.71
+		var rig=brace(z,CENTER+p)
+		rig.scale_wall(z,CENTER+Vector3(x,.0,-42.718),a*3.117,smoothstep(.0,.083,a))
+		p=z.pos-CENTER
+	elif t<12.7:
+		var a=(t-10.71)/1.99
+		var origin=CENTER+Vector3(x,3.265,-42.27)
+		var rig=brace(z,origin)
+		rig.start_pos=origin+Vector3(.0,-.148,-.972)
+		rig.ledge(z,origin,a,.0,-.265)
+		if a<.686:rig.land_out.y=-3.265
+		p=z.pos-CENTER
+	elif t<13.798:
+		release_hold(z)
+		var a=(t-12.7)/1.098
+		p=Vector3(lerpf(x,near_x,smoothstep(.0,1.,a)),4.64,lerpf(-40.274,-37.587,a))
+		z.mesh.rotation.x=.035
+	elif t<15.46:
+		var a=(t-13.798)/1.662
+		var origin=CENTER+Vector3(near_x,4.767,-36.261)
+		var rig=brace(z,origin)
+		rig.start_pos=origin+Vector3(.0,-.127,-1.326)
+		rig.ledge(z,origin,a,.0,.693)
+		p=z.pos-CENTER
+	elif t<=18.:
+		release_hold(z)
+		var a=(t-15.46)/2.54
+		p=Vector3(near_x,7.1,lerpf(-34.265,-33.65,a))
+		z.mesh.rotation.x=.0
+	elif t<=19.:
+		release_hold(z)
+		p=Vector3(near_x,7.1*(1.-pow(t-18.,2.)),-33.65+1.8*(t-18.))
 	else:
-		p=Vector3(x*clampf(1-(t-19)/6,0,1),0,minf(-2.6,-31.85+(t-19)*z.speed))
+		release_hold(z)
+		p=Vector3(near_x*clampf(1.-(t-19.)/6.,0.,1.),0,minf(-2.6,-31.85+(t-19.)*z.speed))
 		if p.z>=-2.61:
 			if z.attack<=0:
 				g.camp.d.spirit=maxi(0,g.camp.d.spirit-1)
@@ -370,6 +399,18 @@ func uniforms(npc,index):
 
 func outpost():
 	k.at(CENTER)
+	# Inspection rungs are welded onto the north side of the city wall.
+	# Their pitch matches the hand and foot targets in scale_wall.
+	for j in 14:
+		var y=.011+j*.33
+		for end in [-1.,1.]:
+			k.b(Vector3(2.067*end,y+.056,-42.746),Vector3(4.139,.044,.098),"66655a","rust")
+			k.b(Vector3(2.067*end,y+.081,-42.788),Vector3(4.139,.013,.024),"bea977","steel")
+	for j in 8:
+		var x=(j-3.5)*1.171
+		k.b(Vector3(x,2.198,-42.639),Vector3(.087,4.509,.112),"766c51","rust")
+		for h in [.325,1.666,2.952,4.23]:
+			k.b(Vector3(x,h,-42.479),Vector3(.135,.077,.349),"616259","rust")
 	# A narrow service deck spans the gap from the outer parapet.
 	k.b(Vector3(0,4.55,-37),Vector3(9,.18,2.3),"765d46","rust")
 	k.solid(Vector3(0,4.55,-37),Vector3(9,.18,2.3))

@@ -177,6 +177,7 @@ func _bench(target,yaw,r):
 	return best
 
 func safe(p,margin=0.):
+	if preload("res://scripts/regional_threat.gd").refuge(Vector2(p.x,p.z),margin):return true
 	var row=grid.get(Vector2i(floori(p.x/160.),floori(p.z/160.)))
 	if row!=null:
 		var xy=Vector2(p.x,p.z)
@@ -190,7 +191,10 @@ func safe(p,margin=0.):
 func arrival(i):
 	var p=desks[i]*Vector3(1.2,0.,5.01)
 	p.y=w.height(p.x,p.z)+.21
-	return {"pos":p,"yaw":desks[i].basis.get_euler().y+.23,"pitch":-.109}
+	# Keep the ledger and the walk from the drop point intact. Look down
+	# each particular lane so that the awning never fills the whole frame.
+	var look={2:.86,3:-.62,4:1.04,5:1.13,6:-.53,7:-.74,8:1.22,9:-.698,10:.974,11:-.48,13:1.16,14:.86,15:-.62,16:1.08,17:-.734,18:.941,20:.921,21:1.13,22:-.521}
+	return {"pos":p,"yaw":desks[i].basis.get_euler().y+look.get(i,.23),"pitch":-.036}
 
 func state():
 	return {"upkeep":ledger.state(),"day":day.duplicate(),"signed":signed.duplicate(),"parcel":parcel,"from":courier,"delivered":delivered,"kills":kills}

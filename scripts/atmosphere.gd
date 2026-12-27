@@ -7,7 +7,7 @@ const HILLS=preload("res://scripts/atmosphere_hills.gdshader")
 const MOTES=preload("res://scripts/atmosphere_motes.gdshader")
 const VALLEYS=preload("res://scripts/atmosphere_valleys.gdshader")
 const TILE=1024.
-const LIMIT=3072.
+const LIMIT=4096.
 const WEATHER_SIZE=512
 const WIND_PERIOD=6144.
 const FAR=13840.
@@ -45,6 +45,11 @@ var _scan=.0
 var _sky_at=Vector3.ZERO
 var _sky_hour=-1.
 var ridge:PlaneMesh
+var eastern_ridge:PlaneMesh
+var eastern_relief:Image
+var alpine_zone
+var peninsula
+var terrain_mats=[]
 var jet:Image
 var relief:Image
 var _visibility=1.
@@ -81,7 +86,7 @@ func _init(world):
 	_make_motes()
 	weather_fx=preload("res://scripts/atmosphere_weather.gd").new(world,root,sky,mist)
 	weather_fx.storm.ground_sample=_distant_elevation
-	for m in [w.land.ground,hills,seam]:
+	for m in terrain_mats:
 		m.set_shader_parameter("atmosphere_clouds",motion)
 
 func _field(name,width,height,format,mipmaps):
@@ -100,31 +105,56 @@ func _mesh(mesh,at):
 	return node
 
 func _extend_ridges(survey):
-	# Reuse a single grid. There is no new collision or displaced terrain inside
-	# the playable world. A short seam joins the 4 m survey to the 32 m skyline.
+	# Shared grids for the original horizon and the nearer hills above
+	# the eastern reservoir. Neither extends into playable terrain.
 	hills=ShaderMaterial.new()
 	hills.shader=HILLS
 	hills.set_shader_parameter("coast",w.land.ht_tex)
 	hills.set_shader_parameter("peaks",ImageTexture.create_from_image(survey))
 	hills.set_shader_parameter("faces",w.land.ground.get_shader_parameter("crags"))
 	hills.set_shader_parameter("powder",w.land.ground.get_shader_parameter("drifts"))
+	hills.set_shader_parameter("estuary_border",w.land.east.texture)
+	alpine_zone=w.land.get("marches")
+	peninsula=w.land.get("ibera")
+	var north_row=-4 if alpine_zone else -1
+	if alpine_zone:
+		hills.set_shader_parameter("alpine_loaded",true)
+		hills.set_shader_parameter("alpine_border",alpine_zone.texture)
+	var range_data=FileAccess.get_file_as_bytes("res://assets/east29_fields/far_range.land")
+	eastern_relief=Image.create_from_data(1281,769,false,Image.FORMAT_RH,range_data)
+	hills.set_shader_parameter("east_range",ImageTexture.create_from_image(eastern_relief))
 	ridge=PlaneMesh.new()
 	ridge.material=hills
 	ridge.size=Vector2.ONE*TILE
-	for z in range(-7,3):
-		for x in range(-7,7):
-			if x>=-3 and x<3 and z>=-3:continue
-			var patch=_mesh(ridge,Vector3((x+.5)*TILE,0,(z+.5)*TILE))
+	eastern_ridge=PlaneMesh.new()
+	eastern_ridge.material=hills
+	eastern_ridge.size=ridge.size
+	for z in range(-7,4):
+		for x in range(-7,14):
+			if x>=-4 and x<4 and z>=-4:continue
+			if x>=4 and z>=north_row:continue
+			var surface=eastern_ridge if x>=4 and z==north_row-1 else ridge
+			var patch=_mesh(surface,Vector3((x+.5)*TILE,0,(z+.5)*TILE))
 			patch.custom_aabb=AABB(Vector3(-512,-108,-512),Vector3(TILE,1776,TILE))
 	seam=hills.duplicate()
+	terrain_mats=[w.land.ground,w.land.east.ground,hills,seam]
+	if alpine_zone:terrain_mats.append(alpine_zone.ground)
+	if peninsula:terrain_mats.append(peninsula.ground)
 	var strip=PlaneMesh.new()
 	strip.size=Vector2(2.*LIMIT,1.)
-	strip.subdivide_width=1535
+	strip.subdivide_width=2047
 	strip.material=seam
 	for axis in [Vector3.FORWARD,Vector3.LEFT,Vector3.RIGHT]:
 		var edge=_mesh(strip,axis*LIMIT)
 		if axis.x!=.0:edge.rotation.y=PI*.5
 		edge.custom_aabb=AABB(Vector3(-LIMIT,-97,-.5),Vector3(LIMIT*2.,940.,1.))
+	# Last survey row along the north side of the eastern map.
+	var apron=PlaneMesh.new()
+	apron.size=Vector2(10240.,1.)
+	apron.subdivide_width=2559
+	apron.material=seam
+	var north_bank=_mesh(apron,Vector3(9216.,.0,north_row*TILE))
+	north_bank.custom_aabb=AABB(Vector3(-5120.,-108.,-.5),Vector3(10240.,1776.,1.))
 
 func _extend_water():
 	# The wave mesh tracks the camera. Its cubic projection reaches 3900 m
@@ -194,7 +224,7 @@ func _make_mist(motion,hollows):
 	quad.material=mist
 	blanket=_mesh(quad,Vector3.ZERO)
 	blanket.ignore_occlusion_culling=true
-	blanket.custom_aabb=AABB(Vector3(-4096,-1024,-4096),Vector3(8192,4096,8192))
+	blanket.custom_aabb=AABB(Vector3(-4096,-1024,-4096),Vector3(14336,4096,11264))
 
 func _make_motes():
 	grains=ShaderMaterial.new()
@@ -271,9 +301,13 @@ func _begin():
 func _settings():
 	_quality=int(g.fast)
 	sky.set_shader_parameter("simple_stars",g.fast)
-	var count=16 if g.fast else 32
+	var count=32 if g.fast else 64
 	ridge.subdivide_width=count-1
 	ridge.subdivide_depth=count-1
+	eastern_ridge.subdivide_width=count*2-1
+	eastern_ridge.subdivide_depth=count*2-1
+	hills.set_shader_parameter("sky_interval",TILE/count)
+	seam.set_shader_parameter("sky_interval",TILE/count)
 	seam.set_shader_parameter("stitching",TILE/count)
 	mist.set_shader_parameter("segments",5 if g.fast else 9)
 	env.volumetric_fog_gi_inject=.0
@@ -290,7 +324,7 @@ func stop():
 	sun.light_volumetric_fog_energy=_previous_beam
 	if is_equal_approx(g.cam.far,FAR):g.cam.far=_previous_far
 	sky.set_shader_parameter("light_period",Vector4.ZERO)
-	w.land.ground.set_shader_parameter("atmosphere_light",Vector4.ZERO)
+	for m in terrain_mats:m.set_shader_parameter("atmosphere_light",Vector4.ZERO)
 	_quality=-1
 	_started=false
 
@@ -330,8 +364,23 @@ func _distant_elevation(q):
 	# Lightning can reach the next ridge beyond the traversable range. Use
 	# the same outer survey and blending interval as the rendered skyline.
 	var edge=maxf(absf(q.x),absf(q.y))
-	if edge<LIMIT:return w.height(q.x,q.y)
-	if q.y>=LIMIT or edge>7167.:return -8.
+	if peninsula and q.x>=-4096. and q.x<.0 and q.y>=4096. and q.y<=7168.:return peninsula.height(q.x,q.y)
+	if alpine_zone and q.x>=4096. and q.x<=14336. and q.y>=-4096. and q.y<=-1024.:return alpine_zone.height(q.x,q.y)
+	if edge<LIMIT or (q.x>=0. and q.x<=14336. and q.y>=-1024. and q.y<=7168.):return w.height(q.x,q.y)
+	if q.x>4096. and q.x<14336. and q.y>=-7168. and q.y< -1024.:
+		var index=(q-Vector2(4096.,-7168.))/8.
+		var u=int(index.x)
+		var v=int(index.y)
+		var north=lerpf(eastern_relief.get_pixel(u,v).r,eastern_relief.get_pixel(u+1,v).r,index.x-u)
+		var south=lerpf(eastern_relief.get_pixel(u,v+1).r,eastern_relief.get_pixel(u+1,v+1).r,index.x-u)
+		var h=lerpf(north,south,index.y-v)
+		if edge>=4526.:return h
+		h=lerpf(w.height(LIMIT,q.y),h,smoothstep(.0,430.,edge-LIMIT))
+		if alpine_zone:return h
+		var gap=-1024.-q.y
+		var west=smoothstep(.0,clampf(gap*.66,3.99,97.),q.x-LIMIT)
+		return lerpf(h,w.height(q.x,-1024.),west*(1.-smoothstep(.0,288.,gap)))
+	if q.y>=3072. or edge>7167.:return -8.
 	var f=(q+Vector2.ONE*7168.)/16.
 	var x=int(f.x)
 	var z=int(f.y)
@@ -353,8 +402,7 @@ func _sun_clearance(at,direction):
 	var dist=24.
 	for i in 59:
 		var q=xz+tangent*dist
-		var edge=maxf(absf(q.x),absf(q.y))
-		if edge>7110. or q.y>=3072.:break
+		if q.x< -7110. or q.x>10240. or q.y< -7110. or q.y>7168.:break
 		var h=_distant_elevation(q)
 		angle=maxf(angle,(h-at.y-3.)/dist)
 		if angle>rise+.094:return .0
@@ -371,7 +419,7 @@ func _cloud_shadow(position,light,rain,day,flight,storm):
 	var offset=Vector4(flow.x,flow.y,projection.x,projection.y)
 	var xz=Vector2(position.x,position.z)
 	var cloud=_sample(jet,xz/WIND_PERIOD+flow-projection*position.y,true).r
-	var cell=_sample(jet,xz/(LIMIT*2.)+Vector2.ONE*.5,false)
+	var cell=_sample(jet,xz/WIND_PERIOD+Vector2.ONE*.5,false)
 	var rise=maxf(.0,light.y)/maxf(.123,Vector2(light.x,light.z).length())
 	var west=smoothstep(-.061,.061,-light.x)
 	var horizon=lerpf(cell.b,cell.a,west)
@@ -381,7 +429,7 @@ func _cloud_shadow(position,light,rain,day,flight,storm):
 	var mask=lerpf(1.,(1.06-.419*cloud)*(1.-.419*occult),sunlit*(1.-.844*flight))
 	mask*=lerpf(.723+.277*_visibility,1.,1.-day)
 	var level=Vector4(sunlit,rise,west,1./lerpf(1.,mask,.478))
-	for m in [w.land.ground,hills,seam]:
+	for m in terrain_mats:
 		m.set_shader_parameter("atmosphere_drift",offset)
 		m.set_shader_parameter("atmosphere_light",level)
 	sun.light_energy*=mask
@@ -467,6 +515,10 @@ func step(dt):
 	var snow=w.weather.frost
 	var storm=w.bastion.active
 	var ray=_daylight(phase,angle)
+	w.land.ground.set_shader_parameter("sunward",ray)
+	w.land.east.ground.set_shader_parameter("sunward",ray)
+	if alpine_zone:alpine_zone.ground.set_shader_parameter("sunward",ray)
+	if peninsula:peninsula.ground.set_shader_parameter("sunward",ray)
 	var moon=_lunar(phase,angle)
 	# When the moon has set keep a cool, faint skylight for navigation.
 	var night_ray=moon

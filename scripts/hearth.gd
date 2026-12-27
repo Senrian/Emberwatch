@@ -481,7 +481,7 @@ func mix_sound(dt):
 		s.volume_db=move_toward(s.volume_db,linear_to_db(maxf(.0009,level*[.27,.88][i])),dt*31.)
 		if s.volume_db< -55. and level<.005 and s.playing:s.stop()
 	g.air_loop.volume_db=-22.-inside_mix*19.-north*3.
-	if w.weather.bed.playing:w.weather.bed.volume_db=maxf(-60.,w.weather.bed.volume_db-inside_mix*6.)
+	# Weather.listen owns all three rain layers and applies roof attenuation.
 
 func focus():
 	hot=""

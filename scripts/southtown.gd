@@ -203,7 +203,7 @@ func arrival(id:int)->Dictionary:
 	var i=clampi(id-25 if id>=25 else id,0,2)
 	var p=HANDOFF
 	if i==2:p.x=-p.x
-	return {"pos":S[i]+p,"yaw":-PI if i!=2 else PI,"pitch":-.062}
+	return {"pos":S[i]+p,"yaw":[-2.04,2.012,2.091][i],"pitch":-.033}
 
 func protected(p:Vector3,margin:float=.0)->bool:
 	return Reserve.groves(p.x,p.z,margin)
